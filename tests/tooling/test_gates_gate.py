@@ -122,22 +122,49 @@ class TestTheGateREJECTSEachRealDriftShape:
         return gates()
 
 
-def test_a_gate_whose_NAME_CARRIES_AN_UNDERSCORE_is_seen_on_BOTH_sides() -> None:
-    """`audit_log` (tranche 87) is the first gate name with an underscore, and it nearly slipped.
+class TestAGateNameCarryingAnUNDERSCOREIsHandled:
+    """`audit_log` (tranche 87) is the first gate name with an underscore, and it exposed a defect
+    **inside this gate** — both sides of the comparison matched `[a-z]+`.
 
-    Both halves of the comparison matched `[a-z]+`, which an underscore fails — and the two halves
-    fail *differently*, which is what makes it worth pinning. Measured before writing it down: the
-    charter side captures **nothing** from `` `audit_log` `` (the backticks force a full match),
-    while the `ci.yml` side captures the truncated **`audit`** from `python verify.py audit_log`. So
-    the gate would not have gone quietly green — it would have **failed loudly about a gate named
-    `audit` that does not exist**, which is worse than useless: a real wiring error reported as a
-    phantom. The fix is `[a-z_]+` on both sides and in this file's two mirrors of the same regex.
+    Measured before being written down: the charter side captures **nothing** from `` `audit_log` ``
+    (the backticks force a full match) while the `ci.yml` side captures the truncated **`audit`**. So
+    a narrowed pattern does not go quietly green — it **fails loudly about a gate named `audit` that
+    does not exist**, a real wiring error reported as a phantom one.
+
+    These are **behavioural** known-answer tests (ruled 0474(b)), against a synthetic charter and
+    workflow rather than a second copy of the regex. Restating the pattern gave the *same* bug to
+    both copies — drift risk with no independence — and importing it would have the test read its
+    reference back from the code under test (§4). Here the narrowing is caught by the gate's
+    **verdict**, which is the only thing that actually matters.
     """
-    charter = CHARTER.read_text()
-    workflow = WORKFLOW.read_text()
-    assert "audit_log" in _listed(charter), "§9's list must name the underscore gate"
-    assert "audit_log" in _invoked(workflow), "ci.yml must invoke it"
-    assert "audit_log" in _KNOWN_GATES, "verify.py must implement it"
+
+    CHARTER = "- **`verify.py`**: `audit_log` · `gates`. CI runs ubuntu + windows, Python 3.12.\n"
+    WORKFLOW = (
+        "jobs:\n  verify:\n    steps:\n"
+        "      - run: python verify.py audit_log\n"
+        "      - run: python verify.py gates\n"
+    )
+
+    def test_an_underscore_gate_named_AND_invoked_is_agreement(self, monkeypatch) -> None:
+        """The case a narrowed regex breaks: it would invent a complaint about `audit`."""
+        problems = TestTheGateREJECTSEachRealDriftShape._run(
+            monkeypatch, charter=self.CHARTER, workflow=self.WORKFLOW)
+        assert problems == [], problems
+
+    def test_an_underscore_gate_named_but_NOT_invoked_is_rejected(self, monkeypatch) -> None:
+        """And the gate still bites on the real drift shape when the name carries an underscore."""
+        workflow = "".join(
+            line for line in self.WORKFLOW.splitlines(keepends=True) if "audit_log" not in line)
+        problems = TestTheGateREJECTSEachRealDriftShape._run(
+            monkeypatch, charter=self.CHARTER, workflow=workflow)
+        assert len(problems) == 1, problems
+        assert "audit_log" in problems[0], problems
+        assert "never invokes it" in problems[0], problems
+
+    def test_the_REAL_tree_carries_the_underscore_gate_end_to_end(self) -> None:
+        """The whole point, on the committed files: named, invoked, implemented, and agreeing."""
+        assert "audit_log" in _KNOWN_GATES
+        assert gates() == []
 
 
 class TestTheNonVerifyCIGatesAreCoveredToo:
