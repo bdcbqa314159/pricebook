@@ -6,6 +6,70 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.90.0] — 2026-11-29
+
+### T88 · R2.1 — the finite-difference greek framework, and the first analytic-anchored delta
+
+**R2 opens: the library starts to *risk* a book, not only value one.** Three pieces, none of which
+touches an existing engine: a **bump primitive** at L1 (perturbing a frozen snapshot yields a new
+one), a **generic FD greek** at L5 (`[price(+h) − price(−h)] / 2h` over `price()`), and the
+**analytic Black delta** of an equity option — the exact target the finite difference answers to.
+
+#### The oracle is the catalogue, and the anchor is a RATE
+
+A central difference's leading error is `O(h²)`, so halving the bump quarters the error. That rate is
+the structural-track anchor, because a single bump size cannot distinguish a correct central
+difference from a one-sided scheme mislabelled as one, or from a slipped factor of two — both can sit
+inside a loose band at one `h`. Measured here at **4.000 to three decimals** from `h = 0.64` down to
+`h = 0.005`.
+
+#### The sound-`h` regime is measured, and both ends are asserted
+
+A central difference is squeezed from both sides: truncation above, and below it the subtraction of
+two nearly-equal prices keeps only cancellation noise. Measured on this fixture — the rate holds at
+4.000 through `h = 0.005`, slips to 3.966 at `0.0025`, bottoms at an error **floor of ~1e-11** near
+`h ≈ 3e-4`, and gets worse below `1e-4`. So the regime is **`h` ≈ 5e-3 to 1**, stated rather than
+inherited (T66/T67's regime-per-model discipline, here per bump), with the degradation at both ends
+asserted so "the regime" is a measurement and not a hope.
+
+#### `∂F/∂S` is not `F/S`, and the slope is read off the forward's own definition
+
+The forward is `F = (S − PV_cash) · Π(1−rate) · e^{−(q+repo)T} / df(T)` — **affine** in spot, not
+proportional — so with a cash dividend the slope is the growth factor alone, and a delta assuming
+`F/S` is wrong by `S/(S − PV_cash)`. Rather than restate that composition (two copies of the dividend
+conventions is how two copies come to disagree — C16/C17), the slope is obtained as the forward of
+**one unit of stock paying no cash dividend**, which *is* the growth factor: one call, no subtraction,
+exact for all three conventions, computed by the function that owns them. An earlier formulation
+(`F(S=1) − F(S=0)`) is algebraically identical and wrong in practice — `EquityUnderlying` rightly
+refuses a zero spot, which is the guard working.
+
+#### The sweep found two blind oracles in this tranche's own tests
+
+11 mutations applied, 11 killed, **zero survivors and zero single-killers** — but only after two
+first-pass survivors, both worth recording:
+
+- **The expired-option fixture was at the money, so the invariant-6 guard was invisible.** Bypassing
+  it survived: `total_variance = 0` makes `black_delta` return the intrinsic `1 if ω(F−K) > 0 else 0`,
+  which for `F == K` is **0.0** — exactly the answer the guard gives. The charter names this shape
+  (the straddle is necessary, not sufficient; an expired option must be **in the money** or the
+  fall-through matches). The fixture moved deep ITM, with a put as the second killer since its
+  intrinsic delta is `−1` rather than `+1`.
+- **A non-finite bump size was refused by the wrong guard.** `EquityUnderlying` also validates its
+  spot, with a message that also contains "finite", so an oracle matching `"finite"` passed with the
+  bump's own check deleted. This is §4's refusal-oracle clause — graduated one tranche earlier at
+  re-audit #10 — biting in new code immediately: the oracle now asserts the distinguishing phrase and
+  the *absence* of the other guard's wording, with a second killer pinning the order of the two
+  refusals.
+
+#### Gates
+
+v0.90.0 · **3435 tests** (floor 3435, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. A new **Greeks** column opens on the scoreboard at **3 of 7** — its unbuilt
+rows name forecast anchors, one per remaining tranche, so the column reads as progress against R2's
+target rather than "3 of 3, done". Pyright also caught that `black_delta` still annotated
+`CapFloorKind` while the `OptionDirection` Protocol it should use had named `EquityOptionKind` as a
+consumer since T30; widened for this, its second consumer.
+
 ## [0.89.0] — 2026-11-29
 
 ### T87 · re-audit #10 remediation — three blind oracles closed, one new gate, zero `src` defects

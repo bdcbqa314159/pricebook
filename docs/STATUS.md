@@ -37,6 +37,20 @@
 | `MtMReport` | **yes** | a book's mark, broken down by trade (R1.4) |
 | `Portfolio` | deferred | a *hierarchy* of positions — deferred, because a flat multi-product `Position` is the book and nothing needs the hierarchy yet |
 
+**Greeks (R2) — 3 of 7 built.** The structural track's second column, detected by presence like R1's.
+
+| Piece | Built | What it is |
+|---|---|---|
+| `bumped_equity_spot` | **yes** | the bump primitive: a perturbed factor is a new snapshot (R2.1) |
+| `finite_difference_greek` | **yes** | the generic FD greek over any priceable (R2.1) |
+| `equity_option_delta` | **yes** | the first analytic greek, the FD's exact target (R2.1) |
+| `equity_option_vega` | — | the analytic greek set — gamma/vega/theta/rho (R2.2, forecast) |
+| `pathwise_greek` | — | greeks of a Monte-Carlo estimate (R2.3, forecast) |
+| `book_greeks` | — | a book's risk, bucketed by curve pillar and vol point (R2.4, forecast) |
+| `cross_gamma` | — | second order, and the risk-a-book capstone (R2.5, forecast) |
+
+**Unclassified risk modules (2):** `analytic_greeks`, `finite_difference`
+
 **Unclassified engines (3):** `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- generated:end -->
 

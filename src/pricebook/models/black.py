@@ -92,8 +92,18 @@ def _d_plus(forward: float, strike: float, total_variance: float) -> tuple[float
     return (math.log(forward / strike) + 0.5 * total_variance) / root, root
 
 
-def black_delta(forward: float, strike: float, total_variance: float, kind: CapFloorKind) -> float:
+def black_delta(
+    forward: float, strike: float, total_variance: float, kind: OptionDirection
+) -> float:
     """`∂price/∂F = ω·N(ω d₊)` — Black-76's delta, undiscounted, per unit of notional.
+
+    **`kind` is the `OptionDirection` Protocol, not `CapFloorKind`** (widened at tranche 88, when
+    R2.1's equity delta became its second consumer). The Protocol was introduced for `black_price`
+    and its docstring already named `EquityOptionKind` as a consumer and noted that widening the
+    hint changes no operation — this body reads only `kind.omega`, so the widening is annotation
+    alone. The siblings still say `CapFloorKind`; `_no_arbitrage_limit` genuinely needs the enum (it
+    compares identities), while gamma, vega and the digitals are candidates when R2.2's analytic set
+    gives them their second consumer.
 
     **Built at tranche 22, and the T22 spec was wrong that we already had it.** The spec names
     "Black's analytic Greeks (T9)" as the anchor for the Monte Carlo Greeks; tranche 9 built the
