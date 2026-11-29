@@ -390,10 +390,16 @@ def test_one_model_as_of_the_wrong_date_refuses_the_whole_mixed_book():
 
 
 def test_a_book_declaring_the_wrong_currency_refuses_rather_than_summing_unlike_money():
-    """The trades price in USD; the book says EUR. Adding them would report a meaningless number."""
+    """The trades price in USD; the book says EUR. Adding them would report a meaningless number.
+
+    The assertion names **which** guard refused (§4's refusal-oracle clause, graduated at re-audit #10):
+    the `pv`-currency guard and the `accrued`-currency guard both say *"cannot be summed"*, so that
+    phrase alone cannot tell them apart.
+    """
     outcome = mark_to_market(_request(currency=EUR))
     assert isinstance(outcome, PricingFailure)
-    assert "cannot be summed" in outcome.reason, outcome.reason
+    assert "cross-currency netting" in outcome.reason, outcome.reason
+    assert "accrued" not in outcome.reason.lower(), outcome.reason
 
 
 # ============================================================================================

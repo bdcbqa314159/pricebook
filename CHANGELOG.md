@@ -6,6 +6,88 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.89.0] — 2026-11-29
+
+### T87 · re-audit #10 remediation — three blind oracles closed, one new gate, zero `src` defects
+
+Re-audit #10 closed R1, the first **structural** arc: 54 mutations applied, 50 killed, 4 survived,
+**zero `src` defects** (the tenth running). Every finding was a blind or bypassed oracle — the
+production numbers were right in every case — so this tranche is test, tooling, and one proven-pure
+refactor.
+
+#### F-10.3 — two invariant-6 boundaries bypassed the atom, and a matured linker could be marked at full value
+
+`engine/inflation.py` wrote the pay boundary **inline** (`pay > vd`) at two sites instead of calling
+the `is_historical` atom. That is why the proactive invariant-6 run — which enumerates the atom's 38
+call sites — could not see them, and both `>` → `>=` slips survived the whole suite with **zero**
+killers while every atom-routed site died. Measured consequence: a linker whose final flow lands
+exactly on the valuation date prices to **0.00** correctly and **1,015,000.00** under the slip — a
+matured bond marked at full notional plus the final coupon, undiscounted.
+
+Both sites now route through the atom. The refactor is **proved**, not asserted: `not is_historical(pay,
+vd)` and `pay > vd` agree on all **801** date pairs within ±400 days of a valuation date, boundary
+included (`not (pay <= vd)` is `pay > vd` on a total order). Two **boundary-exact** fixtures were
+added, and that is the sharpened premise worth carrying: the file's existing boundary tests sat at
+`+10 days` and `+1 day`, so they **straddled** the boundary without ever landing on it. Straddling
+proves the filter runs; only equality proves which side the boundary sits on. The atom's own slip now
+dies to **36** killers, up from 34, and the two new ones are exactly these fixtures.
+
+#### F-10.1 — the refusal-oracle clause, and the blind spot closed before it could arm
+
+`priced_trades`'s two currency guards — a foreign `pv` and a foreign `accrued` — can both catch one
+input, and both messages said *"cannot be summed"*, which was the only thing two committed oracles
+asserted. With a **decomposing** foreign pricer, dropping the `pv` guard **survived**: the other guard
+caught the same case and produced an indistinguishable refusal. Dormant only because every fixture had
+`accrued=None` — and `to_go_deeper` says engines *should* populate `accrued`, so the arming event was
+on our own roadmap.
+
+The oracles now assert **which** guard refused, the arming case is in the fixture population, and a
+third oracle asserts the two messages **share no distinguishing phrase**, so a future convergence of
+wording fails loudly instead of quietly removing the others' power. This is §4's new clause, graduated
+from the T84 watch by this measured second instance.
+
+#### F-10.2 — the status instrument's deferred-row logic, including its own docstring's claim
+
+Two mutations of the T86 deferred-row code survived the suite: the built-count including a deferred
+row, and the mark hard-coded to `"deferred"` — the latter contradicting `status.py`'s own sentence
+*"if one is ever built the row flips by itself"*, which nothing checked. Three oracles close both,
+each mutation now dying to **two** tests.
+
+#### The `audit_log` gate — and a defect found inside the gate that checks gates
+
+A re-audit row is written when the audit **opens** and must be edited again when its remediation
+**merges**; the second event has no artifact prompting it, so the row rots green. It happened twice
+with one mechanism — **#8 sat open for thirteen tranches** after T73 closed it, #9 likewise after T80.
+`verify.py audit_log` now asserts what is statically decidable: **at most one row may be open**, and
+**an open row must be the newest**. Those two catch both observed rots. It deliberately does *not*
+read the findings docs to decide whether a finding is closed — that needs judgement, and a gate
+needing an exemption list cannot fail (§9's own named defect).
+
+Wiring it surfaced something better. `audit_log` is the **first gate name with an underscore**, and
+both sides of `verify.py gates` matched `[a-z]+`. Measured before being written down: the charter side
+captures **nothing** from `` `audit_log` `` (the backticks force a full match) while the `ci.yml` side
+captures the truncated **`audit`** — so the gate would not have gone quietly green, it would have
+**failed loudly about a gate named `audit` that does not exist**: a real wiring error reported as a
+phantom one. Both sides widened to `[a-z_]+`, along with the two mirrors of the same regex in
+`test_gates_gate.py`, with the behaviour pinned by **behavioural** known-answer tests (ruled 0474(b)):
+a synthetic charter/workflow pair carrying an underscore-named gate, so the narrowing is caught by the
+gate's **verdict** rather than by a third copy of the pattern. Restating the regex had given the *same*
+bug to both copies — drift risk with no independence — and importing it would have the test read its
+reference back from the code under test. Narrowing the pattern now fails **10** tests.
+
+#### Item 5 — the reset boundary was already sound
+
+`yoy.py:63`'s `valuation_date <= reset_date` was ruled **out** of the invariant-6 atom: a *reset* date
+is a known-vs-projected-fixing boundary, not a settled-flow one, and routing it through
+`is_historical` would conflate two invariants. Measured rather than assumed sound — the boundary slip
+dies to **7** killers, the two degenerate directions to **5** and **7**. No blind spot, no new fixture.
+
+#### Gates
+
+v0.89.0 · **3400 tests** (floor 3400, derived from the collected count) · **thirteen** gates (the new
+`audit_log`) · ruff + pyright clean · `slow` ok. Re-audit #10 **closes**; its row reads complete, and
+the new gate makes that edit's absence fail CI next time. Next: **R2 — greeks**.
+
 ## [0.88.0] — 2026-11-28
 
 ### T86 · R1.5 — the mixed-asset book capstone: the R1 arc closes

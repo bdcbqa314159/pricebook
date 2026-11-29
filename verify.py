@@ -299,12 +299,12 @@ STOCK = ROOT / "_stock"
 # The committed test floor (the floor rule, CLAUDE.md 6 second clause; ruling:
 # docs/handoffs/rulings_floor_rule.md). CI is RED below it. A slice that adds a test
 # tier raises this in the same commit. First value = the restart's measured 366.
-TEST_FLOOR = 3385
+TEST_FLOOR = 3400
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
                           "references", "version", "slow", "tests", "gates",
-                          "conventions"})
+                          "conventions", "audit_log"})
 
 #: A `stock:` value naming no path — a module built fresh, with no stock ancestor. The
 #: common case under the new model, so it must be expressible rather than fudged.
@@ -709,8 +709,14 @@ def gates() -> list[str]:
     match = re.search(r"- \*\*`verify\.py`\*\*:(.*?)\. CI runs", charter, re.S)
     if match is None:
         return ["CLAUDE.md §9 no longer opens its gate list with '- **`verify.py`**: …. CI runs'"]
-    listed = set(re.findall(r"`([a-z]+)`", match.group(1)))
-    subcommands = set(re.findall(r"python verify\.py ([a-z]+)", workflow)) - {"all"}
+    # `[a-z_]+`, not `[a-z]+`: `audit_log` (tranche 87) is the first gate name with an underscore,
+    # and the two sides fail differently under the narrower pattern — the charter side captures
+    # NOTHING from `` `audit_log` `` (the backticks force a full match) while this side captures the
+    # truncated `audit`. The result is not a quiet pass but a loud complaint about a gate named
+    # `audit` that does not exist: a real wiring error reported as a phantom one. Measured, not
+    # assumed, while wiring the first such name.
+    listed = set(re.findall(r"`([a-z_]+)`", match.group(1)))
+    subcommands = set(re.findall(r"python verify\.py ([a-z_]+)", workflow)) - {"all"}
     standalone = _standalone_invocations(workflow)
     invoked = subcommands | standalone
 
@@ -731,6 +737,58 @@ def gates() -> list[str]:
     return problems
 
 
+def audit_rows(text: str) -> list[tuple[int, str]]:
+    """Every re-audit row as `(number, status)` — the status being the parenthesised bold phrase."""
+    rows = []
+    for match in re.finditer(r"^\| #(\d+) \(\*\*(.+?)\*\*", text, re.M):
+        rows.append((int(match.group(1)), match.group(2).strip()))
+    return rows
+
+
+def audit_log() -> list[str]:
+    """A re-audit row left OPEN after its remediation merged is register rot that no gate could see.
+
+    A row is written when the audit **opens** and must be edited again when its remediation
+    **merges** — two events, and the second has no artifact prompting it, so the row rots while every
+    other gate stays green. It happened twice with one mechanism: #8 sat "open — remediation owed"
+    for **thirteen tranches** after T73 closed it, and #9 likewise after T80. Both were found by
+    reading, which is the thing §9 says not to rely on ("mechanical, not remembered").
+
+    Two invariants, which between them catch both observed rots, and both statically decidable — the
+    §7 references-gate precedent, where a discipline earns a gate once it has drifted:
+
+    * **at most one row may be open.** Re-audits are sequential: #N+1's arc-close trigger comes after
+      #N's remediation merges, so two simultaneously-open rows prove one is stale. This is the shape
+      that bit when #9 opened while #8 was still marked open.
+    * **an open row must be the newest.** Once a later audit has completed, an older open row is
+      stale by construction. This is the shape that bit while #8 sat open behind a complete #9.
+
+    Deliberately NOT derived from the findings docs' contents: "has this finding been closed?" is a
+    semantic judgement, and a gate needing judgement needs an exemption list, which cannot fail
+    (§9's own named defect, declined at T37 and T42b).
+    """
+    rows = audit_rows(_read(ROOT / "docs" / "audit_log.md"))
+    if not rows:
+        return ["docs/audit_log.md has no `| #N (**status**)` rows — the table's shape changed"]
+
+    open_rows = [(n, status) for n, status in rows if "open" in status.lower()]
+    problems = []
+    if len(open_rows) > 1:
+        named = ", ".join(f"#{n} ({status})" for n, status in sorted(open_rows))
+        problems.append(
+            f"docs/audit_log.md has {len(open_rows)} rows marked open ({named}) — re-audits are "
+            "sequential, so at most one can be live and the others are stale"
+        )
+    newest = max(n for n, _ in rows)
+    for number, status in open_rows:
+        if number != newest:
+            problems.append(
+                f"docs/audit_log.md row #{number} is marked open ({status}) but #{newest} exists — "
+                "an older open row behind a newer audit is stale by construction"
+            )
+    return problems
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -746,6 +804,7 @@ def main() -> int:
     sub.add_parser("version")
     sub.add_parser("gates")
     sub.add_parser("conventions")
+    sub.add_parser("audit_log")
     sub.add_parser("all")
     args = ap.parse_args()
 
@@ -755,6 +814,7 @@ def main() -> int:
         "acyclic": acyclic, "fields": fields, "layers": layers, "debt": debt,
         "provenance": provenance, "references": references, "version": version,
         "slow": slow_tests, "gates": gates, "conventions": conventions,
+        "audit_log": audit_log,
     }
     if args.cmd == "all":
         # `slow` re-runs every file separately, so it is NOT in `all` — CI calls it once,
