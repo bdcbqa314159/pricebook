@@ -69,7 +69,11 @@ captures **nothing** from `` `audit_log` `` (the backticks force a full match) w
 captures the truncated **`audit`** — so the gate would not have gone quietly green, it would have
 **failed loudly about a gate named `audit` that does not exist**: a real wiring error reported as a
 phantom one. Both sides widened to `[a-z_]+`, along with the two mirrors of the same regex in
-`test_gates_gate.py`, with the behaviour pinned by its own test.
+`test_gates_gate.py`, with the behaviour pinned by **behavioural** known-answer tests (ruled 0474(b)):
+a synthetic charter/workflow pair carrying an underscore-named gate, so the narrowing is caught by the
+gate's **verdict** rather than by a third copy of the pattern. Restating the regex had given the *same*
+bug to both copies — drift risk with no independence — and importing it would have the test read its
+reference back from the code under test. Narrowing the pattern now fails **10** tests.
 
 #### Item 5 — the reset boundary was already sound
 
@@ -80,7 +84,7 @@ dies to **7** killers, the two degenerate directions to **5** and **7**. No blin
 
 #### Gates
 
-v0.89.0 · **3398 tests** (floor 3398, derived from the collected count) · **thirteen** gates (the new
+v0.89.0 · **3400 tests** (floor 3400, derived from the collected count) · **thirteen** gates (the new
 `audit_log`) · ruff + pyright clean · `slow` ok. Re-audit #10 **closes**; its row reads complete, and
 the new gate makes that edit's absence fail CI next time. Next: **R2 — greeks**.
 
