@@ -254,6 +254,62 @@ def test_a_MATURED_linker_is_PV_ZERO_not_a_failure() -> None:
     assert out.pv.amount == pytest.approx(0.0, abs=1e-12)
 
 
+def test_a_linker_whose_LAST_FLOW_LANDS_EXACTLY_ON_the_valuation_date_is_PV_ZERO() -> None:
+    """The boundary **hit exactly**, which is what the two tests above could not see.
+
+    Both of them sit strictly off the boundary — `DATES[2] + 10 days` and `DATES[-1] + 1 day` — so a
+    slip of the comparison from `>` to `>=` changes neither, and at re-audit #10 both of this engine's
+    boundary comparisons survived the whole suite with **zero** killers. Measured consequence: this
+    very bond priced at **1,015,000** instead of **0** under the slip — a matured linker marked at full
+    notional plus the final coupon, undiscounted at `t = 0`.
+
+    So the premise is sharper than the catalogue's straddle rule: where a date boundary is
+    load-bearing, a fixture must **land on it**, not merely bracket it. Straddling proves the filter
+    runs; only equality proves which side of it the boundary sits on.
+    """
+    on_maturity = DATES[-1]
+    market = MarketSnapshot(
+        valuation_date=on_maturity,
+        curves=CurveSet(
+            {
+                NOMINAL: DiscountCurve.flat(on_maturity, 0.03, DC),
+                REAL: DiscountCurve.flat(on_maturity, 0.01, DC),
+            }
+        ),
+        fixings={HICP: _level_series(110.0)},
+    )
+    out = price(_bond(), DiscountingModel(market))
+    assert isinstance(out, PricingResult), out
+    assert out.pv.amount == 0.0, out.pv.amount
+
+
+def test_a_coupon_landing_EXACTLY_ON_the_valuation_date_is_EXCLUDED_not_discounted_at_zero() -> None:
+    """The same boundary for the *coupon* filter, which is a separate comparison from the principal's.
+
+    Valued on an interior coupon date, the bond must equal the same bond with that date dropped from
+    the schedule. Were the boundary to slip, that coupon would be included and discounted at `t = 0`,
+    so the two would differ by a full undiscounted coupon — a difference this equality pins.
+    """
+    on_coupon = DATES[2]
+    market = MarketSnapshot(
+        valuation_date=on_coupon,
+        curves=CurveSet(
+            {
+                NOMINAL: DiscountCurve.flat(on_coupon, 0.03, DC),
+                REAL: DiscountCurve.flat(on_coupon, 0.01, DC),
+            }
+        ),
+        fixings={HICP: _level_series(110.0)},
+    )
+    with_the_boundary_coupon = _pv(_bond(), market)
+    without_it = _pv(_bond(schedule=CouponSchedule((DATES[2], *DATES[3:]), DC)), market)
+    assert with_the_boundary_coupon == pytest.approx(without_it, abs=1e-9)
+
+    # and the premise: an included-at-t=0 coupon would be a MATERIAL difference, not a rounding one
+    undiscounted_coupon = N * C * 110.0 / I0
+    assert undiscounted_coupon > 1_000.0, undiscounted_coupon
+
+
 # ── oracle 7: failures, and the representation EXERCISING the lag ───────────────────────────
 def test_a_missing_real_curve_or_fixing_is_a_failure() -> None:
     no_real = MarketSnapshot(

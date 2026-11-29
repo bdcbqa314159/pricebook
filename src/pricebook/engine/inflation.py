@@ -122,8 +122,16 @@ def price_inflation_linked_bond(
 
     # Invariant 6: every remaining flow is in the future. A matured bond has none, so it is
     # historical in full — PV 0, and checked before any market lookup, per tranche 2's precedent.
-    future = [(pay, psi) for _, pay, psi in schedule.periods() if pay > vd]
-    principal_due = schedule.dates[-1] > vd
+    # The boundary is read through the `is_historical` ATOM, not inlined as `pay > vd`. Those two
+    # are the same boolean for every pair of dates (proved exhaustively, 801 pairs; `not (pay <=
+    # vd)` is `pay > vd` on a total order) -- but the inline form was invisible to the proactive
+    # invariant-6 sweep, which enumerates the atom's call sites, so BOTH slips survived the whole
+    # suite with zero killers while every atom-routed site died. F-10.3, re-audit #10: a matured
+    # linker was marked at 1,015,000 against a true 0 under the slip, and nothing noticed.
+    future = [
+        (pay, psi) for _, pay, psi in schedule.periods() if not is_historical(pay, vd)
+    ]
+    principal_due = not is_historical(schedule.dates[-1], vd)
     if not future and not principal_due:
         return PricingResult(pv=Money(0.0, currency))
 
