@@ -359,6 +359,17 @@ not an oracle. Ruled principles:
   dropped numéraire division, hid inside oracle 1's `4·SE` band, the exact T17 banded-resolution trap
   one tranche later, and the fix was to make the one-date reduction bit-identical rather than widen
   the band.)*
+- **A refusal oracle pins WHICH guard refused, not merely that one did.** When two guards can catch the
+  same malformed input, an oracle that checks only the *outcome* — even the message's named field —
+  cannot tell which fired, so a mutation bypassing one survives: the other catches the same case and
+  produces an indistinguishable refusal. The answer stays safe; the diagnosis breaks, and the bypassed
+  guard is untested. Representation code is guard-heavy, so assert *which* refusal fires and give each
+  guard a second killer. A domain-exclusion case (the oracle's domain is the outcome, not the guard
+  identity), stated separately because it is a live bending-invitation wherever validation stacks.
+  *(T84 the watch — bypassing `model is None` survived because the date-mismatch guard then refused the
+  `None`-dated book identically; F-10.1 the measured second instance — two "cannot be summed" currency
+  guards, a mutation rewriting one survives, dormant only until engines populate `accrued`. Graduated
+  from watch to clause at re-audit #10, the second-instance rule.)*
 - **Degenerate fixtures, and mutation as the proof a test has power.** The commonest form of a domain
   that excludes the failure is a fixture whose key parameter sits where it cannot be seen — `τ=1`
   (the accrual invisible), a flat curve (interpolation invisible), a single period or node (a
