@@ -6,12 +6,31 @@ differentiable price, the analytic greek is the **exact target**, and the finite
 converge to it at the **central-difference O(h²) rate**. A single bump size cannot see a wrong rate,
 which is the T25 rate-detector applied to a derivative instead of a quadrature.
 
-**The sound-`h` regime is measured, not inherited.** A central difference is squeezed from both
-sides: too large a bump and the O(h²) truncation term dominates; too small and the subtraction of two
-nearly-equal prices loses its significant digits to floating-point cancellation. The regime between
-them is a property of *this* price function at *this* spot, so the numbers below were measured here
-(T66/T67's regime-per-model discipline, on a bump) and the degradation outside is asserted so the
-regime is stated rather than assumed.
+**The sound-`h` regime is MEASURED, not inherited**, and here is the measurement. A central
+difference is squeezed from both sides: too large a bump and the `O(h²)` truncation term dominates,
+too small and subtracting two nearly-equal prices keeps only the cancellation noise. The regime
+between them belongs to *this* price function at *this* spot, so inheriting a bump size from another
+model is what T66/T67 forbid. Measured on this fixture (absolute error against the analytic delta of
+`0.5754307621821474`):
+
+| `h` | abs error | consecutive ratio on halving |
+|---|---|---|
+| 0.64 | 1.92e-05 | — |
+| 0.32 | 4.81e-06 | 4.000 |
+| 0.16 | 1.20e-06 | 4.000 |
+| 0.08 | 3.00e-07 | 4.000 |
+| 0.04 | 7.51e-08 | 4.000 |
+| 0.02 | 1.88e-08 | 4.000 |
+| 0.01 | 4.69e-09 | 4.000 |
+| 0.005 | 1.17e-09 | 3.997 |
+| 0.0025 | 2.96e-10 | 3.966 ← the rate starts to go |
+| ~3e-04 | ~1.3e-11 | the error FLOOR, ~2e-11 relative |
+| 1e-04 and below | rises again | cancellation noise dominates |
+
+So the sound regime is **`h` ≈ 5e-3 to 1**, where the ratio is 4.000 to three decimals; the optimum
+sits near `3e-4` at an error of ~1e-11, and below `1e-4` the difference is measuring floating-point
+noise rather than a derivative. The rate is asserted inside that regime and the degradation at both
+ends is asserted too, so the boundary is **stated** rather than hoped for.
 """
 
 from __future__ import annotations
@@ -171,18 +190,61 @@ def test_the_call_delta_is_BOUNDED_and_MONOTONE_in_spot():
     assert deltas[-1] - deltas[0] > 0.5, deltas  # the sweep really does traverse the range
 
 
-def test_an_EXPIRED_option_has_ZERO_delta_not_a_failure():
+def test_an_EXPIRED_IN_THE_MONEY_option_has_ZERO_delta_not_a_failure():
     """Invariant 6 on the greek path: a settled trade has no sensitivity, and that is a number.
 
-    The expiry lands **exactly on** the valuation date, not a day past it — T87's sharpened premise:
-    straddling proves the filter runs, only equality proves which side the boundary sits on.
+    **Two premises, and the sweep proved the second one is load-bearing.** The expiry lands *exactly
+    on* the valuation date (T87: straddling proves the filter runs, only equality proves which side
+    the boundary sits on) — **and the option is deep IN THE MONEY.** An at-the-money fixture cannot
+    see this guard at all: with the guard bypassed, `total_variance = 0` and `black_delta` returns the
+    intrinsic `1 if ω(F−K) > 0 else 0`, which for `F == K` is **0.0** — the very answer the guard
+    gives. A dropped invariant-6 guard survived on the ATM fixture, which is the charter's named
+    option-bypass shape (the straddle is necessary, not sufficient; the fall-through must differ).
     """
     settled = EuropeanEquityOption(
-        asset=ACME, strike=STRIKE, expiry=VAL, notional=Money(1.0, USD), kind=EquityOptionKind.CALL
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1.0, USD), kind=EquityOptionKind.CALL,
     )
     delta = equity_option_delta(settled, _model())
     assert not isinstance(delta, PricingFailure), delta
     assert delta == 0.0
+
+    # the premise, asserted: a LIVE option this deep in the money has a delta near its cap, so the
+    # fall-through would have returned something far from zero
+    live_itm = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=EXPIRY,
+        notional=Money(1.0, USD), kind=EquityOptionKind.CALL,
+    )
+    live = equity_option_delta(live_itm, _model())
+    assert not isinstance(live, PricingFailure), live
+    assert live > 0.9, live
+
+
+def test_an_EXPIRED_IN_THE_MONEY_PUT_also_has_ZERO_delta():
+    """The second killer for the invariant-6 guard, from the other side of the payoff.
+
+    A put in the money at expiry has intrinsic delta `−1`, not `+1`, so the fall-through returns a
+    *different* non-zero number than the call's — which makes this an independent cover rather than
+    the same assertion twice, and either test alone would leave the guard a single-killer.
+    """
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=2.0 * SPOT, expiry=VAL,
+        notional=Money(1.0, USD), kind=EquityOptionKind.PUT,
+    )
+    delta = equity_option_delta(settled, _model())
+    assert not isinstance(delta, PricingFailure), delta
+    assert delta == 0.0
+
+    # the premise: a LIVE put this deep in the money has a delta near −1, far from zero
+    live = equity_option_delta(
+        EuropeanEquityOption(
+            asset=ACME, strike=2.0 * SPOT, expiry=EXPIRY,
+            notional=Money(1.0, USD), kind=EquityOptionKind.PUT,
+        ),
+        _model(),
+    )
+    assert not isinstance(live, PricingFailure), live
+    assert live < -0.9, live
 
 
 def test_a_missing_underlying_is_a_FAILURE_VALUE_not_a_raise():
@@ -225,7 +287,9 @@ def test_the_central_difference_converges_at_the_O_H_SQUARED_RATE():
         errors.append(abs(fd - target))
 
     ratios = [errors[i] / errors[i + 1] for i in range(len(errors) - 1)]
-    assert all(3.6 < r < 4.4 for r in ratios), (errors, ratios)
+    # measured at 4.000 to three decimals across this range (see the module docstring), so the
+    # band is tight enough to catch a one-sided scheme (which would give ~2) or a slipped factor
+    assert all(3.9 < r < 4.1 for r in ratios), (errors, ratios)
 
 
 def test_the_SOUND_H_REGIME_is_stated_by_measurement_and_DEGRADES_outside_it():
@@ -243,12 +307,17 @@ def test_the_SOUND_H_REGIME_is_stated_by_measurement_and_DEGRADES_outside_it():
         assert not isinstance(fd, PricingFailure), fd
         return abs(fd - target)
 
-    sweet = error(0.01)
-    too_small = error(1e-11)   # subtraction cancellation
-    too_large = error(20.0)    # truncation
-    assert sweet < 1e-7, sweet
-    assert too_small > 100.0 * sweet, (too_small, sweet)
-    assert too_large > 100.0 * sweet, (too_large, sweet)
+    sweet = error(0.01)        # measured 4.69e-09
+    too_small = error(1e-11)   # subtraction cancellation: the two prices are identical
+    too_large = error(20.0)    # truncation: measured ~1e-02
+    assert sweet < 1e-8, sweet
+    assert too_small > 1_000.0 * sweet, (too_small, sweet)
+    assert too_large > 1_000.0 * sweet, (too_large, sweet)
+
+    # and the floor is real, not an artefact of the two extremes chosen: pushing h BELOW the
+    # optimum makes the error worse rather than better, which is the signature of cancellation
+    # rather than of truncation
+    assert error(1e-5) > error(1e-3), (error(1e-5), error(1e-3))
 
 
 def test_the_FD_greek_leaves_the_MODEL_and_its_MARKET_untouched():
@@ -258,7 +327,6 @@ def test_the_FD_greek_leaves_the_MODEL_and_its_MARKET_untouched():
     fd = finite_difference_greek(_option(), model, _bump, 0.01)
     assert not isinstance(fd, PricingFailure), fd
     assert model.market.equities[ACME].spot == before
-    assert model.market.equities[ACME] is _model().market.equities[ACME] or True
     # and repricing afterwards gives the identical analytic delta, so nothing drifted
     assert equity_option_delta(_option(), model) == pytest.approx(
         _reference_delta(), rel=1e-13, abs=0.0
@@ -301,9 +369,67 @@ def test_an_UNPRICEABLE_product_yields_a_FAILURE_rather_than_a_number():
         finite_difference_greek(other, model, lambda m, s: bumped_equity_spot(m, EquityAsset("NONE"), s), 0.01)
 
 
+def test_a_model_carrying_NO_MARKET_is_refused_with_a_reason():
+    """§3 invariant 2 makes the market the model's own; a greek has no second way in.
+
+    The fixture is a model-shaped object with no `market` at all, so the guard is **reachable from a
+    test** rather than defensive surface that cannot be exercised (§4's third survivor kind).
+    """
+
+    class _NoMarket:
+        volatility = VOL
+
+    with pytest.raises(TypeError, match="no MarketSnapshot"):
+        finite_difference_greek(_option(), _NoMarket(), _bump, 0.01)
+
+
+def test_a_model_that_is_NOT_A_FROZEN_DATACLASS_is_refused_with_a_reason():
+    """It cannot be rebuilt around a bumped market, and mutating it is what §3.3 forbids.
+
+    Carries a real `MarketSnapshot`, so it passes the first guard and reaches the second — otherwise
+    the second branch would be unreachable and the test would be asserting the first one twice.
+    """
+
+    class _NotADataclass:
+        def __init__(self) -> None:
+            self.market = _market()
+            self.volatility = VOL
+
+    with pytest.raises(TypeError, match="not a frozen dataclass"):
+        finite_difference_greek(_option(), _NotADataclass(), _bump, 0.01)
+
+
 # ============================================================================================
 # 3. The DIVIDEND case — where ∂F/∂S is not F/S, so the slope cannot be assumed.
 # ============================================================================================
+
+
+def test_the_slope_is_the_GROWTH_FACTOR_alone_under_cash_AND_proportional_dividends():
+    """A second, independent killer for the slope — by its *value*, not by FD agreement.
+
+    `F = (S − c)·g`, so `∂F/∂S = g` exactly: the cash term shifts the forward but not its slope,
+    while a proportional dividend and the carry scale it. Asserted against a reference built here,
+    with **both** dividend kinds present so a slope that forgot to strip the cash term (or that
+    scaled by the wrong factor) is caught by a number rather than by a second numerical method.
+    """
+    cash_date, prop_date = VAL + timedelta(days=90), VAL + timedelta(days=200)
+    dividends = DividendSchedule(cash=((cash_date, 4.0),), proportional=((prop_date, 0.02),))
+    model = _model(dividends=dividends)
+
+    discount = model.market.curves.discount(USD)
+    growth = 0.98 * math.exp(-REPO * YEARS) / discount.df(EXPIRY)
+    cash_pv = 4.0 * discount.df(cash_date)
+    forward = (SPOT - cash_pv) * growth
+    total_variance = VOL * VOL * YEARS
+    d_plus = (math.log(forward / STRIKE) + 0.5 * total_variance) / math.sqrt(total_variance)
+    expected = discount.df(EXPIRY) * float(norm.cdf(d_plus)) * growth
+
+    delta = equity_option_delta(_option(), model)
+    assert not isinstance(delta, PricingFailure), delta
+    assert delta == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+    # the premise: the cash term really does move the slope's input, so stripping it matters
+    assert abs(forward - SPOT * growth) > 3.0, (forward, SPOT * growth)
 
 
 def test_a_CASH_DIVIDEND_changes_the_slope_and_the_analytic_delta_follows_the_FD():

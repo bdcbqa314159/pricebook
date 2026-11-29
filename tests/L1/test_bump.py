@@ -70,7 +70,7 @@ def test_the_bumped_snapshot_is_a_DIFFERENT_object_and_still_FROZEN():
     assert bumped is not base
     assert bumped.equities is not base.equities
     with pytest.raises(FrozenInstanceError):
-        bumped.equities[ACME].spot = 1.0  # type: ignore[misc]
+        setattr(bumped.equities[ACME], "spot", 1.0)
 
 
 def test_EVERY_OTHER_asset_and_field_rides_through_unchanged():
@@ -99,11 +99,31 @@ def test_bumping_an_asset_the_snapshot_does_not_carry_is_REFUSED():
         bumped_equity_spot(_market(), EquityAsset("MISSING"), 1.0)
 
 
-def test_a_NON_FINITE_bump_size_is_REFUSED_rather_than_poisoning_the_snapshot():
-    """A `nan` spot prices to `nan`, and a `nan` greek is the hardest kind of wrong to trace."""
+def test_a_NON_FINITE_bump_size_is_REFUSED_BY_THE_BUMP_not_by_the_underlying():
+    """A `nan` spot prices to `nan`, and a `nan` greek is the hardest kind of wrong to trace.
+
+    **The assertion names WHICH guard refused** (§4's refusal-oracle clause), and the sweep proved
+    that necessary here one tranche after the clause graduated: `EquityUnderlying` *also* validates
+    its spot, with a message that also contains the word "finite", so an oracle matching `"finite"`
+    passed with this check deleted — the refusal came from the constructor downstream instead. The
+    distinguishing phrase is asserted, and so is the absence of the other guard's wording.
+    """
     for size in (math.nan, math.inf, -math.inf):
-        with pytest.raises(ValueError, match="finite"):
+        with pytest.raises(ValueError, match="a bump size must be finite") as caught:
             bumped_equity_spot(_market(), ACME, size)
+        assert "spot" not in str(caught.value), str(caught.value)
+
+
+def test_the_SIZE_is_validated_BEFORE_the_asset_is_looked_up():
+    """A second killer for the size guard, by pinning the ORDER of the two refusals.
+
+    Hand it both faults at once — a non-finite size *and* an asset the snapshot does not carry — and
+    the size guard must be the one that fires. Independent of the message-matching oracle above: were
+    the size check removed, this raises `KeyError` instead of `ValueError`, so the two tests fail for
+    different reasons and neither alone is the hole's only cover (§9's second-killer preference).
+    """
+    with pytest.raises(ValueError, match="a bump size must be finite"):
+        bumped_equity_spot(_market(), EquityAsset("MISSING"), math.nan)
 
 
 def test_repeated_bumps_COMPOSE_from_the_base_rather_than_accumulating_in_it():
@@ -115,3 +135,9 @@ def test_repeated_bumps_COMPOSE_from_the_base_rather_than_accumulating_in_it():
     # and bumping the BUMPED one does compose, which is what makes a second-order greek possible
     twice = bumped_equity_spot(once, ACME, 1.0)
     assert twice.equities[ACME].spot == SPOT + 2.0
+
+    # A second killer for the whole-mapping obligation, from composition rather than from one bump:
+    # were the bump to keep only the bumped asset, the second bump would still succeed but the other
+    # asset would be gone, and a two-asset book's greek would then fail on a missing underlying.
+    assert twice.equities[OTHER].spot == OTHER_SPOT
+    assert len(twice.equities) == 2

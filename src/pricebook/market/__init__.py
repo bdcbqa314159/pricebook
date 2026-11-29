@@ -11,11 +11,12 @@ from pricebook.market.nominal_bootstrap import (
 )
 from pricebook.market.snapshot import MarketSnapshot
 from pricebook.market.vol_surface import FloorQuote, ImpliedVolSurface
+from pricebook.market.bump import bumped_equity_spot
 
 __all__ = [
     "FloorQuote", "ImpliedVolSurface",
     "ParSwapQuote", "nominal_curve_from_par_swaps", "swap_annuity",
     "FixingSeries", "reference_level",
     "CurveHandle", "CurveKey", "CurveRole", "CurveSet", "DiscountCurve", "MarketSnapshot",
-    "real_curve_from_breakeven",
+    "real_curve_from_breakeven", "bumped_equity_spot",
 ]
