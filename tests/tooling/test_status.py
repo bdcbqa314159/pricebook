@@ -14,7 +14,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from status import CURATED_END, CURATED_START, mechanical_rows, render, survey
+from status import (
+    CURATED_END,
+    CURATED_START,
+    DEFERRED_REPRESENTATION,
+    REPRESENTATION_ROSTER,
+    mechanical_rows,
+    render,
+    survey,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -160,6 +168,74 @@ def test_the_REPRESENTATION_roster_is_detected_and_DISCRIMINATES(tmp_path):
     with_trade = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     assert with_trade.representation["Trade"] is True
     assert with_trade.representation["Position"] is False
+
+
+def test_a_DEFERRED_row_is_shown_but_NOT_COUNTED_in_the_R1_target(tmp_path):
+    """The deferred row's two behaviours, both of which went unoracled when T86 added them (F-10.2).
+
+    A deferred type is one that was **considered and declined** — shown on the scoreboard so the
+    decision stays visible, but outside the R1 target, so it must not move the count. Re-audit #10
+    found that mutating the built-count to include deferred rows **survived the whole suite**: it is
+    invisible while the deferred type does not exist, and the behaviours differ only once it does —
+    which is the state no fixture had.
+    """
+    _fixture_tree(tmp_path / "pricebook")
+    rows = "\n".join(
+        mechanical_rows(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    )
+    target = len(REPRESENTATION_ROSTER)
+    assert f"0 of {target} built" in rows, rows
+    for name, _ in DEFERRED_REPRESENTATION:
+        assert f"| `{name}` | deferred |" in rows, rows
+
+
+def test_a_deferred_type_that_IS_built_FLIPS_the_row_and_still_does_not_count(tmp_path):
+    """The docstring's own claim, now asserted — *"if one is ever built the row flips by itself"*.
+
+    That sentence sat in `status.py` unverified, and the mutation hard-coding the mark to `"deferred"`
+    survived the suite: a doc asserting a practice nothing checks, which is the project's own named
+    defect one tier down from the charter. Both halves are pinned here — the row flips to **yes**, and
+    the **count does not move**, because a built-but-deferred type is still outside the R1 target.
+    """
+    root = tmp_path / "pricebook"
+    _fixture_tree(root)
+    deferred_name = DEFERRED_REPRESENTATION[0][0]
+    (root / "products" / "deferred_piece.py").write_text(f"class {deferred_name}: ...\n")
+
+    inventory = survey(root, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    assert inventory.representation[deferred_name] is True
+
+    rows = "\n".join(mechanical_rows(root, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK))
+    assert f"| `{deferred_name}` | **yes** |" in rows, rows
+    assert f"0 of {len(REPRESENTATION_ROSTER)} built" in rows, rows
+    assert f"1 of {len(REPRESENTATION_ROSTER)} built" not in rows, rows
+
+
+def test_the_deferred_mark_is_DERIVED_from_detection_and_the_count_is_not(tmp_path):
+    """The second killer for both F-10.2 mutations, from the paired states rather than one of them.
+
+    §9 prefers a second independent killer for a hole a re-audit has just found, and each of the two
+    tests above kills only via the built state. This one compares the **two states directly**: the
+    mark must differ between them (so it cannot be hard-coded) while the count must not (so the
+    deferred row cannot leak into the R1 target). One assertion per mutation, from the contrast.
+    """
+    unbuilt, built = tmp_path / "a" / "pricebook", tmp_path / "b" / "pricebook"
+    _fixture_tree(unbuilt)
+    _fixture_tree(built)
+    name = DEFERRED_REPRESENTATION[0][0]
+    (built / "products" / "deferred_piece.py").write_text(f"class {name}: ...\n")
+
+    def row_and_count(root: Path) -> tuple[str, str]:
+        rows = "\n".join(mechanical_rows(root, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK))
+        row = next(line for line in rows.splitlines() if line.startswith(f"| `{name}`"))
+        count = next(line for line in rows.splitlines() if "built.**" in line)
+        return row, count
+
+    unbuilt_row, unbuilt_count = row_and_count(unbuilt)
+    built_row, built_count = row_and_count(built)
+
+    assert unbuilt_row != built_row, (unbuilt_row, built_row)   # the mark is derived, not fixed
+    assert built_count == unbuilt_count, (unbuilt_count, built_count)   # the count is unmoved
 
 
 # ============================================================================================
