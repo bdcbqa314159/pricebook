@@ -762,7 +762,7 @@ unconditionally only for the fraction.)*
 ## 9. Gates, branches, flow
 
 - **`verify.py`**: `acyclic` · `layers` · `fields` · `debt` · `version` · `provenance` ·
-  `references` · `gates` · `conventions` · `slow` · `tests` (floored) · `ruff` · `pyright`. CI runs ubuntu + windows, Python 3.12.
+  `references` · `gates` · `conventions` · `audit_log` · `slow` · `tests` (floored) · `ruff` · `pyright`. CI runs ubuntu + windows, Python 3.12.
   The last two are **standalone** steps rather than `verify.py` subcommands, and tranche 42b
   extended the `gates` gate to require `ci.yml` to invoke them too — until then they could be
   deleted and nothing would notice, the §9 empty-gate defect one category wider. *pytest* is not

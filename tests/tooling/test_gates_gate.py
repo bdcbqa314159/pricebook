@@ -33,11 +33,13 @@ WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 def _listed(charter: str) -> set[str]:
     match = re.search(r"- \*\*`verify\.py`\*\*:(.*?)\. CI runs", charter, re.S)
     assert match is not None, "§9's gate list must open with '- **`verify.py`**: …. CI runs'"
-    return set(re.findall(r"`([a-z]+)`", match.group(1)))
+    # `[a-z_]+` mirrors the implementation (tranche 87): a gate name carrying an underscore
+    # must be visible here too, or this helper would silently disagree with the gate it checks.
+    return set(re.findall(r"`([a-z_]+)`", match.group(1)))
 
 
 def _invoked(workflow: str) -> set[str]:
-    return set(re.findall(r"python verify\.py ([a-z]+)", workflow)) - {"all"}
+    return set(re.findall(r"python verify\.py ([a-z_]+)", workflow)) - {"all"}
 
 
 class TestTheRealTreeAgrees:
@@ -118,6 +120,24 @@ class TestTheGateREJECTSEachRealDriftShape:
 
         monkeypatch.setattr(Path, "read_text", patched)
         return gates()
+
+
+def test_a_gate_whose_NAME_CARRIES_AN_UNDERSCORE_is_seen_on_BOTH_sides() -> None:
+    """`audit_log` (tranche 87) is the first gate name with an underscore, and it nearly slipped.
+
+    Both halves of the comparison matched `[a-z]+`, which an underscore fails — and the two halves
+    fail *differently*, which is what makes it worth pinning. Measured before writing it down: the
+    charter side captures **nothing** from `` `audit_log` `` (the backticks force a full match),
+    while the `ci.yml` side captures the truncated **`audit`** from `python verify.py audit_log`. So
+    the gate would not have gone quietly green — it would have **failed loudly about a gate named
+    `audit` that does not exist**, which is worse than useless: a real wiring error reported as a
+    phantom. The fix is `[a-z_]+` on both sides and in this file's two mirrors of the same regex.
+    """
+    charter = CHARTER.read_text()
+    workflow = WORKFLOW.read_text()
+    assert "audit_log" in _listed(charter), "§9's list must name the underscore gate"
+    assert "audit_log" in _invoked(workflow), "ci.yml must invoke it"
+    assert "audit_log" in _KNOWN_GATES, "verify.py must implement it"
 
 
 class TestTheNonVerifyCIGatesAreCoveredToo:

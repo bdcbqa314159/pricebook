@@ -35,6 +35,7 @@ jobs:
       - run: python verify.py version      # __version__ == the top CHANGELOG entry
       - run: python verify.py gates        # this charter's gate list == the invocations below
       - run: python verify.py conventions  # the register's ids are unique and its citations resolve
+      - run: python verify.py audit_log    # a re-audit row cannot rot open after its remediation merged
       - run: ruff check src/pricebook      # PLR0913 (max-args=5) + SLF001 (private access)
       - run: npx -y pyright@1.1.411        # pinned: a pyright bump surfaces new diagnostics
 
