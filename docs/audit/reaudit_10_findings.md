@@ -148,21 +148,33 @@ Either would have produced a false clean sheet in a hand-rolled loop. Derive pat
 - **The duplication finding of this re-audit is F-10.3's two inline boundaries**, which is a
   consistency defect (a convention with a single home, bypassed) rather than a size-of-code one.
 
-## (3) Register accuracy — Cowork
+## (3) Register accuracy — Cowork: CLEAN (one drift, mechanised)
 
-*Pending. One item already surfaced and fixed by Code:* `audit_log`'s **#8 row read "open —
-remediation owed"** although #8 was remediated at **T73 / v0.75.0** (`CHANGELOG.md:1068`, "Added /
-Changed — tranche 73, re-audit #8 remediation"). Corrected at `8eee188`; the table now has zero rows
-claiming remediation owed (`grep -c "remediation owed" docs/audit_log.md` → 0). Cowork ruled at 0469
-that the **mechanism** gets a gate (a row is written at *open* and needs a second edit at remediation
-*merge*; the second event has no artifact prompting it, so the row rots green) — scoped into the
-remediation.
+`grep`-derived: `audit_log` **0 rows** claiming "remediation owed" (both #8 and #9 rot found and fixed —
+#9 by Cowork 0467, #8 by Code 0468; #8 sat stale 13 tranches); `references.md` **0** stale/in-progress
+headers; the four new structural `to_go_deeper` notes (cross-trade seeding, accrued decomposition,
+config-aware dispatch, §6.2.2) present; the R1 standing premises present; `OPEN.md` carries its live
+items (OI-5/6/7/8/9 — the fields + slow exemptions, triggers intact); `STATUS.md` generated rows are
+drift-gated, curated rows (bibliography, 1.0 scorecard) current. **The one register finding is the
+`audit_log`-row-rot MECHANISM** (a row is written at *open* and needs a second edit at remediation
+*merge*; the second event has no prompting artifact, so it rots green — both #8 and #9 identically).
+Ruled 0469/0471: **gated** (statically decidable, drifted twice — the §7 references-gate precedent),
+built in the remediation, choosing the cheapest exact form (≤1 open row, or findings-doc-derived),
+proven-to-fail. The checklist is the prompt; the gate is the fix (§9 mechanical-not-remembered).
 
-## (4) Charter staleness and the TRACK SWITCH — Cowork
+## (4) Charter staleness and the TRACK SWITCH — Cowork: one graduation, one hold, track = R2
 
-*Pending.* Carries: whether the T84 watch graduates to §4 on F-10.1's second instance; whether the
-T85 test-pricer-only-axis premise graduates to §9; §4's size (the condensation watch); and the next
-track — the agreed sequence is **R2 (greeks)** before swinging to the FX literature arc.
+- **Charter coherent after one structural arc.** The two-track/1.0 amendment (§1) and the
+  re-audit-as-track-switch (§9) describe reality; nothing stale.
+- **ONE clause graduates: the T84 watch → §4** (F-10.1, the measured second instance — ruled 0471(a);
+  the §4 edit is committed with this re-audit). *a refusal oracle pins WHICH guard refused.*
+- **ONE premise HOLDS (does not graduate): the T85 test-pricer-only-axis premise** — #10 surfaced no
+  clean single-killer second instance (F-10.1 is the T84 zero-killer shape); stays an arc-doc premise,
+  candidate §9 clause pending R2's greeks-of-an-estimate (0471(b)).
+- **§4's size** — the degenerate-fixture catalogue + the new refusal clause make §4 larger; the
+  condensation pass stays a recorded watch (a tooling/docs tranche, not done here).
+- **TRACK SWITCH: R2 (greeks) next** — the agreed R1→R2-before-FX sequence, confirmed; FX is the
+  literature arc after R2.
 
 ## Status
 
