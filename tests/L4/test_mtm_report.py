@@ -131,6 +131,33 @@ def _price_bad_accrual(product: _BadAccrual, model: _ModelBad) -> PricingResult 
     return PricingResult(pv=Money(5.0, product.currency), accrued=Money(0.25, EUR))
 
 
+@dataclass(frozen=True)
+class _DecomposingForeign:
+    """A pricer whose `pv` AND `accrued` are both in the product's own currency.
+
+    Exists so the F-10.1 arming case is in the fixture population rather than only in the argument:
+    against a USD book both currency guards match this input, which is the condition under which an
+    outcome-only oracle cannot tell which refused.
+    """
+
+    currency: Currency
+
+
+@dataclass(frozen=True)
+class _ModelForeign:
+    market: MarketSnapshot
+
+
+@register(_DecomposingForeign, _ModelForeign)
+def _price_decomposing_foreign(
+    product: _DecomposingForeign, model: _ModelForeign
+) -> PricingResult | PricingFailure:
+    del model
+    return PricingResult(
+        pv=Money(7.0, product.currency), accrued=Money(0.5, product.currency)
+    )
+
+
 def _request(*trades: Trade, as_of: date = TODAY, currency: Currency = USD) -> PricingRequest:
     market = _market(as_of)
     return PricingRequest(
@@ -140,6 +167,7 @@ def _request(*trades: Trade, as_of: date = TODAY, currency: Currency = USD) -> P
             _EstimateB: _ModelB(market),
             _Accruing: _ModelAcc(market),
             _BadAccrual: _ModelBad(market),
+            _DecomposingForeign: _ModelForeign(market),
         },
         as_of=as_of,
     )
@@ -412,10 +440,50 @@ def test_a_model_as_of_the_wrong_date_refuses_the_report_naming_THAT_guard():
 
 
 def test_a_trade_pricing_in_the_wrong_currency_refuses_the_whole_report():
-    """A report is not a way to smuggle an unpriceable book past the guards."""
+    """A report is not a way to smuggle an unpriceable book past the guards.
+
+    **The assertion pins WHICH guard refused** (§4's refusal-oracle clause, graduated at re-audit #10
+    on F-10.1). This file's two currency guards — a foreign `pv` and a foreign `accrued` — both say
+    *"cannot be summed"*, so asserting that phrase alone cannot distinguish them, and with a
+    decomposing foreign pricer a mutation dropping the `pv` guard **survived**: the accrued guard
+    caught the same input and produced an indistinguishable refusal. So assert the phrase unique to
+    this guard, and assert the other guard's phrase is **absent**.
+    """
     outcome = mark_to_market(_request(_long(_EstimateA(EUR))))
     assert isinstance(outcome, PricingFailure)
-    assert "cannot be summed" in outcome.reason, outcome.reason
+    assert "cross-currency netting" in outcome.reason, outcome.reason
+    assert "accrued" not in outcome.reason.lower(), outcome.reason
+
+
+def test_a_foreign_pv_is_refused_by_the_PV_guard_even_when_the_accrued_is_foreign_TOO():
+    """The arming case, closed before it can arm itself (F-10.1).
+
+    `to_go_deeper` says engines *should* populate `accrued`; the day one does, a trade with a foreign
+    `pv` will also have a foreign `accrued`, and **both** guards will match the same input. The `pv`
+    guard must be the one that fires — it is the more fundamental refusal, and the more useful
+    diagnosis — and dropping it must not be masked by its neighbour.
+    """
+    outcome = mark_to_market(_request(_long(_DecomposingForeign(EUR))))
+    assert isinstance(outcome, PricingFailure)
+    assert "cross-currency netting" in outcome.reason, outcome.reason
+    assert "accrued" not in outcome.reason.lower(), outcome.reason
+
+
+def test_the_two_currency_refusals_SHARE_no_distinguishing_phrase():
+    """The premise behind the two assertions above, asserted rather than assumed.
+
+    If the guards' messages ever converge on one wording, the oracles above silently lose their power
+    to tell the guards apart — which is exactly how F-10.1 came about. This fails the moment that
+    happens, instead of a mutation surviving quietly.
+    """
+    pv_refusal = mark_to_market(_request(_long(_DecomposingForeign(EUR))))
+    accrued_refusal = mark_to_market(_request(_long(_BadAccrual(USD))))
+    assert isinstance(pv_refusal, PricingFailure)
+    assert isinstance(accrued_refusal, PricingFailure)
+    assert "cross-currency netting" in pv_refusal.reason
+    assert "cross-currency netting" not in accrued_refusal.reason
+    assert "accrued" in accrued_refusal.reason.lower()
+    assert "accrued" not in pv_refusal.reason.lower()
 
 
 def test_a_foreign_accrued_is_refused_even_when_it_is_NOT_the_FIRST_trade():
