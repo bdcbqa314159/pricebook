@@ -71,6 +71,26 @@ REPRESENTATION_ROSTER: tuple[tuple[str, str], ...] = (
     ("MtMReport", "a book's mark, broken down by trade (R1.4)"),
 )
 
+#: The R2 greeks roster — the structural track's SECOND column, filled the same way as R1's: by
+#: presence, so it self-corrects as R2.2-R2.5 land. Distinct from the mechanical greeks *count* in
+#: the asset-class table, which counts `sensitivities.py`'s per-function MC greeks; this roster is
+#: about the library's greek *capabilities*, which is what a reader of the scoreboard wants to know.
+#:
+#: **The unbuilt rows name FORECAST anchors, one per remaining tranche, and the build corrects them.**
+#: A roster listing only what exists would read "3 of 3 built" and so "R2 done" while four tranches
+#: remain, which is the opposite of a scoreboard's job. R1's roster was set the same way at T81 and
+#: T86 renamed one row (`MarkToMarket` → `MtMReport`) when the build chose differently: the practice
+#: is to follow the build and correct the row, not to rename the code to match a forecast.
+GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
+    ("bumped_equity_spot", "the bump primitive: a perturbed factor is a new snapshot (R2.1)"),
+    ("finite_difference_greek", "the generic FD greek over any priceable (R2.1)"),
+    ("equity_option_delta", "the first analytic greek, the FD's exact target (R2.1)"),
+    ("equity_option_vega", "the analytic greek set — gamma/vega/theta/rho (R2.2, forecast)"),
+    ("pathwise_greek", "greeks of a Monte-Carlo estimate (R2.3, forecast)"),
+    ("book_greeks", "a book's risk, bucketed by curve pillar and vol point (R2.4, forecast)"),
+    ("cross_gamma", "second order, and the risk-a-book capstone (R2.5, forecast)"),
+)
+
 #: Representation types **considered and deliberately deferred** — shown on the scoreboard but not
 #: counted in the R1 target. A dropped row would read as "never considered", and a scoreboard exists
 #: to keep decisions visible; this is the `to_go_deeper` discipline applied to the status page
@@ -133,6 +153,8 @@ class Inventory:
     unclassified_risk: tuple[str, ...] = ()
     #: representation roster entry → whether that type exists in the tree yet.
     representation: dict[str, bool] = field(default_factory=dict)
+    #: greeks roster entry → whether that capability exists in the tree yet (R2).
+    greeks: dict[str, bool] = field(default_factory=dict)
 
 
 def _modules(directory: Path) -> list[Path]:
@@ -189,10 +211,20 @@ def survey(
         else:
             risk.setdefault(covered, []).append(module.stem)
 
+    sources = [module.read_text() for module in root.rglob("*.py")]
     declared = {
         match.group(1)
-        for module in root.rglob("*.py")
-        for match in re.finditer(r"^class (\w+)", module.read_text(), re.M)
+        for text in sources
+        for match in re.finditer(r"^class (\w+)", text, re.M)
+    }
+    #: Top-level functions, kept SEPARATE from the classes. R1's roster is a set of *types*, so
+    #: classes are the right population for it; R2's is a set of *capabilities*, which are functions
+    #: (`finite_difference_greek` is not a class and never will be). Merging the two sets would make
+    #: a roster entry resolve against the wrong kind of thing and read as built when it is not.
+    declared_functions = {
+        match.group(1)
+        for text in sources
+        for match in re.finditer(r"^def (\w+)", text, re.M)
     }
     return Inventory(
         models=len(_modules(root / "models")),
@@ -209,6 +241,7 @@ def survey(
             name: name in declared
             for name, _ in REPRESENTATION_ROSTER + DEFERRED_REPRESENTATION
         },
+        greeks={name: name in declared_functions for name, _ in GREEKS_ROSTER},
     )
 
 
@@ -263,6 +296,18 @@ def mechanical_rows(
         lines.append(f"| `{name}` | {mark} | {description} |")
     for name, description in DEFERRED_REPRESENTATION:
         mark = "**yes**" if inventory.representation.get(name) else "deferred"
+        lines.append(f"| `{name}` | {mark} | {description} |")
+    greeks_built = sum(inventory.greeks.get(name, False) for name, _ in GREEKS_ROSTER)
+    lines += [
+        "",
+        f"**Greeks (R2) — {greeks_built} of {len(GREEKS_ROSTER)} built.** The structural track's "
+        "second column, detected by presence like R1's.",
+        "",
+        "| Piece | Built | What it is |",
+        "|---|---|---|",
+    ]
+    for name, description in GREEKS_ROSTER:
+        mark = "**yes**" if inventory.greeks.get(name) else "—"
         lines.append(f"| `{name}` | {mark} | {description} |")
     if inventory.unclassified_risk:
         lines += [
