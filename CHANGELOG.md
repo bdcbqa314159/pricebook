@@ -6,6 +6,71 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.91.0] — 2026-11-30
+
+### T89 · R2.2 — the analytic gamma and vega, and the bump that is not in the market
+
+The two greeks that are **exact in this tree's general market**: gamma and vega, each pointwise
+against an independent reference, each with its own finite-difference companion, and each companion's
+sound-`h` regime measured on its own factor.
+
+#### Two measured findings against the spec, both raised rather than worked around
+
+**Vega's factor is not in the market at all.** The spec called for the bump primitive to be extended
+"vol → vega … each produces a new frozen snapshot", but `EquityBlackModel.volatility` is a **model**
+field — the engine reads `model.volatility`, and the snapshot's `equity_skews` is not consulted. So a
+vega expressed as a snapshot bump cannot exist. The framework's `Bump` is therefore widened from a
+snapshot perturbation to a **model** perturbation: §6's rule-of-two met at the second consumer, since
+a spot bump (which reaches through the market) and a vol bump (which does not) share the shape
+*perturb the model and reprice*. It also moved the market-replacement step into the bump that needs
+it, so the framework no longer knows a market exists, and R2.1's cast machinery went with it.
+
+**Theta and rho are NOT one-liners here, so they are their own tranche** (0480's pre-authorised
+split, raised as an `Ask:`). In this tree's general market the rate enters through the discount
+factor, through the forward, *and* through the present value of every cash dividend, so the textbook
+closed form holds only for a flat curve with no cash dividends. Their FD companions need the two
+expensive bumps as well — a curve shift (a new curve object, not a scalar edit) and a valuation-date
+shift (which moves the settlement boundary *and* re-anchors every curve's `TimeMeasure`). The
+Black–Scholes PDE goes with them, since it is what pins them jointly.
+
+#### The chain rule's ORDER, and the conversion that is invisible at one year
+
+The spot derivative carries the growth factor `g`; the second derivative carries `g` **squared**,
+with no extra term, because an affine forward has a vanishing second derivative exactly. And `g²` is
+not `(F/S)²`: under a cash dividend those differ by `(S/(S−PV_cash))²`, a ~6% effect on the fixture
+rather than a rounding one. Vega needs its own conversion, because `black_vega` reports per unit of
+*root variance* while a desk quotes per unit of sigma — a factor of `√T` that is **invisible at
+T = 1**, so the fixture sits deliberately at two years. That is the degenerate-fixture shape on the
+time axis rather than on a value.
+
+#### Each instrument's regime is measured, and a second difference's is not a first difference's
+
+Gamma's companion is a **second** difference (three prices, divided by `h²`), a different instrument
+with a different error profile — so it is built as one rather than bent out of the R2.1 framework.
+Measured: the rate holds at 4.000 from `h = 8` down to `0.125`, with an error floor of ~5e-09
+relative near `h ≈ 0.015` and worse below. Its sound small end is **three orders of magnitude larger**
+than the first difference's 5e-3, because dividing by `h²` amplifies the cancellation twice over —
+inheriting R2.1's regime would have sat the bump on the floor. The vol bump's regime is measured too,
+and the scale point is the reason: a sigma bump of 0.01 is 4% of the volatility, where a spot bump of
+0.01 is 0.01% of the spot.
+
+#### The sweep deleted code rather than adding a test
+
+10 mutations, 10 killed, **zero survivors and zero single-killers** — after one survivor that was
+**dead defensive code**: a "does the model have this field?" check no test could reach, because both
+callers validate their factor first and `dataclasses.replace` raises for an unknown field anyway.
+§4's third survivor kind, where the fix is deletion rather than a contrived fixture. A test asserting
+the convergence floor was also wrong in a way worth recording: it compared the past-the-floor error
+against a **truncation-dominated** point instead of the optimum, where an `h` past the floor is
+legitimately better. Corrected to compare against the measured optimum.
+
+#### Gates
+
+v0.91.0 · **3466 tests** (floor 3466, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. Greeks reads **6 of 10**. `black_gamma` and `black_vega` widened to the
+`OptionDirection` Protocol at their second consumer (ruled 0479(b)); `_no_arbitrage_limit` keeps the
+enum, since it compares identities.
+
 ## [0.90.0] — 2026-11-29
 
 ### T88 · R2.1 — the finite-difference greek framework, and the first analytic-anchored delta
