@@ -480,3 +480,11 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   nothing can override it), or a **genuinely cheap registered MC pricer**. The first is the more
   valuable and the more invasive, since it touches the §3 contract's shape; R2 (greeks of an estimate)
   meets the same wall and is the natural place to rule on it. *(Surfaced T86.)*
+- **Retire `test_gates_gate.py`'s two mirror helpers (`_listed`/`_invoked`) to behavioural form (test-only
+  hygiene, no live bug — surfaced T87/0477).** T87 made the gates-gate's *new* underscore coverage behavioural
+  (a fixture gate run through the `_run` substitution harness, caught by the gate's verdict), but **six
+  pre-existing premise assertions** still restate the production regex via those helpers. They were widened to
+  `[a-z_]+` for consistency, so they are aligned today — reduced duplication, not removed. Retiring them (the
+  regex lives once in `verify.py`; the assertions go behavioural) is a small test-only unit, pulled when a
+  gates-gate touch or a slow day makes it convenient. Recorded so a register pass does not re-find it as an
+  unknown stale duplication. *(Ruled 0477 — leave now, don't churn working pre-existing tests; tracked here.)*
