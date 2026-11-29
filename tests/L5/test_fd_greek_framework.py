@@ -45,7 +45,7 @@ from pricebook.foundation.day_count import DayCountConvention
 from pricebook.foundation.money import Currency, Money
 from pricebook.foundation.results import PricingFailure
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
-from pricebook.market.bump import bumped_equity_spot
+from pricebook.risk.bumps import equity_spot_bump
 from pricebook.market.equity import DividendSchedule, EquityAsset, EquityUnderlying
 from pricebook.models.equity_black import EquityBlackModel
 from pricebook.products.equity_option import EquityOptionKind, EuropeanEquityOption
@@ -91,8 +91,10 @@ def _option(
     )
 
 
-def _bump(market: MarketSnapshot, size: float) -> MarketSnapshot:
-    return bumped_equity_spot(market, ACME, size)
+#: The spot perturbation, as a **model** bump. R2.2 widened the framework's `Bump` from a snapshot
+#: perturbation to a model one, because `volatility` is a model field and a vega expressed as a
+#: snapshot bump cannot exist — so this adapter reaches through the model's own market (§3 inv. 2).
+_bump = equity_spot_bump(ACME)
 
 
 def _reference_delta(
@@ -366,14 +368,15 @@ def test_an_UNPRICEABLE_product_yields_a_FAILURE_rather_than_a_number():
         notional=Money(1.0, USD), kind=EquityOptionKind.CALL,
     )
     with pytest.raises(KeyError):
-        finite_difference_greek(other, model, lambda m, s: bumped_equity_spot(m, EquityAsset("NONE"), s), 0.01)
+        finite_difference_greek(other, model, equity_spot_bump(EquityAsset("NONE")), 0.01)
 
 
-def test_a_model_carrying_NO_MARKET_is_refused_with_a_reason():
-    """§3 invariant 2 makes the market the model's own; a greek has no second way in.
+def test_a_model_carrying_NO_MARKET_is_refused_BY_THE_SPOT_BUMP_with_a_reason():
+    """§3 invariant 2 makes the market the model's own; a spot bump has no second way in.
 
-    The fixture is a model-shaped object with no `market` at all, so the guard is **reachable from a
-    test** rather than defensive surface that cannot be exercised (§4's third survivor kind).
+    The guard moved into the bump adapter at R2.2, which is where it belongs: the framework no longer
+    knows that a market exists, and only a bump that reaches through one can care. Reachable from a
+    test rather than defensive surface that cannot be exercised (§4's third survivor kind).
     """
 
     class _NoMarket:
@@ -384,10 +387,11 @@ def test_a_model_carrying_NO_MARKET_is_refused_with_a_reason():
 
 
 def test_a_model_that_is_NOT_A_FROZEN_DATACLASS_is_refused_with_a_reason():
-    """It cannot be rebuilt around a bumped market, and mutating it is what §3.3 forbids.
+    """It cannot be rebuilt around a bumped factor, and mutating it is what §3.3 forbids.
 
     Carries a real `MarketSnapshot`, so it passes the first guard and reaches the second — otherwise
-    the second branch would be unreachable and the test would be asserting the first one twice.
+    the second branch would be unreachable and the test would assert the first one twice. The
+    assertion names **which** guard refused (§4's refusal-oracle clause), since both raise `TypeError`.
     """
 
     class _NotADataclass:
@@ -395,8 +399,9 @@ def test_a_model_that_is_NOT_A_FROZEN_DATACLASS_is_refused_with_a_reason():
             self.market = _market()
             self.volatility = VOL
 
-    with pytest.raises(TypeError, match="not a frozen dataclass"):
+    with pytest.raises(TypeError, match="not a frozen dataclass") as caught:
         finite_difference_greek(_option(), _NotADataclass(), _bump, 0.01)
+    assert "MarketSnapshot" not in str(caught.value), str(caught.value)
 
 
 # ============================================================================================

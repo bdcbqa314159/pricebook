@@ -35,16 +35,21 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import is_dataclass, replace
-from typing import Any, cast
 
 from pricebook.engine.registry import dispatch
 from pricebook.foundation.results import PricingFailure
-from pricebook.market.snapshot import MarketSnapshot
 
-#: A perturbation: a snapshot and a signed size in, a new snapshot out. `bumped_equity_spot` with its
-#: asset bound is the one R2.1 supplies; the vol and curve bumps arrive with R2.2's greeks.
-Bump = Callable[[MarketSnapshot, float], MarketSnapshot]
+#: A perturbation of the **model**: a model and a signed size in, a new model out.
+#:
+#: **Widened from a snapshot perturbation at R2.2, and the reason is structural rather than tidiness.**
+#: R2.1 typed this `(MarketSnapshot, float) -> MarketSnapshot`, which was right for every factor that
+#: lives in the market — and vega's does not. `EquityBlackModel.volatility` is a **model** field, so a
+#: vol bump cannot produce "a new snapshot" at all; there is nothing in the snapshot to bump. The two
+#: consumers (a spot bump, which reaches through the market, and a vol bump, which does not) share the
+#: shape *perturb the model and reprice*, which is §6's rule-of-two met at the second consumer rather
+#: than a speculative generalisation. It also moves the `replace`-the-market step into the bump that
+#: needs it, so this function no longer has to know that a market exists.
+Bump = Callable[[object, float], object]
 
 
 def finite_difference_greek(
@@ -62,36 +67,10 @@ def finite_difference_greek(
     if not math.isfinite(size) or size == 0.0:
         raise ValueError(f"a bump size must be finite and non-zero, not {size}")
 
-    market = getattr(model, "market", None)
-    if not isinstance(market, MarketSnapshot):
-        raise TypeError(
-            f"{type(model).__name__} carries no MarketSnapshot, so there is nothing to bump — §3 "
-            "invariant 2 makes the market the model's own, and a greek has no second way in"
-        )
-    if not is_dataclass(model) or isinstance(model, type):
-        raise TypeError(
-            f"{type(model).__name__} is not a frozen dataclass instance, so it cannot be rebuilt "
-            "around a bumped market — §3 invariant 3 makes every model one, and the alternative "
-            "(mutating the model in place) is what invariant 3 exists to forbid"
-        )
-
-    up = dispatch(product, _with_market(model, bump(market, size)))
+    up = dispatch(product, bump(model, size))
     if isinstance(up, PricingFailure):
         return up
-    down = dispatch(product, _with_market(model, bump(market, -size)))
+    down = dispatch(product, bump(model, -size))
     if isinstance(down, PricingFailure):
         return down
     return (up.pv.amount - down.pv.amount) / (2.0 * size)
-
-
-def _with_market(model: object, market: MarketSnapshot) -> object:
-    """The same model carrying a different market — a new instance, never a mutation.
-
-    `model` is `object` because this tree has **no `Priceable` protocol** (a deliberate standing
-    decision, recorded in `products/trade.py` and `risk/__init__.py`): the 45 models share no base
-    class, only the §3 contract. So the dataclass-ness that `replace` needs is a runtime fact the
-    caller has just checked rather than something the type system can see here, and the `cast` says
-    exactly that and nothing more. It is not a suppression — nothing is silenced; a non-dataclass
-    model raises above with its own message.
-    """
-    return replace(cast(Any, model), market=market)
