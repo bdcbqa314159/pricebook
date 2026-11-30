@@ -4,8 +4,15 @@
 targets — on engines that return an *exact* `PricingResult`. R2.3 is the structural-track step that was
 always the point of building the analytic set first: make `finite_difference_greek` work over an engine
 whose price is itself a **Monte-Carlo estimate**, so a greek comes back as `value ± SE`, and anchor it
-by convergence to the analytic greek the R2.2 set now provides. `PAGES-2018` enters `worked-from` here —
-it is the convergence/confidence-interval theory the band is read from.
+by convergence to the analytic greek the R2.2 set now provides.
+
+**Register correction (ruled 0492, after build).** An earlier draft of this spec pre-authorised flipping
+`PAGES-2018` to `worked-from` here. That was a Cowork error — a spec may **not** pre-grant a register
+flip; `worked-from` is earned at build by actually reading and building against the source (§7, §4's
+obligation-not-form on the reference axis). T91 is **not** built from PAGES: the read-a-SE-as-a-
+confidence-interval step is textbook CLT already owned by `foundation.mc_estimator`, and the real sources
+are §3.7, §4's T17 clause, and JÄCKEL ch 11 (§11.3 CRN, §11.5 the Lipschitz-bounded pathwise limit).
+**`PAGES-2018` stays `in-hand`**; it flips only when a tranche reads it and builds against it.
 
 This is where the R1-deferred **config-aware-dispatch / real-MC-band** question lands. It resolves in the
 spec (see §"The config question, ruled"), so no decision is stranded for build.
@@ -54,15 +61,26 @@ engine through the model, observable as the band it buys.
 1. **The MC greek converges to the ANALYTIC greek** (R2.2 is the exact target): `|FD-of-MC delta −
    analytic delta| < k·SE`, the SE measured from the **paired CRN paths the greek consumed** (not a
    re-simulation — T17: a re-sim gives the SE of different paths, so the band would not describe this
-   greek). State `k` and the resolution.
-2. **The SE shrinks at the CLT √N rate** (`PAGES-2018` — the estimator's asymptotic normality and
+   greek). State `k` and the resolution. **The SE is computed from the per-path DIFFERENCES, not by
+   combining the two reported price SEs** (Code's 0489 watch): the SE of a difference is not the
+   difference of the SEs, so compute it from `[f(+h,z) − f(−h,z)]/2h` per path `z` and **assert the
+   per-path-difference SE disagrees with the naive combined-SE** — demonstrate the T17 distinction,
+   do not assert it.
+2. **The SE shrinks at the CLT √N rate** (the estimator's asymptotic normality — owned by `foundation.
+   mc_estimator`, textbook CLT, not a new source; and
    confidence interval): quadruple the paths, the SE halves. Assert the **rate**, not one path count (the
    band-resolution discipline for a greek — a greek converging at the wrong rate is invisible to a single
    N, the T25 detector on the statistical axis). Measure the regime where it holds.
-3. **CRN is PROVED to be doing work, not assumed** (the T15 "assert the wrong variant fails" companion):
-   an FD-of-MC delta with **independent** seeds across `±h` has materially larger SE than the CRN-paired
-   one at the same path count. A build that silently dropped seed-sharing dies here — the variance blows
-   up though the mean is unbiased.
+3. **CRN is PROVED to be doing work — and the pairing is asserted DIRECTLY, not inferred from the
+   variance** (Code's 0489 watch, the stronger half): assert the `±h` reprices **consume bit-identical
+   draws** — the two runs' draw sequences are equal — because a variance-ratio test alone would pass even
+   while CRN silently degrades (an engine that seeds from something that *moves with the bump* still
+   reduces variance somewhat, so the ratio test cannot see a partly-broken pairing). The direct
+   draws-identical assertion is the requirement oracle; the variance effect is its companion: an FD-of-MC
+   delta with **independent** seeds across `±h` has materially larger SE than the CRN-paired one (the T15
+   "assert the wrong variant fails" shape — proves the control is load-bearing, not decoration). Both,
+   because they catch different failures: broken pairing (the direct assertion) vs a pairing that exists
+   but does nothing (the ratio).
 4. **Cross-check against the independent second method**: the generic FD-of-MC delta and
    `sensitivities.py`'s **pathwise** delta agree within their combined SE on the Black vanilla (two methods,
    different code, the shared-source-error-catching oracle §4). Note — do not rebuild — the §11.5 Lipschitz
@@ -89,9 +107,9 @@ engine through the model, observable as the band it buys.
 ## Provenance / gates
 - Provenance headers; `fields` ≤5; `acyclic`/`layers` green (greek framework L5, consumes `price()` + the
   L1 bump; nothing above imported).
-- **`references.md`: `PAGES-2018` flips `in-hand` → `worked-from`** (the first structural-track source flip;
-  the `references` gate requires a citer — this tranche's modules cite it for the CLT/confidence band). No
-  other flip (JÄCKEL already worked-from).
+- **`references.md`: NO flip. `PAGES-2018` stays `in-hand`** (ruled 0492 — nothing is built against it;
+  pre-authorising the flip was a spec error, and the `references` gate correctly rejects even a disclaiming
+  mention of the key in a provenance header). JÄCKEL already worked-from; it is cited for ch 11.
 - Version → **v0.93.0**; floor from the collected count; one `CHANGELOG` entry.
 - **Status page:** the Greeks column advances — `pathwise_greek`/`mc_estimate_greek` (name Code's at build;
   the obligation is "a greek of an MC estimate, carrying its SE, converging to the analytic target") moves

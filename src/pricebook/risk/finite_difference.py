@@ -14,6 +14,17 @@ the error here and merely halves it there. That is the structural-track anchor: 
 is checked against an analytic greek by its *convergence rate*, which a single bump size cannot see
 (T25's rate-detector, on a derivative instead of a quadrature).
 
+**This framework is for EXACT engines, and it refuses an estimate rather than under-reporting one**
+(T91). Differencing two `PricingResult`s gives a Monte-Carlo greek's mean exactly — the difference of
+the means is the mean of the differences — but its **band** cannot be recovered here, and neither can
+the sample count: `PricingResult` carries a price and a standard error, not the paths behind them nor
+how many there were. Under common random numbers the two legs are nearly perfectly correlated, so the
+only bound this interface could justify, `SE(up) + SE(down)`, is **77.9×** the true paired standard
+error on T91's fixture — it would report a delta of 0.59 as `± 0.37`. Returning the bare mean instead
+would be a noisy number with no error bar at all, which §3.7 forbids for an estimate. So an MC-priced
+model is **refused with a pointer**, and `risk.mc_greeks` bands the greek from the per-path differences
+it actually consumed.
+
 **The bump size is the caller's, and it has a sound regime that must be MEASURED per price
 function.** A central difference is squeezed from both sides — too large and the `O(h²)` truncation
 dominates, too small and subtracting two nearly-equal prices keeps only the cancellation noise. There
@@ -73,4 +84,10 @@ def finite_difference_greek(
     down = dispatch(product, bump(model, -size))
     if isinstance(down, PricingFailure):
         return down
+    if up.standard_error is not None or down.standard_error is not None:
+        return PricingFailure(
+            f"{type(model).__name__} prices by simulation, so differencing it here would return a "
+            "number with no usable error bar — use risk.mc_greeks for a greek banded by the paths "
+            "it consumed (§3.7: an estimate carries its error, and this interface cannot supply one)"
+        )
     return (up.pv.amount - down.pv.amount) / (2.0 * size)

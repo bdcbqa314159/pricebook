@@ -7,6 +7,7 @@ Importing this package registers every pricer (their `@register` decorators run 
 from pricebook.engine.capfloor import price_inflation_capfloor
 from pricebook.engine.cash import price_fixed_cashflow
 from pricebook.engine.equity_vanilla import price_european_equity_option
+from pricebook.engine.equity_vanilla_mc import price_european_equity_option_mc
 from pricebook.engine.commodity_vanilla import price_commodity_option
 from pricebook.engine.schwartz import (
     price_commodity_option_schwartz,
@@ -138,7 +139,7 @@ __all__ = [
     "trade_value", "position_value", "value", "mark_to_market",
     "price_gamma_swap", "price_corridor_variance_swap",
     "price_variance_swap",
-    "price_european_equity_option",
+    "price_european_equity_option", "price_european_equity_option_mc",
     "price_commodity_option",
     "price_commodity_geometric_asian",
     "price_commodity_arithmetic_asian",
