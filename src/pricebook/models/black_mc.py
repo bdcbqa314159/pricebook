@@ -55,10 +55,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from pricebook.foundation.inflation import CapFloorKind
 from pricebook.foundation.mc_estimator import MonteCarloEstimate, estimate
 from pricebook.foundation.rng import UniformSource
 from pricebook.foundation.variates import standard_normals
+from pricebook.models.black import OptionDirection
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ def black_mc_price(
     forward: float,
     strike: float,
     total_variance: float,
-    kind: CapFloorKind,
+    kind: OptionDirection,
     config: MonteCarloConfig,
 ) -> MonteCarloEstimate:
     """`E[max(ω(F_T − K), 0)]` by simulation — the same quantity `black_price` returns in closed form.
@@ -105,6 +105,30 @@ def black_mc_price(
             mean=intrinsic, standard_error=0.0, n_samples=config.paths
         )
 
+    return estimate(black_mc_payoffs(forward, strike, total_variance, kind, config))
+
+
+def black_mc_payoffs(
+    forward: float,
+    strike: float,
+    total_variance: float,
+    kind: OptionDirection,
+    config: MonteCarloConfig,
+) -> list[float]:
+    """The per-path payoffs `black_mc_price` averages — the samples, not the summary.
+
+    **Extracted at its second consumer** (tranche 91's paired greek), and the reason is §4's
+    reachability rule rather than tidiness: a differenced Monte-Carlo greek needs the standard error
+    of the **per-path differences**, and that cannot be recovered from two aggregate standard errors.
+    Under common random numbers the two legs are almost perfectly correlated, so `SE(up − down)` is
+    far below `SE(up) + SE(down)` — measured at **1/78th** of it on tranche 91's fixture. Leaving the
+    samples buried would mean a greek banded 78× too wide, which is not a usable band at all.
+
+    The stream depends on `config.seed` and **nothing else**, which is what makes common random
+    numbers automatic: two calls with the same config consume bit-identical draws whatever the
+    forward is. That is asserted directly in the oracle rather than inferred from a variance ratio.
+    """
+    omega = kind.omega
     # Box-Muller consumes uniforms in pairs, so an odd path count draws one extra normal and
     # discards it — the request is honoured exactly rather than silently rounded, and the discard
     # is deterministic because the stream is.
@@ -114,8 +138,7 @@ def black_mc_price(
 
     volatility = math.sqrt(total_variance)
     drift = -0.5 * total_variance
-    payoffs = [
+    return [
         max(omega * (forward * math.exp(drift + volatility * z) - strike), 0.0)
         for z in normals
     ]
-    return estimate(payoffs)

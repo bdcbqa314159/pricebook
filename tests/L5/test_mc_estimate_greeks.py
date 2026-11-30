@@ -122,6 +122,81 @@ def test_the_engine_SCALES_the_estimate_and_its_band_by_the_notional():
     assert many.standard_error == pytest.approx(250.0 * one.standard_error, rel=1e-13, abs=0.0)
 
 
+def test_the_RELATIVE_band_is_notional_invariant_which_a_scaled_SE_forces():
+    """A second killer for the band's scaling, from the ratio rather than the absolute size.
+
+    Scaling an estimate scales its band, so `SE/PV` must be **identical** across notionals. An engine
+    that projected the mean but forgot the error would leave the relative band shrinking with size —
+    reporting a huge position as more precisely known than a small one, which is the wrong direction
+    for a risk number to be wrong in.
+    """
+    one, many = price(_option(), _mc_model()), price(_option(notional=250.0), _mc_model())
+    assert one.standard_error is not None and many.standard_error is not None
+    assert many.standard_error / many.pv.amount == pytest.approx(
+        one.standard_error / one.pv.amount, rel=1e-12, abs=0.0
+    )
+    # and the premise: the two notionals really do differ, so invariance is not triviality
+    assert many.pv.amount == pytest.approx(250.0 * one.pv.amount, rel=1e-13, abs=0.0)
+
+
+def test_an_EXPIRED_option_reports_NO_BAND_because_nothing_was_simulated():
+    """A second killer for invariant 6 in the MC engine, on a different observable than the amount.
+
+    The settled branch returns before any simulation, so its `PricingResult` carries **no** standard
+    error at all — `None`, not a small number. Were the guard bypassed, the engine would simulate an
+    expired option and come back with a band, which this sees even though the PV might round to
+    something near zero on its own.
+    """
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1.0, USD), kind=EquityOptionKind.CALL,
+    )
+    priced = price(settled, _mc_model())
+    assert not isinstance(priced, PricingFailure), priced
+    assert priced.standard_error is None, priced
+    # the premise: a LIVE option on the same strike does carry a band, so `None` is not the default
+    live = price(
+        EuropeanEquityOption(
+            asset=ACME, strike=0.5 * SPOT, expiry=EXPIRY,
+            notional=Money(1.0, USD), kind=EquityOptionKind.CALL,
+        ),
+        _mc_model(),
+    )
+    assert live.standard_error is not None and live.standard_error > 0.0
+
+
+def test_the_framework_refuses_an_MC_model_on_the_VOL_bump_too_not_just_the_spot_one():
+    """A second killer for the framework's refusal, through a different bump.
+
+    The guard is about the *prices* carrying standard errors, not about which factor moved — so it
+    must fire on any bump, and a refusal wired into the spot path alone would pass the other test.
+    """
+    from pricebook.risk.bumps import volatility_bump
+
+    outcome = finite_difference_greek(_option(), _mc_model(), volatility_bump, 0.01)
+    assert isinstance(outcome, PricingFailure)
+    assert "prices by simulation" in outcome.reason, outcome.reason
+
+
+def test_the_paired_greek_refuses_a_SECOND_non_MC_model_type():
+    """A second killer for that refusal, through a different model class.
+
+    `HestonModel` is also registered for this product and also prices without a sampling band, so a
+    guard keyed on `EquityBlackModel` specifically rather than on "is it the MC model" would pass the
+    other test and fail here.
+    """
+    from pricebook.models.heston import HestonModel, HestonParams
+
+    heston = HestonModel(
+        market=_market(),
+        params=HestonParams(v0=0.0625, kappa=2.0, theta=0.0625, sigma_v=0.2, rho=-0.5),
+    )
+    outcome = paired_mc_spot_greek(_option(), heston, BUMP)
+    assert isinstance(outcome, PricingFailure)
+    assert "Monte-Carlo" in outcome.reason, outcome.reason
+    assert "HestonModel" in outcome.reason, outcome.reason
+
+
 # ============================================================================================
 # 1. CRN — asserted DIRECTLY, because a variance ratio cannot see a partly-broken pairing.
 # ============================================================================================
@@ -210,18 +285,43 @@ def test_the_PAIRED_SE_DISAGREES_with_the_naive_combined_SE_by_a_measured_FACTOR
     assert naive / paired.standard_error == pytest.approx(78.0, rel=0.15)
 
 
-def test_the_MEAN_is_the_SAME_whichever_way_it_is_computed_because_that_is_an_IDENTITY():
-    """Only the band is lost to the aggregate interface; the mean is exact through either path.
+def test_the_MEAN_is_recoverable_from_the_AGGREGATES_because_that_is_an_IDENTITY():
+    """Only the band is lost to the aggregate interface — the mean is exact either way.
 
-    The difference of the means **is** the mean of the differences, so the generic framework's number
-    is not an approximation of the paired one — it is the same number, to the last bit available
-    after the two summations. Asserting this is what makes "only the band is the problem" a fact.
+    The difference of the means **is** the mean of the differences, so the paired greek's number is
+    not a refinement of what two `PricingResult`s give: it is the same number. Asserting that is what
+    makes "only the band is the problem" a fact rather than a framing, and it is why the generic
+    framework's refusal below is about the band and not about correctness of the value.
     """
     model = _mc_model()
     paired = paired_mc_spot_greek(_option(), model, BUMP)
-    generic = finite_difference_greek(_option(), model, _SPOT_BUMP, BUMP)
-    assert isinstance(paired, MonteCarloEstimate) and isinstance(generic, MonteCarloEstimate)
-    assert generic.mean == pytest.approx(paired.mean, rel=1e-12, abs=0.0)
+    assert isinstance(paired, MonteCarloEstimate), paired
+    up = price(_option(), _SPOT_BUMP(model, BUMP))
+    down = price(_option(), _SPOT_BUMP(model, -BUMP))
+    from_aggregates = (up.pv.amount - down.pv.amount) / (2.0 * BUMP)
+    assert from_aggregates == pytest.approx(paired.mean, rel=1e-12, abs=0.0)
+
+
+def test_the_GENERIC_framework_REFUSES_an_MC_model_rather_than_under_banding_it():
+    """§3.7 enforced rather than documented: it cannot supply a band, so it does not supply a number.
+
+    The alternative designs were both worse. Returning the bare mean gives a noisy number with no
+    error bar, which §3.7 forbids for an estimate. Returning the conservative `SE(up) + SE(down)`
+    band would be 78× too wide **and** could not even be packaged as a `MonteCarloEstimate`, because
+    `PricingResult` does not carry the sample count either.
+    """
+    outcome = finite_difference_greek(_option(), _mc_model(), _SPOT_BUMP, BUMP)
+    assert isinstance(outcome, PricingFailure)
+    assert "prices by simulation" in outcome.reason, outcome.reason
+    assert "mc_greeks" in outcome.reason, outcome.reason
+
+    # and it still works on the EXACT model, so the refusal is targeted and not a regression
+    exact = finite_difference_greek(_option(), _exact_model(), _SPOT_BUMP, BUMP)
+    assert isinstance(exact, float)
+    # 1.34e-05 relative at this bump and maturity — the O(h²) truncation measured, not a guessed
+    # tolerance. `BUMP` is chosen large for the MC fixture's sake, where it costs nothing (the CRN
+    # band is flat in h); on the exact engine that same h is near the loose end of T88's regime.
+    assert exact == pytest.approx(_reference_analytic_delta(), rel=5e-5, abs=0.0)
 
 
 def test_CRN_is_LOAD_BEARING_independent_seeds_blow_the_band_up():
@@ -260,19 +360,42 @@ def test_the_SE_shrinks_at_the_ROOT_N_rate_so_the_estimator_is_the_one_PAGES_des
         assert coarse / fine == pytest.approx(2.0, rel=0.1), errors
 
 
-def test_the_BUMP_SIZE_trades_statistical_against_truncation_error_the_OPPOSITE_way_round():
-    """And this is why an MC greek does not inherit the analytic function's sound-`h` regime.
+def test_the_CRN_band_is_FLAT_in_the_bump_size_while_the_INDEPENDENT_one_grows_as_ONE_OVER_H():
+    """**The measurement that corrected a prediction, and it is the real reason CRN matters.**
 
-    For the *analytic* price the error falls as `h` shrinks until cancellation bites (T88: sound
-    below `h ≈ 1`). For a *differenced MC* greek the statistical error grows as `1/h`, because the
-    paired difference shrinks while the path noise does not — so the sound end is the **large** one,
-    the reverse of every other factor measured in this arc.
+    I expected the statistical error to grow as `1/h` — the paired difference shrinking while path
+    noise does not. It does not, and the measurement says why: with shared draws the per-path
+    difference converges to the **pathwise derivative** as `h → 0`, which for this Lipschitz payoff is
+    a bounded quantity with finite variance. That is JÄCKEL §11.5's result, observed rather than
+    cited:
+
+    | `h` | CRN SE | independent SE | ratio |
+    |---|---|---|---|
+    | 2.0 | 4.662e-03 | 6.463e-02 | 13.9 |
+    | 0.5 | 4.690e-03 | 2.582e-01 | 55.1 |
+    | 0.05 | 4.698e-03 | 2.582e+00 | 549.6 |
+    | 0.002 | 4.699e-03 | 6.455e+01 | 13737.7 |
+
+    So the `1/h` blow-up is what happens **without** CRN, and it is exact: a thousandfold smaller `h`
+    gives a thousandfold larger band. With CRN the band moves by 0.8% across that same thousandfold
+    range. CRN is therefore not "variance reduction" in the decorative sense — it is what makes the
+    small-`h` limit usable at all, and it is why this greek needs no sound-`h` regime where every
+    other factor in the arc did.
     """
     model = _mc_model()
-    small = paired_mc_spot_greek(_option(), model, 0.05)
-    large = paired_mc_spot_greek(_option(), model, 1.0)
-    assert isinstance(small, MonteCarloEstimate) and isinstance(large, MonteCarloEstimate)
-    assert small.standard_error > 5.0 * large.standard_error, (small, large)
+    crn = {h: paired_mc_spot_greek(_option(), model, h) for h in (2.0, 0.002)}
+    indep = {
+        h: paired_mc_spot_greek(_option(), model, h, down_seed=SEED + 92) for h in (2.0, 0.002)
+    }
+    for got in (*crn.values(), *indep.values()):
+        assert isinstance(got, MonteCarloEstimate), got
+
+    # CRN: flat across a thousandfold range in h
+    assert crn[0.002].standard_error / crn[2.0].standard_error == pytest.approx(1.0, rel=0.02)
+    # independent: exactly 1/h, so a 1000x smaller bump is a 1000x wider band
+    assert indep[0.002].standard_error / indep[2.0].standard_error == pytest.approx(
+        1000.0, rel=0.05
+    )
 
 
 # ============================================================================================
