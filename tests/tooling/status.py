@@ -93,7 +93,9 @@ GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("rolled_to", "the date roll: the market unchanged, seen from later (R2.2b)"),
     ("paired_mc_spot_greek", "a greek of an MC estimate, banded by its paired paths (R2.3)"),
     ("price_european_equity_option_mc", "the MC-priced equity vanilla the greek differences (R2.3)"),
-    ("book_greeks", "a book's risk, bucketed by curve pillar and vol point (R2.4, forecast)"),
+    ("book_greek", "a book's risk: one bump of the shared market, every trade repriced (R2.4)"),
+    ("bucketed_curve_greek", "the key-rate decomposition, one bucket per pillar (R2.4)"),
+    ("per_path_payoffs", "the engine's per-path protocol, so a book can band from its paths (R2.4)"),
     ("cross_gamma", "second order, and the risk-a-book capstone (R2.5, forecast)"),
 )
 
