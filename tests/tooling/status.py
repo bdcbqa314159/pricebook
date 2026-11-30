@@ -88,8 +88,10 @@ GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("equity_option_gamma", "analytic gamma — the chain rule squared (R2.2)"),
     ("equity_option_vega", "analytic vega, per unit of sigma (R2.2)"),
     ("volatility_bump", "the model-level bump: vol is not in the snapshot (R2.2)"),
-    ("equity_option_theta", "theta and rho — only textbook in a flat-curve regime (R2.3, forecast)"),
-    ("pathwise_greek", "greeks of a Monte-Carlo estimate (R2.4, forecast)"),
+    ("equity_option_theta", "analytic theta — the market-fixed decay (R2.2b)"),
+    ("equity_option_rho", "analytic rho — the total across three rate channels (R2.2b)"),
+    ("rolled_to", "the date roll: the market unchanged, seen from later (R2.2b)"),
+    ("pathwise_greek", "greeks of a Monte-Carlo estimate (R2.3, forecast)"),
     ("book_greeks", "a book's risk, bucketed by curve pillar and vol point (R2.4, forecast)"),
     ("cross_gamma", "second order, and the risk-a-book capstone (R2.5, forecast)"),
 )
