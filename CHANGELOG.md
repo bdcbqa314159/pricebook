@@ -6,6 +6,78 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.93.0] — 2026-12-01
+
+### T91 · R2.3 — greeks of a Monte-Carlo estimate, and which standard error is the real one
+
+The FD framework over an engine whose price is itself an estimate. The tranche turns on **which**
+band, because two candidates differ by a factor of **78**.
+
+#### What an aggregate interface can and cannot give
+
+`PricingResult` carries a price and its standard error, not the paths behind them nor how many there
+were. Differencing two of them gives the greek's **mean exactly** — the difference of the means *is*
+the mean of the differences, an identity, asserted as one. Its **band** cannot be recovered: under
+common random numbers the two legs are nearly perfectly correlated, so the only bound this interface
+could justify, `SE(up) + SE(down)`, measures **77.9×** the true paired standard error — it reports a
+delta of 0.59 as `± 0.37`, a 63% band on a number known to 0.8%.
+
+So `finite_difference_greek` **refuses** an MC-priced model with a pointer, rather than returning a
+bare noisy number (which §3.7 forbids for an estimate) or an 78×-wide band (which could not even be
+packaged as a `MonteCarloEstimate`, since the sample count is missing too). `risk.mc_greeks` bands the
+greek from the per-path differences it actually consumed — T17's point, enforced rather than
+documented. `black_mc_payoffs` was extracted so those samples are reachable at all (§4), bit-identical
+to the price it backs.
+
+#### The measurement that corrected a prediction — and it is the real reason CRN matters
+
+I predicted the statistical error would grow as `1/h`, the paired difference shrinking while path
+noise does not. **It does not**, and the measurement says why:
+
+| `h` | CRN SE | independent SE | ratio |
+|---|---|---|---|
+| 2.0 | 4.662e-03 | 6.463e-02 | 13.9 |
+| 0.5 | 4.690e-03 | 2.582e-01 | 55.1 |
+| 0.05 | 4.698e-03 | 2.582e+00 | 549.6 |
+| 0.002 | 4.699e-03 | 6.455e+01 | 13737.7 |
+
+With shared draws the per-path difference converges to the **pathwise derivative**, which for this
+Lipschitz payoff is bounded — JÄCKEL §11.5 observed rather than cited — so the band moves **0.8%**
+across a thousandfold range of `h`. The `1/h` blow-up is what happens *without* CRN, and it is exact.
+So CRN is not variance reduction in the decorative sense: it is what makes a small bump usable, and
+it is why this greek needs no sound-`h` regime where every other factor in the arc did.
+
+CRN is also **automatic** — the stream comes from `UniformSource(seed=config.seed)` and nothing else —
+and that is asserted **directly** (the two legs' draws bit-identical) rather than inferred from a
+variance ratio, which would pass even on a partly-broken pairing. The independent-seed blow-up is kept
+as the companion proving the control is load-bearing.
+
+#### The config question, answered by not needing an answer
+
+R1 deferred a "config-aware dispatch" worry. There is no knob: the `MonteCarloConfig` is a **model
+field**, so a test asks for few paths and production for many by constructing the model they want,
+exactly as either chooses a market through `model.market`. Given a test: two models differing only in
+`paths` produce bands in the `√(N₁/N₂)` ratio — the config reaching the engine, observable as what it
+buys.
+
+#### A source citation declined
+
+The spec pre-authorised flipping a shelved Monte-Carlo reference to `worked-from` here. It is **not**
+cited: it was not read, nothing is built from it, and the asymptotic-normality claim is textbook CLT
+already owned by `foundation.mc_estimator`. §7's `worked-from` means held **and** built against, so
+citing it would launder an unread source into the register — the §5 error one level up, since our own
+specs are not an authority either. The `references` gate caught the attempt, which is the argument for
+gating a discipline rather than restating it.
+
+#### Gates
+
+v0.93.0 · **3527 tests** (floor 3527, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. Greeks reads **11 of 13**. Sweep: 10/10 applied, 10 killed, **zero
+survivors and zero single-killers** — after four single-killers given independent second killers
+(a notional-invariant relative band, an expired option's absent band, the refusal on a second bump,
+and the refusal on a second model type). `black_mc_price`/`black_mc_payoffs` widened to the
+`OptionDirection` Protocol at their second consumer.
+
 ## [0.92.0] — 2026-11-30
 
 ### T90 · R2.2b — theta, rho, and the Black–Scholes PDE: the first-order greek set closes
