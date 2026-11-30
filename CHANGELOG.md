@@ -6,6 +6,77 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.94.0] — 2026-12-02
+
+### T92 · R2.4 — book-level and bucketed greeks, and why a book cannot be banded from its trades
+
+R2.1–R2.3 risked one priceable. This risks a `Position`: one bump of the shared market, every trade
+repriced through the R1 machinery, summed. Greeks are linear, so additivity is a **requirement**
+oracle rather than a numerical hope — and the per-trade reconciliation is what a dropped or doubled
+trade dies against.
+
+#### Quadrature is wrong in BOTH directions, and that is the tranche's finding
+
+For a book of Monte-Carlo trades on a shared seed the errors are path-aligned, so the band must come
+from the **summed per-path differences**. Measured on a two-trade equity book:
+
+| book | path-aligned SE | quadrature | quad / aligned |
+|---|---|---|---|
+| long 100 / short 100.5 | 3.38e-04 | 7.05e-03 | 20.9× too wide |
+| long 100 / short 105 | 1.54e-03 | 7.08e-03 | 4.6× too wide |
+| long 100 / long 105 | 9.89e-03 | 7.08e-03 | **0.7× — too NARROW** |
+
+The last row is the one that matters. When a book's trades move together, quadrature claims **more**
+precision than the paths support. Overstating a risk band is conservative; understating it is not, and
+T83 ruled the book *value*'s standard error linear for exactly this reason. The linear sum is safe but
+loose (1.0× aligned, 6.5× too wide offsetting). Only the path-aligned sum is right in both — so the
+per-path interface is a **correctness** requirement, not a precision nicety, which is what earns it
+§6's second-consumer status rather than merely motivating it.
+
+Cowork's falsifier was explicit: had the offsetting ratio come back near 1, the protocol would have
+been illusory and quadrature would have sufficed. It came back at 4.6× and 20.9×.
+
+#### The per-path protocol lives on the ENGINE, not on the greek
+
+Ruled 0492, and it is the better line: `per_path_payoffs(product, model)` is exposed by the engine
+that simulates, so a risk function differences paths **without ever knowing what a payoff is**. L5
+stays payoff-agnostic; L4 keeps its own subject matter. T91 reached past `dispatch` for one engine,
+which §6 permitted as a single consumer; the book greek is the second, so the reach became an
+interface.
+
+#### The common seed is automatic, not imposed
+
+`PricingRequest.assignment` is keyed by product *type*, so same-type trades resolve to **one** model
+carrying one `MonteCarloConfig` — asserted here by **object identity**, which is stronger than
+comparing two seeds that happen to match. No seed-imposing machinery was built: it would have been a
+§6 speculative hook and would have fought the by-type assignment.
+
+#### Key-rate buckets, and the reconciliation that ties them to a verified number
+
+One bucket per curve pillar, from a single-pillar bump — and the buckets must **sum to the parallel
+rho T90 already verified**, through two code paths that share nothing. That is the strongest oracle
+here, because it catches the failure a per-bucket eyeball cannot: a decomposition where every bucket
+looks plausible and the total is wrong. Localisation is asserted too — the 5y bucket of a book whose
+flows end at three years is zero — which catches a pillar bump leaking into its neighbours.
+
+#### What was raised rather than faked: vega per vol point
+
+The spec asked for it and **no engine for this product can consume it**. `EquityBlackModel` carries a
+**scalar** volatility, and the only engine reading `market.equity_skews` is the variance-replication
+one, for a different product. A bucket decomposition over a factor the price does not read would be a
+vector of zeros wearing a greek's name, so it is raised for a tranche with a surface-reading model in
+scope.
+
+#### Gates
+
+v0.94.0 · **3552 tests** (floor 3552, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. Greeks reads **14 of 15**. Sweep: 10/10 applied, 10 killed, **zero
+survivors and zero single-killers** — after one survivor (nothing exercised the per-path protocol's own
+invariant-6 branch, found only because the sweep probed it) and two single-killers, each given an
+independent second killer. A `# pragma: no cover` written to excuse an unreachable narrowing branch was
+**removed** rather than ledgered: §7 forbids the suppression and §4 forbids the unreachable branch, so
+the honest form is the `cast` that states the runtime fact, as `risk.bumps._rebuilt` already does.
+
 ## [0.93.0] — 2026-12-01
 
 ### T91 · R2.3 — greeks of a Monte-Carlo estimate, and which standard error is the real one
