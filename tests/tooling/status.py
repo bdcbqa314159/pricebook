@@ -85,8 +85,11 @@ GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("bumped_equity_spot", "the bump primitive: a perturbed factor is a new snapshot (R2.1)"),
     ("finite_difference_greek", "the generic FD greek over any priceable (R2.1)"),
     ("equity_option_delta", "the first analytic greek, the FD's exact target (R2.1)"),
-    ("equity_option_vega", "the analytic greek set — gamma/vega/theta/rho (R2.2, forecast)"),
-    ("pathwise_greek", "greeks of a Monte-Carlo estimate (R2.3, forecast)"),
+    ("equity_option_gamma", "analytic gamma — the chain rule squared (R2.2)"),
+    ("equity_option_vega", "analytic vega, per unit of sigma (R2.2)"),
+    ("volatility_bump", "the model-level bump: vol is not in the snapshot (R2.2)"),
+    ("equity_option_theta", "theta and rho — only textbook in a flat-curve regime (R2.3, forecast)"),
+    ("pathwise_greek", "greeks of a Monte-Carlo estimate (R2.4, forecast)"),
     ("book_greeks", "a book's risk, bucketed by curve pillar and vol point (R2.4, forecast)"),
     ("cross_gamma", "second order, and the risk-a-book capstone (R2.5, forecast)"),
 )

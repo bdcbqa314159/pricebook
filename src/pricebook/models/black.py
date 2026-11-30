@@ -122,7 +122,9 @@ def black_delta(
     return omega * norm_cdf(omega * d_plus)
 
 
-def black_gamma(forward: float, strike: float, total_variance: float, kind: CapFloorKind) -> float:
+def black_gamma(
+    forward: float, strike: float, total_variance: float, kind: OptionDirection
+) -> float:
     """`∂²price/∂F² = φ(d₊)/(F·√V²)` — the same for a cap and a floor.
 
     `kind` is accepted and unused, which §6 normally forbids — kept because gamma IS a property of
@@ -135,7 +137,9 @@ def black_gamma(forward: float, strike: float, total_variance: float, kind: CapF
     return norm_pdf(d_plus) / (forward * root)
 
 
-def black_vega(forward: float, strike: float, total_variance: float, kind: CapFloorKind) -> float:
+def black_vega(
+    forward: float, strike: float, total_variance: float, kind: OptionDirection
+) -> float:
     """`∂price/∂√(V²) = F·φ(d₊)` — vega per unit of **root variance**, not per unit of `σ`.
 
     **The parameterisation is forced by ours and it is the honest one.** `black_price` takes a total
