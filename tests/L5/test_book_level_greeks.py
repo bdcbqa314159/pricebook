@@ -334,11 +334,13 @@ def test_the_two_MC_trades_in_one_book_SHARE_their_draw_stream_AUTOMATICALLY():
     than comparing two seeds that happen to be equal.
     """
     request = _mc_request(_long(_option()), _long(_option(strike=105.0)))
-    resolved = {request.assignment[type(t.product)] for t in request.position.trades}
-    assert len(resolved) == 1
-    only = next(iter(resolved))
-    assert only.config.seed == SEED
-    assert all(request.assignment[type(t.product)] is only for t in request.position.trades)
+    resolved = [request.assignment[type(t.product)] for t in request.position.trades]
+    assert len(resolved) == 2
+    # identity, not equality and not a set: a model carries a snapshot of mappings and so is
+    # unhashable, and `is` is the stronger claim anyway — one object, therefore one draw stream
+    assert all(model is resolved[0] for model in resolved)
+    assert resolved[0].config.seed == SEED
+    assert resolved[0].config.paths == PATHS
 
 
 def test_the_BOOK_MC_greek_converges_to_the_ANALYTIC_book_delta_within_its_own_band():
@@ -431,6 +433,82 @@ def test_the_BOOK_band_is_the_SE_of_the_SUMMED_per_path_series():
     assert book.standard_error == pytest.approx(expected.standard_error, rel=1e-9, abs=0.0)
 
 
+def test_the_PER_PATH_protocol_honours_INVARIANT_6_with_an_IN_THE_MONEY_settled_option():
+    """The survivor the sweep found: nothing exercised the protocol's own settled branch.
+
+    A settled option has no paths — it has a determined, already-paid value — so the protocol returns
+    a zero series rather than simulating a negative horizon. **In the money**, because an at-the-money
+    expired option's payoff is zero anyway and would mask the guard (T88's lesson, now on the protocol
+    rather than the analytic greek). The series is asserted to be the right *length* too, so a
+    bypassed guard cannot pass by returning an empty list.
+    """
+    from pricebook.engine.equity_vanilla_mc import per_path_payoffs
+
+    model = EquityBlackMonteCarloModel(
+        market=_market(), volatility=VOL, config=MonteCarloConfig(paths=PATHS, seed=SEED)
+    )
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    samples = per_path_payoffs(settled, model)
+    assert len(samples) == PATHS
+    assert set(samples) == {0.0}
+
+    # The premise: a LIVE option on the same deep-in-the-money strike pays on the overwhelming
+    # majority of paths, so an all-zero series is a statement about the guard and not about the
+    # strike. Asserted on the MASS rather than the minimum — at two years and 25% vol a few paths
+    # still finish below even a half-spot strike, so `min > 0` would have been a false premise.
+    live = per_path_payoffs(_option(strike=0.5 * SPOT, notional=1_000.0), model)
+    assert estimate(live).mean > 10.0, estimate(live).mean
+    assert sum(1 for payoff in live if payoff > 0.0) > 0.9 * PATHS
+
+
+def test_a_SETTLED_trade_contributes_nothing_to_the_BOOK_MC_band_either():
+    """A second killer for the same guard, through the book rather than the protocol directly."""
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    live = _long(_option(notional=1_000.0))
+    both = paired_book_mc_greek(_mc_request(live, _long(settled)), ACME, BUMP)
+    alone = paired_book_mc_greek(_mc_request(live), ACME, BUMP)
+    assert isinstance(both, MonteCarloEstimate) and isinstance(alone, MonteCarloEstimate)
+    assert both.mean == pytest.approx(alone.mean, rel=1e-12, abs=0.0)
+    assert both.standard_error == pytest.approx(alone.standard_error, rel=1e-12, abs=0.0)
+
+
+def test_the_BOOK_greek_of_a_ONE_TRADE_book_equals_the_SINGLE_PRICEABLE_framework():
+    """A second killer for the differencing itself, cross-checking two independent code paths.
+
+    `book_greek` resolves models and sums over trades; `finite_difference_greek` differences one
+    priceable. On a one-trade book they must agree exactly — which a mis-scaled denominator breaks on
+    one side only, where the additivity and ratio oracles scale both sides together and cannot see it.
+    """
+    from pricebook.risk.finite_difference import finite_difference_greek
+
+    option = _option(notional=1_000.0)
+    request = _request(_long(option))
+    book = book_greek(request, equity_spot_bump(ACME), BUMP)
+    single = finite_difference_greek(
+        option, request.assignment[EuropeanEquityOption], equity_spot_bump(ACME), BUMP
+    )
+    assert isinstance(book, float) and isinstance(single, float)
+    assert book == pytest.approx(single, rel=1e-13, abs=0.0)
+
+
+def test_the_single_pillar_bump_refuses_a_pillar_BEYOND_the_curve_as_well_as_between():
+    """A second killer for that refusal, from the other side of the pillar set.
+
+    Between two pillars and past the last one are different mistakes — an interpolated point someone
+    mistook for a knot, and a tenor the curve does not reach — so both are asserted rather than
+    trusting one to stand for the other.
+    """
+    for absent in (4.25, 7.0, 0.5):
+        with pytest.raises(KeyError, match="no pillar at"):
+            bumped_pillar(_market(), absent, 0.001)
+
+
 def test_the_PER_PATH_payoffs_agree_with_the_engines_OWN_price():
     """The protocol's purity: the engine's price is the projection of exactly these samples."""
     from pricebook.engine.equity_vanilla_mc import per_path_payoffs
@@ -447,6 +525,29 @@ def test_the_PER_PATH_payoffs_agree_with_the_engines_OWN_price():
     priced = price(option, model)
     assert not isinstance(priced, PricingFailure), priced
     assert priced.pv.amount == pytest.approx(scale * estimate(samples).mean, rel=1e-12, abs=0.0)
+
+
+def test_the_book_MC_greek_REFUSES_a_product_with_NO_per_path_protocol():
+    """The protocol is implemented by engines that simulate, and only the equity vanilla does so far.
+
+    Reachable because `assignment` is keyed by type: a swap can be *assigned* the MC model even though
+    no engine prices that pair. The refusal names the missing protocol rather than the missing pricer,
+    so the two failures are distinguishable (§4's refusal-oracle clause).
+    """
+    market = _market()
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(SWAP),)),
+        assignment={
+            InterestRateSwap: EquityBlackMonteCarloModel(
+                market=market, volatility=VOL, config=MonteCarloConfig(paths=PATHS, seed=SEED)
+            )
+        },
+        as_of=VAL,
+    )
+    outcome = paired_book_mc_greek(request, ACME, BUMP)
+    assert isinstance(outcome, PricingFailure)
+    assert "no per-path protocol" in outcome.reason, outcome.reason
+    assert "not priced by Monte-Carlo" not in outcome.reason, outcome.reason
 
 
 def test_the_book_MC_greek_REFUSES_a_book_whose_trades_are_NOT_ALL_MC_priced():

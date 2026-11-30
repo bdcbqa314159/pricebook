@@ -19,7 +19,8 @@ Provenance:
   oracle: tests/L1/test_bump.py — the shift itself, the base left bit-identical, every other asset
           and field riding through, and the refusals (an unknown asset, a non-finite size)
   crosscheck: none — a frozen-snapshot constructor; no library has an equivalent to compare against
-  slice:  tranche 88 — R2.1, the spot bump; tranche 90 — the curve and valuation-date bumps
+  slice:  tranche 88 — R2.1, the spot bump; tranche 90 — the curve and valuation-date bumps;
+          tranche 92 — the single-pillar (key-rate) bump
 """
 
 from __future__ import annotations
@@ -170,3 +171,55 @@ def _rolled_curve(curve: object, valuation_date: date, key: object = None) -> Di
         (0.0, *(t for t, _ in kept)),
         (front, *(rate for _, rate in kept)),
     )
+
+
+def bumped_pillar(market: MarketSnapshot, pillar: float, shift: float) -> MarketSnapshot:
+    """`market` with **one** zero-rate pillar shifted — the key-rate bump.
+
+    The contrast with `bumped_zero_rates` is the whole point: a parallel shift moves the level and
+    answers "what is this book worth if all rates rise?", while this moves one knot and answers
+    "which part of the curve is the book exposed to?". Summing the one-pillar sensitivities must
+    reproduce the parallel one, and that reconciliation is the tranche's strongest oracle — it ties a
+    new decomposition to an aggregate already verified.
+
+    The effect is **local but not pointwise**, and the oracle says so: linear interpolation carries a
+    pillar's move across its two adjacent intervals and no further, so the curve away from them is
+    bit-identical while the neighbourhood moves. A bump that rebuilt the curve, or that spread one
+    pillar's shift across all of them, fails that.
+
+    An absent pillar is **refused**. A silent no-op would report a zero bucket — a number, and the
+    wrong one — which is exactly the shape §4 warns about for a bump on a factor that is not there.
+    """
+    if not math.isfinite(shift):
+        raise ValueError(f"a pillar shift must be finite, not {shift}")
+    curves = market.curves
+    return replace(
+        market,
+        curves=CurveSet(
+            {key: _shifted_pillar(curve, pillar, shift, key) for key, curve in curves.curves.items()},
+            survivals=curves.survivals,
+            projections={
+                key: _shifted_pillar(curve, pillar, shift, key)
+                for key, curve in curves.projections.items()
+            },
+        ),
+    )
+
+
+def _shifted_pillar(curve: object, pillar: float, shift: float, key: object) -> DiscountCurve:
+    """One pillar's rate moved; the times, the measure and every other rate untouched."""
+    if not isinstance(curve, DiscountCurve):
+        raise TypeError(
+            f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
+            "shift — leaving it alone would report a key-rate bucket from a partly-bumped market"
+        )
+    if pillar not in curve.times:
+        raise KeyError(
+            f"the curve at {key} has no pillar at {pillar}; its pillars are {curve.times}. A bump of "
+            "an absent pillar would report a zero bucket, which is a number rather than an error"
+        )
+    index = curve.times.index(pillar)
+    rates = tuple(
+        rate + shift if i == index else rate for i, rate in enumerate(curve.zero_rates)
+    )
+    return DiscountCurve(curve.time_measure, curve.times, rates)

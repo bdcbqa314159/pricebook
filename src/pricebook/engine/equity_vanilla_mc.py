@@ -28,7 +28,7 @@ from pricebook.foundation.money import Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.foundation.time_measure import is_historical
 from pricebook.market.equity import dividend_forward
-from pricebook.models.black_mc import black_mc_price
+from pricebook.models.black_mc import black_mc_payoffs, black_mc_price
 from pricebook.models.equity_black_mc import EquityBlackMonteCarloModel
 from pricebook.products.equity_option import EuropeanEquityOption
 
@@ -64,4 +64,43 @@ def price_european_equity_option_mc(
     return PricingResult(
         pv=Money(scale * estimated.mean, currency),
         standard_error=scale * estimated.standard_error,
+    )
+
+
+def per_path_payoffs(
+    product: EuropeanEquityOption, model: EquityBlackMonteCarloModel
+) -> list[float]:
+    """The **undiscounted per-path payoffs** this engine averages — the per-path protocol (T92).
+
+    **The abstraction lives on the engine, not on the greek** (ruled 0492), and that line is the
+    design: the engine owns its payoff, so a risk function can difference paths without ever knowing
+    what a payoff is. L5 stays payoff-agnostic; L4 keeps its own subject matter.
+
+    It exists because a **book's** Monte-Carlo greek cannot be banded any other way. Quadrature of the
+    trade standard errors is wrong in both directions — 4.6× to 20.9× too wide when the trades offset,
+    and 0.7× (too *narrow*) when they move together, which is the dangerous direction for a risk
+    number. Only the standard error of the **summed per-path differences** is right, and that needs
+    the paths. T91 reached past `dispatch` for one engine, which §6 permitted as one consumer; the
+    book greek is the second, so the reach becomes an interface.
+
+    The samples are undiscounted and per unit of notional, exactly as the price's internals are: the
+    caller applies `df · notional`, which is what makes `price()` the projection of these numbers and
+    is asserted as such.
+    """
+    market = model.market
+    if is_historical(product.expiry, market.valuation_date):
+        return [0.0] * model.config.paths
+
+    underlying = market.equities.get(product.asset)
+    if underlying is None:
+        raise KeyError(
+            f"no equity data for {product.asset.ticker} in the snapshot, so there are no paths to "
+            "generate — a greek banded on an empty series would claim a certainty it does not have"
+        )
+    discount = market.curves.discount(product.notional.currency)
+    years = discount.time_measure.year_fraction(product.expiry)
+    forward = dividend_forward(underlying, product.expiry, discount)
+    return black_mc_payoffs(
+        forward, product.strike, model.volatility * model.volatility * years, product.kind,
+        model.config,
     )
