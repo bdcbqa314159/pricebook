@@ -41,14 +41,32 @@ Dependencies point DOWN into the engines; nothing above is imported.
   market-fixed-decay construction. **DONE** (`88`/`89`/`90_*.md`, merged through #111).
 - **R2.3 — greeks of an MC ESTIMATE** — the FD framework over an MC *engine*, returning a greek `± SE` from
   CRN-paired paths, converging to the R2.2 analytic target; `sensitivities.py`'s pathwise/LR (JÄCKEL ch 11,
-  already built) is the independent cross-check, not rebuilt. `PAGES-2018` → `worked-from` (the CLT/
-  confidence-band theory). **The R1-deferred config question is RULED in the spec: the MC config is a MODEL
+  already built) is the independent cross-check, not rebuilt. **`PAGES-2018` stays `in-hand`** (ruled
+  0492 — nothing built against it; the CLT is owned by `foundation.mc_estimator`; a spec may not pre-grant
+  a `worked-from` flip, it is earned at build). **The R1-deferred config question is RULED in the spec: the MC config is a MODEL
   field (§3), not a dispatch knob — a test and production differ by the model they pass, so no dispatch
-  machinery exists.** Spec: `docs/tranches/91_mc_estimate_greeks.md`.
+  machinery exists.** Spec: `docs/tranches/91_mc_estimate_greeks.md`. **DONE** (T91, merged through #112):
+  the MC greek is banded from its paired paths; the generic framework **refuses** an MC estimate it cannot
+  band (the 78× SE(up)+SE(down)-vs-paired gap); CRN makes the greek need no sound-`h` regime (band moves
+  0.8% over a 1000× `h` range vs exactly `1/h` unpaired). `PAGES-2018` **not** cited (ruled 0492).
 - **R2.4 — position/book-level greeks** — aggregate trade greeks into a book's risk, **bucketed** (delta per
   curve pillar, vega per vol point) — the desk's actual risk report, on the R1 `Position`/`MtMReport`.
+  Spec: `docs/tranches/92_book_level_greeks.md`. **This is where the per-path engine interface is built
+  against its second consumer** (ruled 0492): a book-level FD greek bumps the shared snapshot once and
+  reprices the whole Position, so a book holding more than one MC-priced trade must pair paths across
+  heterogeneous engines on a common seed — the rule-of-two second consumer. **The settled shape:** the
+  abstraction lives on the **engine** (`per_path_payoffs(product, model, config) → samples`), not the
+  greek; the greek stays payoff-agnostic and owns only the differencing, so L5 never knows a payoff. Built
+  here only if R2.4's book greeks actually need cross-trade pairing (they do, by the design above).
 - **R2.5 — second-order + the capstone** (gamma, cross-gamma) + a mixed book's full greek report (the "risk
   a book" demo, the R1.5 shape one column over).
+
+## Standing watch (0492) — a spec may not pre-authorise a `worked-from` flip
+The T91 spec pre-granted `PAGES-2018 → worked-from`; Code declined because nothing was built against it
+(§7: `worked-from` = held **and** built against) and the `references` gate rejected even a disclaiming
+mention. The register flip is a §4/§7 event earned at build, never a spec grant — the obligation-not-form
+rule on the reference axis. The gate caught it (backstop held), so this is a **watch**, not a charter
+clause; a second spec pre-authorising a flip graduates it under the second-instance rule.
 
 ## Deferred / out of scope (→ `to_go_deeper`, R-track)
 - **AAD / adjoint greeks** (`SAVINE` is the reference, not held) — fast greeks for a large book; a later pull
