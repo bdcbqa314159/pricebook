@@ -56,10 +56,19 @@ Dependencies point DOWN into the engines; nothing above is imported.
   reprices the whole Position, so a book holding more than one MC-priced trade must pair paths across
   heterogeneous engines on a common seed — the rule-of-two second consumer. **The settled shape:** the
   abstraction lives on the **engine** (`per_path_payoffs(product, model, config) → samples`), not the
-  greek; the greek stays payoff-agnostic and owns only the differencing, so L5 never knows a payoff. Built
-  here only if R2.4's book greeks actually need cross-trade pairing (they do, by the design above).
-- **R2.5 — second-order + the capstone** (gamma, cross-gamma) + a mixed book's full greek report (the "risk
-  a book" demo, the R1.5 shape one column over).
+  greek; the greek stays payoff-agnostic and owns only the differencing, so L5 never knows a payoff. **DONE**
+  (T92, merged through #113): key-rate buckets reconcile to the T90 parallel aggregate; the per-path
+  protocol lives on the engine; the book band is the summed per-path series — and quadrature is wrong in
+  **both** directions (understates an aligned book 0.7×, overstates an offsetting one 4.6–20.9×), so the
+  per-path interface is a correctness requirement, not precision. **Vega per vol point deferred** (0496 →
+  `to_go_deeper`): framework-proven, factor-gated — not buildable on scalar-vol `EquityBlackModel`, pulled
+  by a surface-reading book (the FX arc's smile).
+- **R2.5 — second-order + the capstone** (cross-gamma, vanna/volga) + a mixed book's full greek report (the
+  "risk a book" demo, the R1.5 shape one column over). Spec: `docs/tranches/93_second_order_capstone.md`.
+  Cross-gamma on the commodity spread (**Margrabe gives an exact closed-form target**; ρ load-bearing, so
+  the one second-order greek genuinely non-degenerate in correlation). **May split** (Code's call at build):
+  the second-order greeks close the roster as T93, the mixed-book `book_risk` capstone its own T94 if the
+  integration cost needs room. Either way R2 closes at the capstone → re-audit #11 → FX.
 
 ## Standing watch (0492) — a spec may not pre-authorise a `worked-from` flip
 The T91 spec pre-granted `PAGES-2018 → worked-from`; Code declined because nothing was built against it
