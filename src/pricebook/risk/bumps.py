@@ -17,7 +17,7 @@ Provenance:
   oracle: tests/L5/test_analytic_greek_set.py — each bump moving exactly its own factor, leaving the
           model and snapshot it was handed untouched, and driving the FD greek to the analytic target
   crosscheck: none — frozen-model constructors
-  slice:  tranche 89 — R2.2, the model-level bump adapters
+  slice:  tranche 89 — R2.2, the model-level bump adapters; tranche 90 — curve and date
 """
 
 from __future__ import annotations
@@ -27,7 +27,9 @@ from collections.abc import Callable
 from dataclasses import is_dataclass, replace
 from typing import Any, cast
 
-from pricebook.market.bump import bumped_equity_spot
+from datetime import timedelta
+
+from pricebook.market.bump import bumped_equity_spot, bumped_zero_rates, rolled_to
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
 
@@ -61,12 +63,7 @@ def equity_spot_bump(asset: EquityAsset) -> Callable[[object, float], object]:
     """A bump of `asset`'s spot, reaching through the model's own market (§3 invariant 2)."""
 
     def bump(model: object, size: float) -> object:
-        market = getattr(model, "market", None)
-        if not isinstance(market, MarketSnapshot):
-            raise TypeError(
-                f"{type(model).__name__} carries no MarketSnapshot, so its spot cannot be bumped — "
-                "§3 invariant 2 makes the market the model's own, and a greek has no second way in"
-            )
+        market = _market_of(model, "its spot")
         return _rebuilt(model, market=bumped_equity_spot(market, asset, size))
 
     return bump
@@ -88,3 +85,48 @@ def volatility_bump(model: object, size: float) -> object:
             f"{type(model).__name__} carries no float `volatility`, so there is no vol to bump"
         )
     return _rebuilt(model, volatility=current + size)
+
+
+def curve_bump(model: object, size: float) -> object:
+    """A **parallel** shift of every zero curve in the model's market, by `size` in rate units.
+
+    Shape-preserving by construction rather than by care — it delegates to the L1 primitive, which
+    keeps each curve's time measure and pillar times and moves only the rates.
+    """
+    market = _market_of(model, "its curves")
+    return _rebuilt(model, market=bumped_zero_rates(market, size))
+
+
+def valuation_date_bump(model: object, size: float) -> object:
+    """The market seen `size` **days** later, otherwise unchanged — the bump theta differences over.
+
+    **`size` is in days, not years, and that is forced by the calendar rather than chosen.** A
+    valuation date is a date: there is no snapshot half a day forward, so a difference quotient on
+    this axis can only step by whole days. A non-integral size is therefore **refused** instead of
+    rounded, because silently rounding `0.5` to `0` would divide a zero price difference by a nonzero
+    step and report a confident **zero theta**.
+
+    A consequence worth stating: the quotient this drives is a sensitivity **per day**, so a caller
+    wanting the per-year convention multiplies by the day count. The alternative — taking years and
+    converting here — buries the same rounding problem one level down.
+    """
+    if not math.isfinite(size):
+        raise ValueError(f"a valuation-date bump must be finite, not {size} days")
+    days = round(size)
+    if abs(size - days) > 1e-9:
+        raise ValueError(
+            f"a valuation-date bump must be a whole number of days, not {size} — a snapshot exists "
+            "on dates only, and rounding this silently would report a zero theta from a zero step"
+        )
+    market = _market_of(model, "its valuation date")
+    return _rebuilt(model, market=rolled_to(market, market.valuation_date + timedelta(days=days)))
+
+
+def _market_of(model: object, what: str) -> MarketSnapshot:
+    market = getattr(model, "market", None)
+    if not isinstance(market, MarketSnapshot):
+        raise TypeError(
+            f"{type(model).__name__} carries no MarketSnapshot, so {what} cannot be bumped — §3 "
+            "invariant 2 makes the market the model's own, and a greek has no second way in"
+        )
+    return market

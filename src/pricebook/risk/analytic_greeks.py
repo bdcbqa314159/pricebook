@@ -25,11 +25,22 @@ unit of *root variance*, because `black_price` is told a total variance and neve
 separately. The product knows both, so `V² = σ²T` gives `∂√(V²)/∂σ = √T` and the conversion belongs
 here.
 
-**What is NOT here: theta and rho.** Their textbook forms are one-liners only in a restricted regime
-— a flat curve and no cash dividends — while in this tree's general market `r` enters the price
-through the discount factor *and* through the forward *and* through the present value of each cash
-dividend. They are their own tranche, with the Black–Scholes PDE as the cross-greek oracle that
-pins them jointly (raised at build, 0480's pre-authorised split).
+**Theta and rho are the three-channel greeks, and each needed a DEFINITION before a formula.** The
+rate reaches the price through the **discount factor**, through the **forward**, and through the
+**present value of every cash dividend**; the textbook one-term closed forms are the degenerate case
+where the last two vanish. So:
+
+* **rho is the TOTAL derivative with respect to a parallel shift of the zero curve** — all three
+  channels summed, not a single-channel discount-rho. Two of them partly cancel (a higher rate
+  discounts harder but grows the forward), which is why the textbook `K·τ·df·Φ(d₋)` is far smaller
+  than either term alone;
+* **theta is the decay holding the MARKET FIXED** — every year fraction shrinking together while each
+  rate stays attached to its own date. That is not the same as leaving a curve's pillar times alone,
+  and the difference is measured, not argued: see `market.bump.rolled_to`.
+
+Both are exact for any curve shape and any dividend schedule. What they do **not** cover is a flow
+*settling* inside a difference window, which is a discontinuous jump rather than a derivative — the
+invariant-6 boundary on the time axis, separated by its own oracle. *(Ruled 0483/0484.)*
 
 Provenance:
   stock:  none — architecture-first
@@ -41,7 +52,7 @@ Provenance:
           difference at its measured O(h²) rate on the factor each greek differentiates, and
           invariant 6 at the exact boundary with an in-the-money fixture
   crosscheck: QuantLib BlackCalculator delta/gamma/vega — deferred (dev-only tier, §8)
-  slice:  tranche 88 — R2.1, the first analytic-anchored greek; tranche 89 — R2.2, gamma and vega
+  slice:  tranche 88 — R2.1, delta; tranche 89 — R2.2, gamma and vega; tranche 90 — theta and rho
 """
 
 from __future__ import annotations
@@ -54,7 +65,13 @@ from pricebook.foundation.results import PricingFailure
 from pricebook.foundation.time_measure import is_historical
 from pricebook.market.curve_set import CurveHandle
 from pricebook.market.equity import dividend_forward
-from pricebook.models.black import OptionDirection, black_delta, black_gamma, black_vega
+from pricebook.models.black import (
+    OptionDirection,
+    black_delta,
+    black_gamma,
+    black_price,
+    black_vega,
+)
 from pricebook.models.equity_black import EquityBlackModel
 from pricebook.products.equity_option import EuropeanEquityOption
 
@@ -163,3 +180,106 @@ def _prepare(
     forward_slope = dividend_forward(cash_free, product.expiry, discount)
 
     return forward, total_variance, years, discount, forward_slope
+
+
+def equity_option_rho(
+    product: EuropeanEquityOption, model: EquityBlackModel
+) -> float | PricingFailure:
+    """`∂PV/∂ε` for a parallel shift `ε` of the zero curve — the TOTAL rho, all three channels.
+
+        ∂PV/∂ε = N · [ −τ·df·Black + df · (∂Black/∂F) · (D·g + τ·F) ],   D ≡ Σ aᵢ tᵢ df(tᵢ)
+
+    Channel by channel: `−τ·df·Black` is the **discounting** (a higher rate is a smaller PV);
+    `df·Δ_F·τ·F` is the **forward** (a higher rate grows the forward, since financing the spot costs
+    more); and `df·Δ_F·D·g` is the **cash-dividend** channel (a higher rate shrinks each dividend's
+    present value, so less is subtracted from the amount that can be financed — raising the forward
+    again). The first two have opposite signs and largely cancel, which is why the textbook form is
+    so much smaller than either.
+
+    With no cash dividends `D = 0` and this reduces to `N·τ·df·K·Φ(d₋)` for a call — the textbook
+    rho, asserted as a reduction rather than assumed.
+    """
+    prepared = _prepare(product, model)
+    if isinstance(prepared, PricingFailure):
+        return prepared
+    if prepared is None:
+        return 0.0
+    forward, total_variance, years, discount, slope = prepared
+    underlying = model.market.equities[product.asset]
+
+    # `D` — the rate-weighted present value of the cash dividends, which is the third channel. Each
+    # dividend's own year fraction and discount factor, read from the same curve the price uses.
+    weighted = math.fsum(
+        amount * discount.time_measure.year_fraction(when) * discount.df(when)
+        for when, amount in underlying.dividends.cash
+        if when <= product.expiry
+    )
+    undiscounted = black_price(forward, product.strike, total_variance, product.kind)
+    delta_f = black_delta(forward, product.strike, total_variance, product.kind)
+    df = discount.df(product.expiry)
+    return product.notional.amount * (
+        -years * df * undiscounted + df * delta_f * (weighted * slope + years * forward)
+    )
+
+
+def equity_option_theta(
+    product: EuropeanEquityOption, model: EquityBlackModel
+) -> float | PricingFailure:
+    """`∂PV/∂t` — the one-year-rate decay with the **market held fixed**, so it is negative for a long
+    option.
+
+        ∂PV/∂τ = N · [ −z·df·Black + df · ( Δ_F · ∂F/∂τ + vega_√V · σ/(2√τ) ) ]
+        ∂F/∂τ  = E·g + F·(z − y − repo),   E ≡ Σ aᵢ z(tᵢ) df(tᵢ)
+
+    and `θ = −∂PV/∂τ`, because calendar time advancing is the year fraction shrinking.
+
+    Three channels again, now in time: the discount factor unwinds at the zero rate `z`; the forward
+    grows at `z − y − repo` and loses the financing of each cash dividend as its own horizon shortens
+    (`E`); and the **variance itself shrinks**, which is the `σ/(2√τ)` term and the one a rate-only
+    derivation forgets. `black_vega` is per unit of *root* variance, which is exactly the
+    parameterisation that term needs — no `√T` conversion here, unlike `equity_option_vega`.
+
+    **This is the smooth decay only.** A flow settling inside a difference window is a discontinuous
+    drop, not a derivative, and is separated by its own oracle (invariant 6 on the time axis).
+    """
+    prepared = _prepare(product, model)
+    if isinstance(prepared, PricingFailure):
+        return prepared
+    if prepared is None:
+        return 0.0
+    forward, total_variance, years, discount, slope = prepared
+    underlying = model.market.equities[product.asset]
+    schedule = underlying.dividends
+
+    zero = _zero_rate(discount, years)
+    financing = math.fsum(
+        amount * _zero_rate(discount, discount.time_measure.year_fraction(when)) * discount.df(when)
+        for when, amount in schedule.cash
+        if when <= product.expiry
+    )
+    carry = schedule.continuous_yield + underlying.repo_rate
+    forward_drift = financing * slope + forward * (zero - carry)
+
+    df = discount.df(product.expiry)
+    undiscounted = black_price(forward, product.strike, total_variance, product.kind)
+    delta_f = black_delta(forward, product.strike, total_variance, product.kind)
+    vega_root = black_vega(forward, product.strike, total_variance, product.kind)
+    d_variance = model.volatility / (2.0 * math.sqrt(years))
+
+    d_pv_d_tau = product.notional.amount * (
+        -zero * df * undiscounted + df * (delta_f * forward_drift + vega_root * d_variance)
+    )
+    return -d_pv_d_tau
+
+
+def _zero_rate(discount: CurveHandle, years: float) -> float:
+    """`z(t) = −ln(df(t))/t`, read through the handle PROTOCOL rather than off a concrete curve.
+
+    `CurveSet` stores curves as `CurveHandle`, which offers discount factors and a time measure and
+    deliberately not a zero-rate accessor — a pricer should depend on the shape, not the class. The
+    rate is recoverable exactly from the factor (`df = e^{−zt}` by construction), so narrowing to
+    `DiscountCurve` to read `zero_rate` would buy nothing and would make these greeks refuse any
+    future handle that is not one. A parallel *shift* genuinely has to construct a curve and does
+    narrow — see `market.bump.bumped_zero_rates` — but a *read* does not.
+    """
+    return -math.log(discount.df_at(years)) / years

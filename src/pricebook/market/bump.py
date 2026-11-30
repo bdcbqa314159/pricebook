@@ -7,9 +7,10 @@ built a shocked snapshot by hand to demonstrate the idea; this is the primitive,
 obligation is **isolation** — the base a difference is taken around must be untouched afterwards,
 because every number measured from a drifting base is wrong in a way that surfaces months later.
 
-**One factor, and only one.** `bumped_equity_spot` is the single bump R2.1 needs to anchor the
-finite-difference framework (§6: the vol and curve bumps arrive with the greeks that consume them,
-R2.2, not as a speculative set of hooks now).
+**One factor per function, each arriving with the greek that consumes it** (§6): the spot at R2.1,
+the zero curve and the valuation date at T90, with rho and theta. The volatility is **not** here and
+cannot be — it is a model field, not market data, which is what widened the framework's `Bump` to a
+model perturbation at R2.2.
 
 Provenance:
   stock:  none — architecture-first
@@ -18,7 +19,7 @@ Provenance:
   oracle: tests/L1/test_bump.py — the shift itself, the base left bit-identical, every other asset
           and field riding through, and the refusals (an unknown asset, a non-finite size)
   crosscheck: none — a frozen-snapshot constructor; no library has an equivalent to compare against
-  slice:  tranche 88 — R2.1, the bump primitive
+  slice:  tranche 88 — R2.1, the spot bump; tranche 90 — the curve and valuation-date bumps
 """
 
 from __future__ import annotations
@@ -26,8 +27,13 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 
+from datetime import date
+
+from pricebook.market.curve import DiscountCurve
+from pricebook.market.curve_set import CurveSet
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
+from pricebook.foundation.time_measure import TimeMeasure
 
 
 def bumped_equity_spot(
@@ -55,4 +61,112 @@ def bumped_equity_spot(
     return replace(
         market,
         equities={**market.equities, asset: replace(underlying, spot=underlying.spot + size)},
+    )
+
+
+def bumped_zero_rates(market: MarketSnapshot, shift: float) -> MarketSnapshot:
+    """`market` with every discount curve's zero rates shifted by `shift` — a PARALLEL shift.
+
+    The shift is **shape-preserving by construction**, not by care: it delegates to
+    `DiscountCurve.bumped`, which keeps the time measure and the pillar times and moves only the
+    rates, so the interpolation a curve performs is identical before and after. A bump that rebuilt
+    the curve from some other representation could change the interpolation rather than the level,
+    and the oracle asserts the pillar-by-pillar difference is exactly `shift` so that cannot pass.
+
+    Projection curves are shifted too. Leaving them behind would make a "parallel shift" move the
+    discounting and not the forwards, which is not a parallel shift of anything.
+    """
+    if not math.isfinite(shift):
+        raise ValueError(f"a curve shift must be finite, not {shift}")
+    curves = market.curves
+    return replace(
+        market,
+        curves=CurveSet(
+            {key: _shifted(curve, shift, key) for key, curve in curves.curves.items()},
+            survivals=curves.survivals,
+            projections={
+                key: _shifted(curve, shift, key) for key, curve in curves.projections.items()
+            },
+        ),
+    )
+
+
+def _shifted(curve: object, shift: float, key: object) -> DiscountCurve:
+    """A zero-rate curve shifted in parallel — narrowing, because a shift must CONSTRUCT a curve.
+
+    `CurveSet` stores `CurveHandle`, which offers discount factors and not the pillar rates a
+    parallel shift moves. A *read* needs no narrowing (the rate is recoverable from the factor), but
+    building the shifted curve does, so a handle that is not a zero-rate curve is **refused** rather
+    than silently left unshifted — which would make a "parallel shift" move some curves and not
+    others, and report a rho for a book it had only partly bumped.
+    """
+    if not isinstance(curve, DiscountCurve):
+        raise TypeError(
+            f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
+            "shift in parallel — leaving it unshifted would report a rho from a partly-bumped market"
+        )
+    return curve.bumped(shift)
+
+
+def rolled_to(market: MarketSnapshot, valuation_date: date) -> MarketSnapshot:
+    """`market` seen from a different valuation date, **with the market itself unchanged**.
+
+    This is the bump theta needs, and which construction counts as "unchanged" is the whole question
+    — measured rather than chosen (T90). A zero curve is stored as rates against *year fractions from
+    its anchor*, so moving the anchor has two readings:
+
+    * **re-anchor only**, leaving the pillar times alone. The rates then attach to a *time to
+      maturity*, so a dated cashflow slides along the curve as the date moves. Measured against the
+      textbook theta on a sloped curve: **7.7% off** — because that slide is roll-down, which is
+      carry, not decay.
+    * **shift the pillar times with the anchor**, so every rate stays attached to its own *date*.
+      Measured: matches the textbook theta to **8.6e-07** (the difference quotient's own truncation)
+      on both a flat and a sloped curve.
+
+    The second is what "holding the market fixed" means for a dated cashflow, so it is what this
+    does, and the identity it satisfies is exact: **`new.zero_rate(t) == old.zero_rate(t + Δ)`** for
+    every `t ≥ 0`. On a flat curve the two readings coincide, which is why the textbook never has to
+    choose and why a flat-curve fixture could not have told them apart.
+
+    The front pillar is **interpolated, not clamped**. Shifting forward pushes `t = 0` negative, and
+    simply pinning the old front rate at zero leaves the curve wrong by up to 1.6e-05 in rate across
+    the short end; dropping the expired pillars and reading a fresh `t = 0` rate off the *old* curve
+    makes the identity above hold exactly instead of approximately.
+
+    Fixings, equities, commodities and skews ride through untouched — they are dated observations,
+    and a date change does not revise them.
+    """
+    curves = market.curves
+    return replace(
+        market,
+        valuation_date=valuation_date,
+        curves=CurveSet(
+            {
+                key: _rolled_curve(curve, valuation_date, key)
+                for key, curve in curves.curves.items()
+            },
+            survivals=curves.survivals,
+            projections={
+                key: _rolled_curve(curve, valuation_date, key)
+                for key, curve in curves.projections.items()
+            },
+        ),
+    )
+
+
+def _rolled_curve(curve: object, valuation_date: date, key: object = None) -> DiscountCurve:
+    """The same curve re-expressed from `valuation_date`: `new.zero_rate(t) == old.zero_rate(t + Δ)`."""
+    if not isinstance(curve, DiscountCurve):
+        raise TypeError(
+            f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
+            "re-anchor — rolling it would leave the snapshot's date and its curves disagreeing"
+        )
+    measure = curve.time_measure
+    delta = measure.year_fraction(valuation_date)
+    kept = [(t - delta, rate) for t, rate in zip(curve.times, curve.zero_rates) if t - delta > 0.0]
+    front = curve.zero_rate(delta)
+    return DiscountCurve(
+        TimeMeasure(valuation_date, measure.day_count),
+        (0.0, *(t for t, _ in kept)),
+        (front, *(rate for _, rate in kept)),
     )

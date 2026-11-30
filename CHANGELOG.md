@@ -6,6 +6,85 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.92.0] — 2026-11-30
+
+### T90 · R2.2b — theta, rho, and the Black–Scholes PDE: the first-order greek set closes
+
+Gamma and vega were one-liners. These two were not, and the reason is that each needed a
+**definition** before it could have a formula — which is what made them a tranche rather than two
+more lines.
+
+#### Theta's construction was settled by MEASUREMENT, and it is the finding of the tranche
+
+A zero curve stores rates against year fractions from its own anchor, so moving the valuation date
+has two readings: **re-anchor only** (rates then attach to a *time to maturity*) or **shift the
+pillar times with the anchor** (rates stay attached to *dates*). On a **flat** curve the two agree to
+8.6e-07 — which is why the textbook never has to choose, and why a flat fixture could not have told
+them apart. On a **sloped** curve, re-anchoring alone is **7.7% off** the textbook theta, because a
+dated cashflow then slides along the curve, and that slide is roll-down: **carry, not decay**.
+
+So `rolled_to` shifts the pillar times, and the identity it satisfies is exact rather than
+approximate: `new.zero_rate(t) == old.zero_rate(t + Δ)` for every `t ≥ 0`, verified to 3.5e-18 on a
+fine grid in both directions. The front pillar is **interpolated, not clamped** — pinning the old
+front rate at zero leaves the short end wrong by up to 1.6e-05 in rate, and dropping the expired
+pillars to read a fresh `t = 0` rate off the old curve is what makes the identity hold.
+
+#### Rho is the TOTAL across three channels, and the split is reported rather than assumed
+
+The rate reaches the price through the **discount factor**, the **forward**, and the **present value
+of every cash dividend**. Measured on a two-year at-the-money call:
+
+| channel | no dividend | with a 5.0 cash dividend |
+|---|---|---|
+| discounting | −30.98 | −25.31 |
+| the forward | +120.38 | +104.05 |
+| the dividend PV | 0 | **+1.48** |
+| **total** | **+89.40** | **+80.23** |
+
+The first two are large and **opposed** — the discounting offsets 26% of the forward channel — which
+is why no single term of the derivation resembles the answer, and why the textbook one-term form
+looks so much smaller than any piece of the working. The dividend channel is **1.8% of the total**:
+small, but not negligible. The textbook `N·τ·df·K·Φ(d₋)` is asserted as the **reduction** when the
+dividend channel vanishes, with the dividend case as its non-degenerate companion.
+
+#### The PDE closes to machine precision — and that is a consequence of theta's definition
+
+`θ + ½σ²S²Γ + (r−q)SΔ − rV` measured at **2.2e-16** on a value of ~15, on both flat and sloped
+curves. It closes *because* theta holds each rate attached to its own date: the price is then exactly
+a Black price at `z(τ)` throughout the decay, which is the constant-rate world the PDE is derived in.
+A theta built on the re-anchoring construction would carry the roll-down term and this residual would
+not vanish — so the capstone oracle and the construction finding are the same fact seen twice.
+
+The residual's **sensitivity** is asserted too, because a vanishing residual could otherwise be an
+algebraic identity that holds whatever the greeks are: a 1% error in gamma moves it by 0.0331,
+fourteen orders of magnitude above its true value.
+
+#### A near-degenerate fixture, caught by asserting the premise
+
+The sloped fixture's rate at two years is **0.030 — exactly the flat fixture's rate**, so every
+flat-versus-sloped comparison at that maturity would have compared a curve with itself and passed
+whatever the code did. The PDE's sloped test therefore uses an 18-month maturity, where the
+interpolated rate differs, and asserts that premise before its conclusion.
+
+#### Where the reads and the writes part company
+
+`CurveSet` stores curves as the `CurveHandle` Protocol, which offers discount factors and
+deliberately not zero-rate pillars. A parallel shift must **construct** a curve, so it narrows and
+**refuses** a handle that is not a zero-rate curve — leaving one unshifted would report a rho from a
+partly-bumped market. A zero-rate **read** needs no narrowing at all: `z(t) = −ln(df(t))/t` is exact,
+so theta and rho stay on the Protocol and work with any handle. Both branches have stub-handle
+fixtures, since `DiscountCurve` is the only implementor today and an unreachable guard is surface §4
+says should not exist.
+
+#### Gates
+
+v0.92.0 · **3502 tests** (floor 3502, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. Greeks reads **9 of 12**; the first-order set is complete. Sweep: 12/12
+applied, 12 killed, **zero survivors and zero single-killers** — after four single-killers on the
+first pass, both small dividend channels among them, each given an independent second killer
+(a hand-composed three-channel reference, a two-dividend schedule, a two-tenor projection fixture,
+and the day-count tolerance boundary).
+
 ## [0.91.0] — 2026-11-30
 
 ### T89 · R2.2 — the analytic gamma and vega, and the bump that is not in the market
