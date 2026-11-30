@@ -1,0 +1,468 @@
+"""T92 — R2.4: book-level and bucketed greeks. Risk on the R1 `Position`.
+
+R2.1–R2.3 risked a single priceable. This lifts it to the **book**: one bump of the shared market,
+every trade repriced, summed — and the **key-rate** decomposition a desk reads, one bucket per curve
+pillar.
+
+**Why the band cannot be quadrature, and this is the tranche's measured finding.** For a book of
+Monte-Carlo trades on a shared seed the trades' errors are path-aligned, so the band must come from
+the **summed per-path differences**. Quadrature of the trade standard errors is not merely loose — it
+is wrong in **both directions**, measured here:
+
+| book | path-aligned SE | quadrature | quad / aligned |
+|---|---|---|---|
+| long 100 / short 105 (offsetting) | 1.54e-03 | 7.08e-03 | **4.6× too wide** |
+| long 100 / short 100.5 (near-exact offset) | 3.38e-04 | 7.05e-03 | **20.9× too wide** |
+| long 100 / long 105 (aligned) | 9.89e-03 | 7.08e-03 | **0.7× — too NARROW** |
+
+The last row is the one that matters. When a book's trades move together, quadrature **understates**
+the band: it claims more precision than the paths support, which is the dangerous direction for a risk
+number, and T83 ruled the book *value*'s SE linear for exactly this reason. The linear sum is safe but
+loose — it matches the aligned case to 1.0× and overstates the offsetting one by 6.5×. Only the
+path-aligned sum is right in both, which makes the per-path interface a **correctness** requirement
+rather than a precision nicety, and that is what earns it §6's second-consumer status.
+
+**The common seed is automatic, not imposed** (ruled 0494, on architecture this tree already has):
+`PricingRequest.assignment` is keyed by product *type*, so same-type trades resolve to one model, one
+config, one seed — and T91 established that one config yields bit-identical draws whatever the inputs.
+Asserted by object identity here rather than inferred from two equal seeds.
+
+**What is NOT here: vega per vol point.** The spec asked for it and no engine for this product can
+consume it — `EquityBlackModel` carries a **scalar** volatility, and the only engine reading
+`market.equity_skews` is the variance-replication one, for a different product. A per-vol-point bucket
+needs a surface-reading model in scope, so it is raised rather than faked: a decomposition over a
+factor the price does not read would be a vector of zeros wearing a greek's name.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+
+import pytest
+
+from pricebook.engine import price
+from pricebook.foundation.day_count import DayCountConvention
+from pricebook.foundation.mc_estimator import MonteCarloEstimate, estimate
+from pricebook.foundation.money import Currency, Money
+from pricebook.foundation.results import PricingFailure
+from pricebook.foundation.schedule import CouponSchedule
+from pricebook.foundation.tenor import Tenor
+from pricebook.foundation.time_measure import TimeMeasure
+from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
+from pricebook.market.bump import bumped_pillar
+from pricebook.market.curve_set import ProjectionKey
+from pricebook.market.equity import EquityAsset, EquityUnderlying
+from pricebook.models.black_mc import MonteCarloConfig
+from pricebook.models.discounting_model import DiscountingModel
+from pricebook.models.equity_black import EquityBlackModel
+from pricebook.models.equity_black_mc import EquityBlackMonteCarloModel
+from pricebook.products.equity_option import EquityOptionKind, EuropeanEquityOption
+from pricebook.products.interest_rate_swap import InterestRateSwap, SwapDirection
+from pricebook.products.position import Position
+from pricebook.products.pricing_request import PricingRequest
+from pricebook.products.trade import Trade, TradeDirection
+from pricebook.risk.analytic_greeks import equity_option_delta
+from pricebook.risk.book_greeks import book_greek, bucketed_curve_greek, paired_book_mc_greek
+from pricebook.risk.bumps import curve_bump, equity_spot_bump
+
+VAL = date(2026, 1, 15)
+DC = DayCountConvention.ACT_365_FIXED
+TM = TimeMeasure(VAL, DC)
+USD = Currency("USD")
+ACME = EquityAsset("ACME")
+SIX_MONTH = Tenor(months=6)
+DISCOUNT = CurveKey(CurveRole.DISCOUNT, USD)
+#: Sloped and with DISTINCT pillar levels, so a key-rate bucket can be told from its neighbours.
+PILLARS = (0.0, 1.0, 2.0, 3.0, 5.0)
+RATES = (0.020, 0.026, 0.030, 0.033, 0.037)
+SPOT, STRIKE, VOL, REPO = 100.0, 100.0, 0.25, 0.01
+EXPIRY = VAL + timedelta(days=730)
+#: Semi-annual over three years, so the swap's flows straddle several pillars — which is what makes a
+#: key-rate decomposition non-trivial. An equity option has ONE cashflow and so a near-degenerate
+#: bucket profile; it is in the book for additivity, not for bucketing.
+SWAP_SCHEDULE = CouponSchedule(tuple(VAL + timedelta(days=182 * i) for i in range(7)), DC)
+PATHS, SEED = 20_000, 7
+BUMP = 0.5
+BP = 1e-4
+
+SWAP = InterestRateSwap(
+    schedule=SWAP_SCHEDULE,
+    fixed_rate=0.030,
+    notional=Money(10_000_000.0, USD),
+    tenor=SIX_MONTH,
+    direction=SwapDirection.PAYER,
+)
+
+
+def _market() -> MarketSnapshot:
+    curve = DiscountCurve(TM, PILLARS, RATES)
+    return MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: curve}, projections={ProjectionKey(USD, SIX_MONTH): curve}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+
+
+def _option(strike: float = STRIKE, notional: float = 1.0) -> EuropeanEquityOption:
+    return EuropeanEquityOption(
+        asset=ACME, strike=strike, expiry=EXPIRY,
+        notional=Money(notional, USD), kind=EquityOptionKind.CALL,
+    )
+
+
+def _request(*trades: Trade) -> PricingRequest:
+    market = _market()
+    return PricingRequest(
+        position=Position(currency=USD, trades=trades),
+        assignment={
+            InterestRateSwap: DiscountingModel(market),
+            EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL),
+        },
+        as_of=VAL,
+    )
+
+
+def _mc_request(*trades: Trade, seed: int = SEED, paths: int = PATHS) -> PricingRequest:
+    market = _market()
+    return PricingRequest(
+        position=Position(currency=USD, trades=trades),
+        assignment={
+            EuropeanEquityOption: EquityBlackMonteCarloModel(
+                market=market, volatility=VOL, config=MonteCarloConfig(paths=paths, seed=seed)
+            )
+        },
+        as_of=VAL,
+    )
+
+
+def _long(product: object, units: float = 1.0) -> Trade:
+    return Trade(product=product, units=units, direction=TradeDirection.LONG)
+
+
+def _short(product: object, units: float = 1.0) -> Trade:
+    return Trade(product=product, units=units, direction=TradeDirection.SHORT)
+
+
+def _bumped(model: object, size: float) -> object:
+    return equity_spot_bump(ACME)(model, size)
+
+
+# ============================================================================================
+# 0. The fixture's premises — several live at once here.
+# ============================================================================================
+
+
+def test_the_books_two_legs_respond_to_the_curve_on_DIFFERENT_SCALES():
+    """A single-trade book makes the aggregation invisible; an all-identical one hides a double count.
+
+    The swap and the equity option differ by orders of magnitude in curve sensitivity, so a dropped or
+    doubled term moves the sum unmistakably rather than within a tolerance.
+    """
+    swap_only = book_greek(_request(_long(SWAP)), curve_bump, BP)
+    option_only = book_greek(_request(_long(_option(notional=1_000.0))), curve_bump, BP)
+    assert isinstance(swap_only, float) and isinstance(option_only, float)
+    assert abs(swap_only) > 100.0 * abs(option_only), (swap_only, option_only)
+
+
+def test_the_curve_has_DISTINCT_pillars_and_the_swap_straddles_SEVERAL_of_them():
+    curve = _market().curves.discount(USD)
+    assert curve.times == PILLARS
+    assert len(set(RATES)) == len(RATES)
+    last = curve.time_measure.year_fraction(SWAP_SCHEDULE.dates[-1])
+    assert PILLARS[2] < last < PILLARS[4]
+
+
+# ============================================================================================
+# 1. ADDITIVITY — the requirement the finance forces.
+# ============================================================================================
+
+
+def test_the_BOOK_greek_is_the_SUM_of_the_trade_greeks():
+    """Greeks are linear, so this is a requirement oracle and not a numerical coincidence.
+
+    Different code each side: the book bumps the shared market once and reprices every trade; the
+    reference bumps and reprices each trade alone and adds. A mutation dropping, duplicating or
+    mis-scaling a trade dies here.
+    """
+    trades = (_long(SWAP), _short(_option(notional=5_000.0), units=2.0))
+    book = book_greek(_request(*trades), curve_bump, BP)
+    assert isinstance(book, float), book
+
+    per_trade = 0.0
+    for trade in trades:
+        single = book_greek(_request(trade), curve_bump, BP)
+        assert isinstance(single, float), single
+        per_trade += single
+    assert book == pytest.approx(per_trade, rel=1e-12, abs=0.0)
+
+
+def test_the_BOOK_greek_respects_UNITS_and_DIRECTION():
+    """A short of two is `−2×` a long of one — T82's scaling, now inside an aggregate."""
+    one = book_greek(_request(_long(_option(notional=1_000.0))), equity_spot_bump(ACME), BUMP)
+    two_short = book_greek(
+        _request(_short(_option(notional=1_000.0), units=2.0)), equity_spot_bump(ACME), BUMP
+    )
+    assert isinstance(one, float) and isinstance(two_short, float)
+    assert two_short == pytest.approx(-2.0 * one, rel=1e-12, abs=0.0)
+
+
+def test_the_BOOK_delta_reconciles_with_the_ANALYTIC_deltas_of_its_trades():
+    """Against the exact targets (R2.2) — the verified catalogue as the oracle, not self-consistency."""
+    notional = 1_000.0
+    request = _request(
+        _long(_option(notional=notional)), _long(_option(strike=110.0, notional=notional))
+    )
+    book = book_greek(request, equity_spot_bump(ACME), BUMP)
+    assert isinstance(book, float), book
+
+    model = EquityBlackModel(market=_market(), volatility=VOL)
+    analytic = math.fsum(
+        equity_option_delta(_option(strike=k, notional=notional), model) for k in (STRIKE, 110.0)
+    )
+    assert book == pytest.approx(analytic, rel=1e-4, abs=0.0)
+
+
+def test_an_EMPTY_book_has_ZERO_greek_and_not_a_failure():
+    assert book_greek(_request(), curve_bump, BP) == 0.0
+
+
+def test_a_SETTLED_trade_contributes_ZERO_to_a_book_greek():
+    """Invariant 6 at book level, with the fixture IN THE MONEY so the guard is not masked (T88)."""
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    live = _long(_option(notional=1_000.0))
+    with_settled = book_greek(_request(live, _long(settled)), equity_spot_bump(ACME), BUMP)
+    live_only = book_greek(_request(live), equity_spot_bump(ACME), BUMP)
+    assert isinstance(with_settled, float) and isinstance(live_only, float)
+    assert with_settled == pytest.approx(live_only, rel=1e-12, abs=0.0)
+
+
+def test_one_UNPRICEABLE_trade_fails_the_WHOLE_book_greek():
+    """A risk number silently omitting a position would be worse than no number (§3.4 one layer up)."""
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option()),)), assignment={}, as_of=VAL
+    )
+    outcome = book_greek(request, equity_spot_bump(ACME), BUMP)
+    assert isinstance(outcome, PricingFailure)
+    assert "assigns no model" in outcome.reason, outcome.reason
+
+
+# ============================================================================================
+# 2. KEY-RATE BUCKETS — and the reconciliation that ties them to the verified aggregate.
+# ============================================================================================
+
+
+def test_the_BUCKETS_SUM_to_the_PARALLEL_rho_the_cross_product_oracle():
+    """**The strongest oracle here.** The decomposition must add up to the aggregate T90 verified,
+    and the two sides share no code: one bumps every pillar at once, the other bumps each alone.
+
+    A bucketing that misattributed or dropped a pillar breaks this sum while every individual bucket
+    still looks plausible — which is the failure a per-bucket eyeball cannot see.
+    """
+    request = _request(_long(SWAP))
+    buckets = bucketed_curve_greek(request, BP)
+    assert isinstance(buckets, dict), buckets
+    assert set(buckets) == set(PILLARS)
+
+    parallel = book_greek(request, curve_bump, BP)
+    assert isinstance(parallel, float), parallel
+    assert math.fsum(buckets.values()) == pytest.approx(parallel, rel=1e-9, abs=0.0)
+    # the premise: the buckets are not all zero, so summing to the total is not trivial
+    assert max(abs(v) for v in buckets.values()) > 1.0
+
+
+def test_a_BUCKET_is_ZERO_beyond_the_books_LAST_CASHFLOW():
+    """Localisation: the 5y pillar cannot move a swap that has paid out by year three.
+
+    The isolation oracle on the decomposition — a single-pillar bump leaking into its neighbours, or
+    a bucketing spreading one pillar's effect across all of them, dies here.
+    """
+    buckets = bucketed_curve_greek(_request(_long(SWAP)), BP)
+    assert isinstance(buckets, dict), buckets
+    last = _market().curves.discount(USD).time_measure.year_fraction(SWAP_SCHEDULE.dates[-1])
+    assert last < 5.0  # the premise
+    assert buckets[5.0] == pytest.approx(0.0, abs=1e-6)
+    assert abs(buckets[2.0]) > 1.0  # and the pillars the flows DO touch carry real exposure
+
+
+def test_the_SINGLE_PILLAR_bump_moves_exactly_ONE_pillar_and_its_neighbourhood():
+    """The bump's own isolation oracle — the T90 shape, for one pillar rather than all of them."""
+    base = _market().curves.discount(USD)
+    bumped = bumped_pillar(_market(), 2.0, 0.001).curves.discount(USD)
+    assert bumped.times == base.times
+    assert [b - a for a, b in zip(base.zero_rates, bumped.zero_rates)] == pytest.approx(
+        [0.0, 0.0, 0.001, 0.0, 0.0], abs=1e-18
+    )
+    # away from the two adjacent intervals the curve is bit-identical
+    assert bumped.zero_rate(0.5) == base.zero_rate(0.5)
+    assert bumped.zero_rate(4.0) == base.zero_rate(4.0)
+    # and inside them it moves, because the interpolation reaches
+    assert bumped.zero_rate(1.5) > base.zero_rate(1.5)
+
+
+def test_the_single_pillar_bump_REFUSES_a_pillar_the_curve_does_not_carry():
+    """A silent no-op would report a zero bucket, which is a number and the wrong one."""
+    with pytest.raises(KeyError, match="no pillar at"):
+        bumped_pillar(_market(), 4.25, 0.001)
+
+
+def test_the_BUCKETS_of_a_two_trade_book_are_the_SUM_of_each_trades_buckets():
+    """Additivity per bucket, so a bucketing that mixed the trades up dies bucket by bucket."""
+    swap_trade, option_trade = _long(SWAP), _long(_option(notional=5_000.0))
+    both = bucketed_curve_greek(_request(swap_trade, option_trade), BP)
+    swap_only = bucketed_curve_greek(_request(swap_trade), BP)
+    option_only = bucketed_curve_greek(_request(option_trade), BP)
+    for pillar in PILLARS:
+        assert both[pillar] == pytest.approx(
+            swap_only[pillar] + option_only[pillar], rel=1e-9, abs=1e-9
+        ), pillar
+
+
+# ============================================================================================
+# 3. The BOOK MC band — path-aligned, and the measurement that makes it a correctness matter.
+# ============================================================================================
+
+
+def test_the_two_MC_trades_in_one_book_SHARE_their_draw_stream_AUTOMATICALLY():
+    """The common seed is architecture, not machinery (ruled 0494) — asserted, not assumed.
+
+    `assignment` is keyed by product *type*, so both equity trades resolve to the **same model
+    object**, carrying one config and therefore one stream. Asserted by identity, which is stronger
+    than comparing two seeds that happen to be equal.
+    """
+    request = _mc_request(_long(_option()), _long(_option(strike=105.0)))
+    resolved = {request.assignment[type(t.product)] for t in request.position.trades}
+    assert len(resolved) == 1
+    only = next(iter(resolved))
+    assert only.config.seed == SEED
+    assert all(request.assignment[type(t.product)] is only for t in request.position.trades)
+
+
+def test_the_BOOK_MC_greek_converges_to_the_ANALYTIC_book_delta_within_its_own_band():
+    request = _mc_request(
+        _long(_option(notional=1_000.0)), _long(_option(strike=105.0, notional=1_000.0))
+    )
+    greek = paired_book_mc_greek(request, ACME, BUMP)
+    assert isinstance(greek, MonteCarloEstimate), greek
+
+    model = EquityBlackModel(market=_market(), volatility=VOL)
+    analytic = math.fsum(
+        equity_option_delta(_option(strike=k, notional=1_000.0), model) for k in (STRIKE, 105.0)
+    )
+    assert abs(greek.mean - analytic) < 4.0 * greek.standard_error, (greek, analytic)
+
+
+def test_an_OFFSETTING_books_band_is_FAR_SMALLER_than_quadrature_of_its_trade_bands():
+    """**Oracle 5: the per-path interface earns its place, demonstrated rather than argued.**
+
+    A long and a short at nearby strikes offset **path by path**, so the book's band collapses while
+    the individual trade bands do not. Measured at 4.6× for 100/105 and **20.9×** for 100/100.5 —
+    had it come back near 1, the protocol would have been illusory and quadrature would have done.
+    """
+    offsetting = _mc_request(
+        _long(_option(strike=100.0, notional=1_000.0)),
+        _short(_option(strike=100.5, notional=1_000.0)),
+    )
+    book = paired_book_mc_greek(offsetting, ACME, BUMP)
+    assert isinstance(book, MonteCarloEstimate), book
+
+    bands = []
+    for trade in offsetting.position.trades:
+        single = paired_book_mc_greek(_mc_request(trade), ACME, BUMP)
+        assert isinstance(single, MonteCarloEstimate), single
+        bands.append(single.standard_error)
+    assert math.hypot(*bands) > 10.0 * book.standard_error, (bands, book.standard_error)
+
+
+def test_QUADRATURE_UNDERSTATES_an_ALIGNED_book_which_is_the_DANGEROUS_direction():
+    """**The finding that makes this correctness and not precision.**
+
+    When a book's trades move together, quadrature claims *more* precision than the paths support —
+    0.7× the true band on this fixture. Overstating a risk band is conservative; understating it is
+    not, and T83 ruled the book *value*'s SE linear for exactly this reason. Only the path-aligned
+    sum is right in both directions, which is why a book cannot be banded from its trade SEs at all.
+    """
+    aligned = _mc_request(
+        _long(_option(strike=100.0, notional=1_000.0)),
+        _long(_option(strike=105.0, notional=1_000.0)),
+    )
+    book = paired_book_mc_greek(aligned, ACME, BUMP)
+    assert isinstance(book, MonteCarloEstimate), book
+
+    bands = []
+    for trade in aligned.position.trades:
+        single = paired_book_mc_greek(_mc_request(trade), ACME, BUMP)
+        assert isinstance(single, MonteCarloEstimate), single
+        bands.append(single.standard_error)
+
+    assert math.hypot(*bands) < book.standard_error, (bands, book.standard_error)
+    assert book.standard_error == pytest.approx(math.fsum(bands), rel=0.05)
+
+
+def test_the_BOOK_band_is_the_SE_of_the_SUMMED_per_path_series():
+    """Asserted against a reference built here from the per-path payoffs, so the claim is checkable."""
+    from pricebook.engine.equity_vanilla_mc import per_path_payoffs
+
+    request = _mc_request(
+        _long(_option(strike=100.0, notional=1_000.0)),
+        _short(_option(strike=100.5, notional=1_000.0)),
+    )
+    book = paired_book_mc_greek(request, ACME, BUMP)
+    assert isinstance(book, MonteCarloEstimate), book
+
+    model = request.assignment[EuropeanEquityOption]
+    discount = model.market.curves.discount(USD)
+    series = []
+    for trade in request.position.trades:
+        up = per_path_payoffs(trade.product, _bumped(model, BUMP))
+        down = per_path_payoffs(trade.product, _bumped(model, -BUMP))
+        scale = (
+            trade.direction.sign
+            * trade.units
+            * discount.df(trade.product.expiry)
+            * trade.product.notional.amount
+        )
+        series.append([scale * (u - d) / (2.0 * BUMP) for u, d in zip(up, down)])
+    expected = estimate([math.fsum(vals) for vals in zip(*series)])
+    assert book.mean == pytest.approx(expected.mean, rel=1e-9, abs=0.0)
+    assert book.standard_error == pytest.approx(expected.standard_error, rel=1e-9, abs=0.0)
+
+
+def test_the_PER_PATH_payoffs_agree_with_the_engines_OWN_price():
+    """The protocol's purity: the engine's price is the projection of exactly these samples."""
+    from pricebook.engine.equity_vanilla_mc import per_path_payoffs
+
+    model = EquityBlackMonteCarloModel(
+        market=_market(), volatility=VOL, config=MonteCarloConfig(paths=PATHS, seed=SEED)
+    )
+    option = _option(notional=1_000.0)
+    samples = per_path_payoffs(option, model)
+    assert len(samples) == PATHS
+
+    discount = model.market.curves.discount(USD)
+    scale = discount.df(option.expiry) * option.notional.amount
+    priced = price(option, model)
+    assert not isinstance(priced, PricingFailure), priced
+    assert priced.pv.amount == pytest.approx(scale * estimate(samples).mean, rel=1e-12, abs=0.0)
+
+
+def test_the_book_MC_greek_REFUSES_a_book_whose_trades_are_NOT_ALL_MC_priced():
+    """A band built from part of a book is not that book's band, so it refuses rather than banding a
+    subset — the same move as the generic framework refusing an estimate it cannot band (T91)."""
+    market = _market()
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option()), _long(SWAP))),
+        assignment={
+            EuropeanEquityOption: EquityBlackMonteCarloModel(
+                market=market, volatility=VOL, config=MonteCarloConfig(paths=PATHS, seed=SEED)
+            ),
+            InterestRateSwap: DiscountingModel(market),
+        },
+        as_of=VAL,
+    )
+    outcome = paired_book_mc_greek(request, ACME, BUMP)
+    assert isinstance(outcome, PricingFailure)
+    assert "not priced by Monte-Carlo" in outcome.reason, outcome.reason
