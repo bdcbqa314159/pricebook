@@ -54,15 +54,25 @@ engine through the model, observable as the band it buys.
 1. **The MC greek converges to the ANALYTIC greek** (R2.2 is the exact target): `|FD-of-MC delta −
    analytic delta| < k·SE`, the SE measured from the **paired CRN paths the greek consumed** (not a
    re-simulation — T17: a re-sim gives the SE of different paths, so the band would not describe this
-   greek). State `k` and the resolution.
+   greek). State `k` and the resolution. **The SE is computed from the per-path DIFFERENCES, not by
+   combining the two reported price SEs** (Code's 0489 watch): the SE of a difference is not the
+   difference of the SEs, so compute it from `[f(+h,z) − f(−h,z)]/2h` per path `z` and **assert the
+   per-path-difference SE disagrees with the naive combined-SE** — demonstrate the T17 distinction,
+   do not assert it.
 2. **The SE shrinks at the CLT √N rate** (`PAGES-2018` — the estimator's asymptotic normality and
    confidence interval): quadruple the paths, the SE halves. Assert the **rate**, not one path count (the
    band-resolution discipline for a greek — a greek converging at the wrong rate is invisible to a single
    N, the T25 detector on the statistical axis). Measure the regime where it holds.
-3. **CRN is PROVED to be doing work, not assumed** (the T15 "assert the wrong variant fails" companion):
-   an FD-of-MC delta with **independent** seeds across `±h` has materially larger SE than the CRN-paired
-   one at the same path count. A build that silently dropped seed-sharing dies here — the variance blows
-   up though the mean is unbiased.
+3. **CRN is PROVED to be doing work — and the pairing is asserted DIRECTLY, not inferred from the
+   variance** (Code's 0489 watch, the stronger half): assert the `±h` reprices **consume bit-identical
+   draws** — the two runs' draw sequences are equal — because a variance-ratio test alone would pass even
+   while CRN silently degrades (an engine that seeds from something that *moves with the bump* still
+   reduces variance somewhat, so the ratio test cannot see a partly-broken pairing). The direct
+   draws-identical assertion is the requirement oracle; the variance effect is its companion: an FD-of-MC
+   delta with **independent** seeds across `±h` has materially larger SE than the CRN-paired one (the T15
+   "assert the wrong variant fails" shape — proves the control is load-bearing, not decoration). Both,
+   because they catch different failures: broken pairing (the direct assertion) vs a pairing that exists
+   but does nothing (the ratio).
 4. **Cross-check against the independent second method**: the generic FD-of-MC delta and
    `sensitivities.py`'s **pathwise** delta agree within their combined SE on the Black vanilla (two methods,
    different code, the shared-source-error-catching oracle §4). Note — do not rebuild — the §11.5 Lipschitz
