@@ -34,6 +34,23 @@ from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
 
 
+class FactorNotApplicable(TypeError):
+    """The model carries no such factor — distinct from the model being broken.
+
+    **Why a named exception rather than a bare `TypeError`.** For a *single* priceable the two cases
+    are the same mistake: asking for the vega of something with no volatility is a caller error, and
+    raising is right. For a **book** they are not. A swap genuinely has no volatility, and a book
+    holding one alongside an option has a perfectly good vega — the swap's contribution to it is
+    **zero**, not an error. So the book needs to tell "this factor does not apply to this trade" apart
+    from "this model is malformed", and a subclass of `TypeError` does that without changing what any
+    existing caller sees (§6: the distinction is needed by a present consumer, not invented for one).
+
+    `risk.book_greeks.where_applicable` is the only thing that catches it, and it catches **only**
+    this — never a bare `TypeError`, which would be the catch-what-you-cannot-handle smell the
+    writing-time defaults warn about.
+    """
+
+
 def _rebuilt(model: object, **changes: object) -> object:
     """`model` with `changes` applied — a new frozen instance, never a mutation.
 
@@ -81,7 +98,7 @@ def volatility_bump(model: object, size: float) -> object:
         raise ValueError(f"a volatility bump size must be finite, not {size}")
     current = getattr(model, "volatility", None)
     if not isinstance(current, float):
-        raise TypeError(
+        raise FactorNotApplicable(
             f"{type(model).__name__} carries no float `volatility`, so there is no vol to bump"
         )
     return _rebuilt(model, volatility=current + size)
@@ -125,7 +142,7 @@ def valuation_date_bump(model: object, size: float) -> object:
 def _market_of(model: object, what: str) -> MarketSnapshot:
     market = getattr(model, "market", None)
     if not isinstance(market, MarketSnapshot):
-        raise TypeError(
+        raise FactorNotApplicable(
             f"{type(model).__name__} carries no MarketSnapshot, so {what} cannot be bumped — §3 "
             "invariant 2 makes the market the model's own, and a greek has no second way in"
         )

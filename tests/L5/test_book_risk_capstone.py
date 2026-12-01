@@ -50,7 +50,15 @@ PILLARS = (0.0, 1.0, 2.0, 3.0, 5.0)
 RATES = (0.020, 0.026, 0.030, 0.033, 0.037)
 SPOT, STRIKE, VOL, REPO = 100.0, 100.0, 0.25, 0.01
 EXPIRY = VAL + timedelta(days=730)
-SWAP_SCHEDULE = CouponSchedule(tuple(VAL + timedelta(days=182 * i) for i in range(7)), DC)
+#: **Starts ten days AFTER the valuation date, deliberately.** A schedule beginning *at* `VAL` makes
+#: theta's backward leg cross a settlement boundary: rolling to `VAL − 1` pulls the first date into
+#: the future and adds a whole coupon, so the central difference measures a **jump** rather than a
+#: derivative (measured: −25,325 against a true −325 per day). That is T90's smooth-versus-discrete
+#: separation arriving through the fixture, and it is the charter's own tenth-shape degeneracy — a
+#: schedule that begins at the valuation date — seen from the theta side rather than the accrual side.
+SWAP_SCHEDULE = CouponSchedule(
+    tuple(VAL + timedelta(days=10 + 182 * i) for i in range(7)), DC
+)
 
 SWAP = InterestRateSwap(
     schedule=SWAP_SCHEDULE, fixed_rate=0.030, notional=Money(10_000_000.0, USD),
@@ -194,14 +202,21 @@ def test_the_GREEK_ROWS_are_ADDITIVE_across_trades():
         for trade in trades:
             single = book_risk(_request(trade))
             assert isinstance(single, BookRisk), single
-            parts += single.greeks[label]
+            # a row absent from a single-trade book contributes nothing to the whole — which is the
+            # same statement as a zero row, and the reason the rows are per-product
+            parts += single.greeks.get(label, 0.0)
         assert whole.greeks[label] == pytest.approx(parts, rel=1e-9, abs=1e-9), label
 
 
 def test_a_SETTLED_trade_contributes_ZERO_to_EVERY_row():
     """Invariant 6 across the whole report, with the fixture IN THE MONEY (T88's lesson)."""
+    # Settled THIRTY DAYS ago, not exactly at `VAL`, and the distinction is load-bearing for the
+    # theta row: a one-day backward roll of a trade expiring *on* the valuation date makes it live
+    # again, so its contribution to theta is a jump rather than zero. The guard itself is oracled at
+    # the exact boundary elsewhere (T88, T90); this test is about every row being additive, which
+    # needs the settled trade to be settled with room.
     settled = EuropeanEquityOption(
-        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL - timedelta(days=30),
         notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
     )
     base = book_risk(_mixed())
@@ -229,7 +244,12 @@ def test_the_SWAP_has_NO_equity_rows_and_the_OPTIONS_have_a_thin_bucket_profile(
     swap_only = book_risk(_request(_long(SWAP)))
     option_only = book_risk(_request(_long(_option())))
     assert isinstance(swap_only, BookRisk) and isinstance(option_only, BookRisk)
-    assert swap_only.greeks["spot:ACME"] == 0.0
+    # ABSENT, not zero: the rows are read off the products the book holds, so a book with no equity
+    # has no `spot:` row at all. A zero row would read as "measured, no exposure" where the truth is
+    # "this factor is not in this book" — a different statement, and the one a desk would misread.
+    assert "spot:ACME" not in swap_only.greeks, sorted(swap_only.greeks)
+    assert "gamma:ACME" not in swap_only.greeks
+    # vega IS a row (every book has one) and is zero, because a swap has no volatility to bump
     assert swap_only.greeks["volatility"] == 0.0
     assert abs(option_only.greeks["spot:ACME"]) > 1.0
     # and the swap's curve exposure dwarfs the option's, so the rows are not interchangeable
@@ -238,12 +258,30 @@ def test_the_SWAP_has_NO_equity_rows_and_the_OPTIONS_have_a_thin_bucket_profile(
     )
 
 
-def test_GAMMA_is_a_SECOND_difference_and_is_POSITIVE_for_the_long_option_book():
-    """The report's one second-order row, and it must not be a first difference wearing the name."""
+def test_the_GAMMA_row_reconciles_with_the_ANALYTIC_gamma_by_VALUE():
+    """The survivor the sweep found: positivity and the short-flip are satisfied by **delta** too.
+
+    A long call's delta is positive and a short's is its negative, so both of the properties I had
+    asserted hold of the wrong quantity — the gamma row could have been filled with the delta, or
+    mis-scaled by a factor of two, and passed. That is §4's standing lesson: requirement oracles do
+    not replace a **pointwise** value check, and here the value is available exactly (R2.2's analytic
+    gamma), so there was no excuse for only asserting properties.
+    """
+    from pricebook.risk.analytic_greeks import equity_option_delta, equity_option_gamma
+
     report = book_risk(_request(_long(_option())))
     assert isinstance(report, BookRisk), report
+    model = EquityBlackModel(market=_market(), volatility=VOL)
+    analytic = equity_option_gamma(_option(), model)
+    assert not isinstance(analytic, PricingFailure), analytic
+    assert report.greeks["gamma:ACME"] == pytest.approx(analytic, rel=1e-3, abs=0.0)
+
+    # the premise that makes it a real discriminator: gamma and delta are nothing like each other
+    delta = equity_option_delta(_option(), model)
+    assert abs(analytic) < 0.05 * abs(delta), (analytic, delta)
+
+    # and the properties still hold, now as companions rather than as the whole oracle
     assert report.greeks["gamma:ACME"] > 0.0
-    # a short position flips it, which a first-difference-by-mistake would not do this way
     short = book_risk(_request(_short(_option())))
     assert isinstance(short, BookRisk), short
     assert short.greeks["gamma:ACME"] == pytest.approx(
@@ -251,14 +289,50 @@ def test_GAMMA_is_a_SECOND_difference_and_is_POSITIVE_for_the_long_option_book()
     )
 
 
-def test_THETA_is_NEGATIVE_for_a_long_option_book_and_is_PER_DAY():
+def test_the_GAMMA_row_is_ADDITIVE_BY_VALUE_across_two_different_options():
+    """A second killer for the gamma row, by value across a two-trade book.
+
+    Independent of the single-option reconciliation: this sums two *different* analytic gammas and
+    compares against the book's row, so a row filled with the delta fails (the deltas sum to
+    something else entirely) **and** a row mis-scaled by two fails (the reference does not scale with
+    it). Both single-killers the sweep flagged die here as well as there.
+    """
+    from pricebook.risk.analytic_greeks import equity_option_gamma
+
+    trades = (_long(_option()), _short(_option(strike=115.0), units=3.0))
+    report = book_risk(_request(*trades))
+    assert isinstance(report, BookRisk), report
+
+    model = EquityBlackModel(market=_market(), volatility=VOL)
+    expected = (
+        equity_option_gamma(_option(), model)
+        - 3.0 * equity_option_gamma(_option(strike=115.0), model)
+    )
+    assert report.greeks["gamma:ACME"] == pytest.approx(expected, rel=2e-3, abs=0.0)
+
+    # the premise: the two legs' gammas do NOT cancel, so the sum is a real discriminator
+    assert abs(expected) > 1e-3, expected
+
+
+def test_THETA_is_NEGATIVE_and_PER_DAY_reconciled_against_the_ANALYTIC_theta():
+    """The convention pinned by a reconciliation rather than by a guess at the magnitude.
+
+    `theta_per_day × 365` must be the analytic theta per year (R2.2b) — which fixes the unit without
+    asserting a bound I would be inventing. An earlier draft guessed `|per_day| < 1`, which is simply
+    false for a 1,000-notional option (it is ~11 per day); the analytic value is the right reference.
+    """
+    from pricebook.risk.analytic_greeks import equity_option_theta
+
     report = book_risk(_request(_long(_option())))
     assert isinstance(report, BookRisk), report
     per_day = report.greeks["theta_per_day"]
     assert per_day < 0.0
-    # per DAY, not per year: the annualised figure is 365x larger, which pins the convention
-    assert abs(per_day) < 1.0
-    assert abs(per_day * 365.0) > 1.0
+
+    analytic_per_year = equity_option_theta(
+        _option(), EquityBlackModel(market=_market(), volatility=VOL)
+    )
+    assert not isinstance(analytic_per_year, PricingFailure), analytic_per_year
+    assert per_day * 365.0 == pytest.approx(analytic_per_year, rel=1e-5, abs=0.0)
 
 
 def test_an_EMPTY_book_reports_ZERO_everywhere_and_not_a_failure():
@@ -266,7 +340,9 @@ def test_an_EMPTY_book_reports_ZERO_everywhere_and_not_a_failure():
     assert isinstance(report, BookRisk), report
     assert report.mark.pv.amount == 0.0
     assert set(report.greeks.values()) == {0.0}
-    assert set(report.buckets.values()) == {0.0}
+    # EMPTY, not zeroed: an empty book reaches no market, so there is no pillar set to report. A
+    # dict of zeros would claim a measured profile over pillars nobody named.
+    assert report.buckets == {}
 
 
 def test_one_UNPRICEABLE_trade_fails_the_WHOLE_report():

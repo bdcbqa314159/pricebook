@@ -241,7 +241,9 @@ def test_the_MIXED_FD_stencil_is_SYMMETRIC_and_matches_the_analytic_cross_gamma(
     assert direct == pytest.approx(analytic, rel=5e-5, abs=0.0)
 
 
-def _mixed_stencil(h_long: float, h_short: float, transpose: bool = False) -> float:
+def _mixed_stencil(
+    h_long: float, h_short: float, transpose: bool = False, strike: float = 0.0
+) -> float:
     """`[V(+,+) − V(+,−) − V(−,+) + V(−,−)]/(4·h₁·h₂)`, bumping the two SPOTS.
 
     The spot bumps reach the forwards proportionally (zero carry on this fixture), so the stencil is
@@ -271,7 +273,7 @@ def _mixed_stencil(h_long: float, h_short: float, transpose: bool = False) -> fl
             },
         )
         priced = price(
-            _spread(),
+            _spread(strike),
             CommoditySpreadModel(
                 market=bumped, vol_long=VOL_LONG, vol_short=VOL_SHORT, correlation=RHO
             ),
@@ -298,6 +300,48 @@ def test_the_MIXED_stencil_converges_at_O_H_SQUARED_and_its_regime_is_the_TIGHTE
     # measured at 4.00 to two decimals across this whole range, so the band is tight enough to
     # catch a stencil that had become one-sided (which would give ~2) or mis-normalised
     assert all(3.9 < r < 4.1 for r in ratios), (errors, ratios)
+
+
+def test_a_NON_ZERO_strike_is_REFUSED_because_the_closed_form_is_MARGRABE_s():
+    """**The sweep found a real defect in my derivation, not just a thin fixture.**
+
+    Every other fixture sits at `K = 0`, where the Kirk weight is exactly 1 — so none of them could
+    see that the weight was being read at all. Pushing to `K = 6` showed worse than a thin oracle: the
+    closed form is **wrong** there. The derivation assumes `v` is independent of both forwards, which
+    holds only at zero strike; away from it `w(F₂, K)` makes `v` depend on `F₂`, so the true mixed
+    partial carries a `∂v/∂F₂` term the form omits. Measured against the stencil at `K = 6`:
+    **9.5e-04 relative**, where the Margrabe case agrees to 1.2e-05.
+
+    So the Kirk case is refused rather than shipped as an unbanded approximation (§4), and the
+    refusal names the missing term. The stencil is still the discriminator and is asserted to
+    disagree, so the reason for refusing is measured and not merely stated.
+    """
+    strike = 6.0
+    outcome = spread_cross_gamma(_spread(strike), _spread_model())
+    assert isinstance(outcome, PricingFailure)
+    assert "Margrabe" in outcome.reason, outcome.reason
+    assert "6.0" in outcome.reason, outcome.reason
+
+    # the measurement behind the refusal: the omitted term is ~1e-03 relative, not noise. The
+    # Margrabe form evaluated at the shifted strike is what the naive extension would have returned.
+    margrabe_form = spread_cross_gamma(_spread(), _spread_model())
+    stencil = _mixed_stencil(0.2, 0.2, strike=strike)
+    assert isinstance(margrabe_form, float)
+    assert abs(stencil - margrabe_form) / abs(stencil) > 1e-3, (stencil, margrabe_form)
+
+
+def test_the_MARGRABE_guard_refuses_a_SMALL_and_a_NEGATIVE_strike_too():
+    """A second killer for the guard, across the strike's sign and scale.
+
+    A tiny strike is the tempting exception ("surely close enough to zero") and a negative one is the
+    case someone assumes cannot happen; neither is Margrabe, so both are refused. The zero case is
+    asserted to still work, so the guard is shown to be a boundary and not a blanket.
+    """
+    for strike in (0.25, -3.0, 20.0):
+        outcome = spread_cross_gamma(_spread(strike), _spread_model())
+        assert isinstance(outcome, PricingFailure), (strike, outcome)
+        assert "Margrabe" in outcome.reason, outcome.reason
+    assert isinstance(spread_cross_gamma(_spread(0.0), _spread_model()), float)
 
 
 def test_the_CROSS_GAMMA_is_the_SAME_for_a_call_and_a_put():
