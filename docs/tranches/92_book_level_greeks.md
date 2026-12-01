@@ -17,6 +17,22 @@ the **per-path engine interface** is built against its second consumer (ruled 04
   a common seed across the trades** — the R2.3 lesson at book level (the band is from the book's paired
   paths, never a sum of trade SEs).
 
+## The common seed across the book is AUTOMATIC, not imposed (ruled 0494, grounding Code's 0493 catch)
+Code's 0493 question — should a book *impose* a common seed, or merely observe it — resolves on the R1
+architecture: `PricingRequest.assignment` is keyed **by product type**, so two same-type MC trades
+resolve through `resolve_models` to the **same house model**, carrying **one** `MonteCarloConfig`, one
+seed, one draw stream. T91 established that two calls on one config consume **bit-identical** draws
+whatever the forward is. So same-model MC trades in a book are **already** common-random-numbers,
+path-aligned, by construction — the book greek pairs across them on that shared stream, and no
+"impose a seed" machinery is built (that would be the §6 speculative hook, and it would contradict the
+by-type assignment). This is *why* the second consumer is real rather than one consumer in two hats: the
+pairing the protocol serves exists in the tree already. **Code's instinct to measure first stands** — the
+build confirms same-model trades draw identical streams (the R2.3 direct-pairing assertion, now across
+trades); if any engine seeded from something trade-specific the pairing would silently degrade, which
+oracle 4's direct draws-identical assertion catches. A book of trades on **different** models (different
+factors) shares no stream, but a single factor's greek only moves the trades sensitive to that factor —
+which price through one model and share the seed — so the pairing is coherent exactly where it is needed.
+
 ## The per-path engine interface — built here, the shape ruled at 0492
 R2.3 reached past `dispatch` into one engine's payoff generator; that was one consumer, so §6 forbade the
 abstraction. A book-level FD greek over a Position with ≥2 MC-priced trades is the **second consumer**, so
@@ -65,9 +81,14 @@ the abstraction is built now, in the ruled shape:
    **CRN pairing across trades is asserted directly** (the two book-reprice legs consume bit-identical
    draws per trade — the R2.3 direct-pairing oracle, now across a book), with the independent-seed band
    blow-up as the companion that proves it load-bearing.
-5. **The per-path engine protocol's second consumer is real** — assert both MC-priced trades in the book
-   route through `per_path_payoffs` and the book band uses the summed per-path series, not Σ trade SEs
-   (measure the gap, as T91 measured 78×, so the distinction is demonstrated not asserted).
+5. **The per-path protocol's second consumer is real — PROVEN by an OFFSETTING book, demonstrated not
+   asserted.** A book of two largely-offsetting same-model MC trades (a long and a short at nearby strikes)
+   has a net-book-delta SE **far smaller** under the path-aligned per-path sum than under quadrature of the
+   two trade SEs — because the offset happens path-by-path (the T91 78×/CRN lesson, now across trades).
+   Measure that ratio. If it were ~1 the protocol would be illusory (Code's "one hat") and quadrature of
+   trade SEs would suffice; the offsetting fixture is what forces it large and so proves the book genuinely
+   needs the per-path interface, not just the reported SEs. Assert both MC trades route through
+   `per_path_payoffs` and the book band is the summed per-path series.
 6. **Invariant-6 / settled trade contributes zero** — a book holding a trade that has settled (PV 0,
    invariant 6) contributes **0** to every book greek, not a spurious sensitivity; a greek of a settled
    trade is zero (T90's `test_an_EXPIRED..._has_ZERO_theta_and_rho` at book level).
@@ -77,8 +98,12 @@ the abstraction is built now, in the ruled shape:
   every aggregation bug (the single-element-collection degeneracy); an all-identical book hides a
   double-count/drop (the uniform-population degeneracy). The fixture carries trades whose greeks differ in
   sign and size, so a dropped or doubled term moves the sum measurably.
-- **≥2 MC-priced trades** (the estimate-population premise *and* the per-path second-consumer premise): a
-  book with one MC trade cannot exercise cross-trade path pairing.
+- **≥2 MC-priced trades, and for oracle 5 they must OFFSET** (the estimate-population premise, the per-path
+  second-consumer premise, *and* the symmetry-breaking premise): a book with one MC trade cannot exercise
+  cross-trade pairing, and a book of two *aligned* (non-offsetting) MC trades hides it — the per-path sum
+  and quadrature give nearly the same SE when the trades do not cancel, so the protocol looks unnecessary
+  (the T29 "fixture must break the symmetry the mutation exploits" family). The offsetting long/short
+  fixture is what makes the per-path-vs-quadrature gap large and the second consumer visible.
 - **Non-flat curve with DISTINCT pillar sensitivities** — a flat curve makes every pillar bucket identical,
   so a misattributed pillar is invisible (the T90 near-miss at bucket level); and a trade localised to one
   pillar is needed for oracle 3. State the premise (the buckets differ at the maturities under test).

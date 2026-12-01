@@ -488,3 +488,15 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   regex lives once in `verify.py`; the assertions go behavioural) is a small test-only unit, pulled when a
   gates-gate touch or a slow day makes it convenient. Recorded so a register pass does not re-find it as an
   unknown stale duplication. *(Ruled 0477 — leave now, don't churn working pre-existing tests; tracked here.)*
+
+- **Vega per vol point (bucketed vega over a surface) — framework-proven, factor-gated (deferred 0496,
+  T92/R2.4).** T92 built key-rate (per-curve-pillar) delta/rho buckets and proved the whole bucketing
+  framework: bump one factor node, reprice, Σ buckets reconcile to the aggregate greek, a bucket is zero
+  off its support. A vega-per-vol-point bucket is **that same framework on a surface factor — no new
+  method**. It is not buildable on `EquityBlackModel` (scalar vol; only the variance-replication engine
+  reads `market.equity_skews`, for a different product), so it needs a **surface-reading model in scope**.
+  Not pulled now because building it purely to complete the bucket axis is completeness-for-its-own-sake
+  (§1 pull gate — build when a product worth having needs it). The natural puller is a **surface-reading
+  book as the actual target**: the FX arc's smile, or a vol-desk book. When pulled, the oracle set is
+  T92's exactly (single-point vol bump isolation; Σ vol-point vegas = total vega reconciliation; a bucket
+  zero where the product has no exposure to that node), transposed from curve pillars to vol nodes.
