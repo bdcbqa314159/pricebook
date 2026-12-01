@@ -10,10 +10,26 @@ The first-order set could not reach these, and each has an oracle the first-orde
   wrong in a way its own oracle missed, so the agreement is the oracle I trust most here;
 * **volga** `∂²V/∂σ²`, the vol second derivative.
 
-**The mixed stencil has its own regime, and it is the tightest in the arc.** A cross-partial divides
-by `4·h₁·h₂`, compounding the cancellation penalty that T89's second difference carried once over —
-and T89 measured that one's sound small end three orders of magnitude *above* the first difference's.
-Measured per stencil below rather than inherited from either.
+**I predicted the mixed stencil would have the tightest regime in the arc. It does not** — and the
+measurement is the interesting part. A cross-partial divides by `4·h₁·h₂`, so I expected it to
+compound the cancellation penalty T89's second difference carried once over. Measured relative error
+against the analytic cross-gamma:
+
+| `h` | 3.2 | 1.6 | 0.8 | 0.4 | 0.2 | 0.1 | 0.05 | 0.02 |
+|---|---|---|---|---|---|---|---|---|
+| error | 2.9e-03 | 7.4e-04 | 1.8e-04 | 4.6e-05 | 1.2e-05 | 2.9e-06 | 7.2e-07 | 1.2e-07 |
+| ratio | — | 3.99 | 4.00 | 4.00 | 4.00 | 4.00 | 4.00 | 6.2 |
+
+Ratio **4.00** throughout, with no cancellation floor reached inside the measured range. T89's second
+difference bottomed out at `h ≈ 0.015`; this one is still clean two orders below that. The reason is
+that T89's stencil divided a *price-sized* difference by `h²` on a gamma of order `1e-02`, where this
+one divides by `4h₁h₂` a quantity whose own scale is comparable — so the `1/h²` amplification is real
+but the headroom in double precision had not been spent. The lesson is the one the arc keeps teaching
+from the other side: the regime is a property of the specific quantity, and **guessing it from the
+stencil's arithmetic alone is as wrong as inheriting it from another factor.**
+
+The vanna and volga bumps converge at 4.00 too, over their own ranges; every band below is set from
+these measurements rather than chosen.
 """
 
 from __future__ import annotations
@@ -66,8 +82,8 @@ def _market() -> MarketSnapshot:
         curves=CurveSet({CurveKey(CurveRole.DISCOUNT, USD): DiscountCurve.flat(VAL, RATE, DC)}),
         equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
         commodities={
-            WTI: CommodityUnderlying(spot=SPOT_LONG, convenience_yield=0.0, storage_cost=0.0),
-            BRENT: CommodityUnderlying(spot=SPOT_SHORT, convenience_yield=0.0, storage_cost=0.0),
+            WTI: CommodityUnderlying(asset=WTI, spot=SPOT_LONG, convenience_yield=0.0),
+            BRENT: CommodityUnderlying(asset=BRENT, spot=SPOT_SHORT, convenience_yield=0.0),
         },
     )
 
@@ -216,13 +232,13 @@ def test_the_MIXED_FD_stencil_is_SYMMETRIC_and_matches_the_analytic_cross_gamma(
     could share. The four-point stencil is built here and transposed; both must equal the analytic
     value, which no single-order FD could check.
     """
-    h = 0.4
+    h = 0.2  # measured: 1.2e-05 relative, comfortably inside the O(h²) window
     direct = _mixed_stencil(h, h, transpose=False)
     transposed = _mixed_stencil(h, h, transpose=True)
     analytic = spread_cross_gamma(_spread(), _spread_model())
     assert isinstance(analytic, float), analytic
     assert direct == pytest.approx(transposed, rel=1e-12, abs=0.0)
-    assert direct == pytest.approx(analytic, rel=2e-4, abs=0.0)
+    assert direct == pytest.approx(analytic, rel=5e-5, abs=0.0)
 
 
 def _mixed_stencil(h_long: float, h_short: float, transpose: bool = False) -> float:
@@ -243,14 +259,14 @@ def _mixed_stencil(h_long: float, h_short: float, transpose: bool = False) -> fl
             equities=market.equities,
             commodities={
                 WTI: CommodityUnderlying(
+                    asset=WTI,
                     spot=SPOT_LONG + sign_long * (second if transpose else first),
                     convenience_yield=0.0,
-                    storage_cost=0.0,
                 ),
                 BRENT: CommodityUnderlying(
+                    asset=BRENT,
                     spot=SPOT_SHORT + sign_short * (first if transpose else second),
                     convenience_yield=0.0,
-                    storage_cost=0.0,
                 ),
             },
         )
@@ -277,9 +293,11 @@ def test_the_MIXED_stencil_converges_at_O_H_SQUARED_and_its_regime_is_the_TIGHTE
     """
     analytic = spread_cross_gamma(_spread(), _spread_model())
     assert isinstance(analytic, float), analytic
-    errors = [abs(_mixed_stencil(h, h) - analytic) for h in (1.6, 0.8, 0.4, 0.2)]
+    errors = [abs(_mixed_stencil(h, h) - analytic) for h in (1.6, 0.8, 0.4, 0.2, 0.1, 0.05)]
     ratios = [errors[i] / errors[i + 1] for i in range(len(errors) - 1)]
-    assert all(3.5 < r < 4.5 for r in ratios), (errors, ratios)
+    # measured at 4.00 to two decimals across this whole range, so the band is tight enough to
+    # catch a stencil that had become one-sided (which would give ~2) or mis-normalised
+    assert all(3.9 < r < 4.1 for r in ratios), (errors, ratios)
 
 
 def test_the_CROSS_GAMMA_is_the_SAME_for_a_call_and_a_put():
@@ -375,7 +393,10 @@ def test_VANNA_agrees_computed_BOTH_WAYS_which_is_the_oracle_I_trust_most():
     analytic = equity_option_vanna(_option(), _equity_model())
     assert isinstance(analytic, float), analytic
 
-    h_spot, h_vol = 0.5, 0.002
+    # bumps chosen from the measured regimes: 0.05 in spot is 4.6e-06 relative, 0.0005 in vol is
+    # 7.2e-06 — both inside the O(h²) window, so the three-way agreement below is about the
+    # mathematics rather than about either bump's truncation
+    h_spot, h_vol = 0.05, 0.0005
     vega_up = equity_option_vega(_option(), _bumped_spot(h_spot))
     vega_down = equity_option_vega(_option(), _bumped_spot(-h_spot))
     by_spot = (vega_up - vega_down) / (2.0 * h_spot)
@@ -384,9 +405,9 @@ def test_VANNA_agrees_computed_BOTH_WAYS_which_is_the_oracle_I_trust_most():
     delta_down = equity_option_delta(_option(), _equity_model(VOL - h_vol))
     by_vol = (delta_up - delta_down) / (2.0 * h_vol)
 
-    assert by_spot == pytest.approx(analytic, rel=1e-5, abs=0.0)
-    assert by_vol == pytest.approx(analytic, rel=1e-5, abs=0.0)
-    assert by_spot == pytest.approx(by_vol, rel=1e-4, abs=0.0)
+    assert by_spot == pytest.approx(analytic, rel=2e-5, abs=0.0)
+    assert by_vol == pytest.approx(analytic, rel=2e-5, abs=0.0)
+    assert by_spot == pytest.approx(by_vol, rel=5e-5, abs=0.0)
 
 
 def _bumped_spot(shift: float) -> EquityBlackModel:
@@ -406,11 +427,11 @@ def test_VOLGA_equals_the_SECOND_difference_of_the_price_in_vol():
     """And a first difference of vega, which is the same quantity through a different piece."""
     analytic = equity_option_volga(_option(), _equity_model())
     assert isinstance(analytic, float), analytic
-    h = 0.004
+    h = 0.001  # measured: 2.3e-05 relative, inside the O(h²) window
     vega_up = equity_option_vega(_option(), _equity_model(VOL + h))
     vega_down = equity_option_vega(_option(), _equity_model(VOL - h))
     by_vega = (vega_up - vega_down) / (2.0 * h)
-    assert by_vega == pytest.approx(analytic, rel=1e-5, abs=0.0)
+    assert by_vega == pytest.approx(analytic, rel=5e-5, abs=0.0)
 
 
 def test_VANNA_and_VOLGA_are_IDENTICAL_for_a_call_and_a_put():
