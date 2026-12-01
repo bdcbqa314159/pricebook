@@ -37,7 +37,7 @@ obtain).
 ### `BERHAN-2012` — `worked-from`
 Damir Tewolde Berhan. *Pricing Inflation Derivatives: A survey of short-rate and market models.*
 MSc thesis, KTH Royal Institute of Technology, 2012. TRITA-MAT-E 2012:13.
-- **Locator:** `_stock/NewDocuments/pricing-inflation-derivatives.pdf` (60 pp).
+- **Locator:** held locally, gitignored (60 pp).
 - **Used for:** the inflation vertical — benchmark formulas (§1.2), Jarrow–Yildirim (ch 2), market
   models (ch 3–4), calibration (ch 5). Extraction + per-tranche oracle plan in
   `docs/papers/inflation-derivatives-berhan-2012.md`.
@@ -50,7 +50,7 @@ MSc thesis, KTH Royal Institute of Technology, 2012. TRITA-MAT-E 2012:13.
 ### `JAECKEL-2002` — `worked-from`
 
 Jäckel, P., *Monte Carlo Methods in Finance*. Wiley, 2002. 235 pp. Held locally at
-`_stock/NewDocuments/Monte Carlo methods in finance (Jaeckel P.) ...pdf` (gitignored — copyrighted;
+held locally (gitignored — copyrighted;
 only this record is tracked).
 
 **Project two (2026-11-04, Bernardo), after BERHAN closed.** A *methods* source, not a model/product
@@ -118,7 +118,7 @@ by `cev_absorption_probability`.
 
 McInerney, D. and Zastawniak, T., *Stochastic Interest Rates*. Mastering Mathematical Finance,
 Cambridge University Press. 170 pp. Held locally at
-`_stock/NewDocuments/Stochastic Interest Rates (Daragh McInerney, Tomasz Zastawniak).pdf`
+held locally
 (gitignored — the repo is public and the source is copyrighted; only this record is tracked).
 
 **Acquired 2026-11-02 by Bernardo to unblock §5.3.1**, which BERHAN-2012 performs with a Hull-White
@@ -192,8 +192,7 @@ HW), ch 4 (the HJM framework), ch 8 (the volatility-smile short-rate models). Ar
 ### `ACKLAM-2000` — `worked-from`
 
 Acklam, P. J., *An algorithm for computing the inverse normal cumulative distribution function*.
-Held as `_stock/NewDocuments/An algorithm for computing the inverse normal cumulative distribution
-function.htm` — a Wayback capture (2015-08-11) of `home.online.no/~pjacklam/notes/invnorm/`, the
+Held locally — a Wayback capture (2015-08-11) of `home.online.no/~pjacklam/notes/invnorm/`, the
 author's own page. Acquired by Bernardo 2026-11-05 to unblock tranche 20.
 
 **Why it was needed at all.** `JAECKEL-2002` §9.3 *recommends* this algorithm and Moro's and prints
@@ -227,7 +226,7 @@ That is also why the algorithm is **not a correctness dependency**: tranche 20 i
 
 Crépey, S., *XVA Analysis: Probabilistic, Risk Measure, and Machine Learning Issues*. Chapman &
 Hall/CRC Financial Mathematics Series, CRC Press, first edition 2026. 417 pp. ISBN 978-1-041-01420-1.
-Held at `_stock/NewDocuments/XVA Analysis ... (Stéphane Crépey) ...pdf` (gitignored — copyrighted;
+Held locally (gitignored — copyrighted;
 only this record is tracked).
 
 **Project three (2026-11-08, Bernardo), after the Jäckel arc.** The XVA vertical — the one the
@@ -260,7 +259,7 @@ so §4's "no number off a plot" binds hard.
 ### `CAPINSKI-ZASTAWNIAK` — `worked-from`
 
 Capiński, M. and Zastawniak, T., *Credit Risk*. Mastering Mathematical Finance, Cambridge University
-Press. 202 pp. Held at `_stock/NewDocuments/Capiński, Zastawniak - Credit Risk.pdf` (gitignored —
+Press. 202 pp. Held locally (gitignored —
 copyrighted; only this record is tracked). Same series as `MCINERNEY-ZASTAWNIAK`.
 
 **The closed-form credit authority the XVA spine pulls** — paired with `CREPEY-2026` (which assumes
@@ -282,8 +281,7 @@ text with proofs, so its formulas are genuine pointwise-transcription anchors:
 ### `BROCKHAUS-2016` — `worked-from`
 
 Brockhaus, O. *Equity Derivatives and Hybrids: Markets, Models and Methods.* Palgrave Macmillan
-(Applied Quantitative Finance), 2016. 304 pp. Held at `_stock/NewDocuments/Equity Derivatives and
-Hybrids. Markets, Models and Methods (Oliver Brockhaus) (z-lib.org).pdf` (gitignored — copyrighted;
+(Applied Quantitative Finance), 2016. 304 pp. Held locally (gitignored — copyrighted;
 only this record is tracked).
 
 **Project four (2026-11-10, Bernardo), after the XVA arc.** The first *equity* vertical — and the book
@@ -346,8 +344,7 @@ created the drift rather than five tranches later.)*
 ### `OKANE-2008` — `worked-from`
 
 O'Kane, D., *Modelling Single-name and Multi-name Credit Derivatives*, Wiley Finance Series, 2008.
-~450 pp. Held at `_stock/NewDocuments/Modelling Single-name and Multi-name Credit Derivatives …
-(Dominic OKane).pdf` (gitignored — copyrighted; only this record is tracked).
+~450 pp. Held locally (gitignored — copyrighted; only this record is tracked).
 
 **The dedicated credit-derivatives authority — project five (Bernardo, 2026-11-14).** The canonical
 practitioner text for the CDS and the correlation products. It pulls the credit work the XVA arc left
@@ -379,7 +376,7 @@ premium leg / risky PV01 (eqs 6.2/6.4) are built and oracled in
 ### `GATHERAL-2006` — `worked-from`
 
 Gatheral, J., *The Volatility Surface: A Practitioner's Guide*, Wiley Finance Series, 2006. 210 pp.
-Held at `_stock/NewDocuments/Gatheral - The Volatility Surface, A Practitioner's Guide copy.pdf`
+Held locally
 (gitignored — copyrighted; only this record is tracked).
 
 **The dedicated volatility-surface authority — project six (Bernardo, 2026-11-16).** The canonical
@@ -420,8 +417,7 @@ obtained (a `to_go_deeper` "acquire source" note if so).
 
 Lichters, R., Stamm, R. & Gallagher, D., *Modern Derivatives Pricing and Credit Exposure Analysis:
 Theory and Practice of CSA and XVA Pricing, Exposure Simulation and Backtesting*, Palgrave Macmillan,
-2015. 491 pp. Held at `_stock/NewDocuments/Modern Derivatives Pricing and Credit Exposure Analysis_ …
-.pdf` (gitignored — copyrighted; only this record is tracked).
+2015. 491 pp. Held locally (gitignored — copyrighted; only this record is tracked).
 
 **Worked from at T54:** §3.5 "Building the forward projection curves" (the swap-stripping relation
 `c·A^ON = Σ f^δ(t_{i−1},t_i)·δ_i·df^ON_i`, the projection recursion) and §1's eqs (1.1)/(1.2) for the
@@ -447,7 +443,7 @@ Candidate map (ruled per-tranche at build; the arc plan is `docs/modern_discount
 | 11 | the **Linear Gauss-Markov (LGM)** short-rate model | new; **LGM is a reparameterisation of Hull-White** — exact reduction |
 | 13.2 | Jarrow–Yildirim inflation | **held** (inflation arc) |
 | 6, 12, 13.3, 14, 5.6 | hedge accounting, FX/equity RFE, Dodgson–Kainth, initial margin | `to_go_deeper` |
-| backtesting (+ `kerkhof.pdf`) | exposure-model backtesting | **`out_of_method` candidate** — statistical/historical validation, no closed-form oracle |
+| backtesting (+ the held backtesting paper) | exposure-model backtesting | **`out_of_method` candidate** — statistical/historical validation, no closed-form oracle |
 
 **Status `in-hand`** (held, TOC + ch 1–3 read, 2026-11-18); flips to `worked-from` at the first build (T54).
 
@@ -456,7 +452,7 @@ Candidate map (ruled per-tranche at build; the arc plan is `docs/modern_discount
 ### `CLARK-2014` — `worked-from`
 
 Clark, I. J., *Commodity Option Pricing: A Practitioner's Guide*, Wiley Finance, 2014. 343 pp.
-ISBN 978-1-119-94451-5. Held at `_stock/NewDocuments/Commodity Option Pricing A Practitioners Guide.pdf`
+ISBN 978-1-119-94451-5. Held locally
 (gitignored — copyrighted; only this record is tracked).
 
 **The commodities authority — project eight (Bernardo, 2026-11-19).** The practitioner text on
@@ -519,7 +515,7 @@ is gate-visible per §7, rather than asserted in prose in `docs/STATUS.md`.)*
 ### `KROESE-TAIMRE-2011` — `in-hand`
 
 Kroese, D. P., Taimre, T. & Botev, Z. I., *Handbook of Monte Carlo Methods*, Wiley Series in Probability
-and Statistics, 2011. 772 pp. Held at `_stock/NewDocuments/Handbook of Monte Carlo Methods …pdf` (gitignored
+and Statistics, 2011. 772 pp. Held locally (gitignored
 — copyrighted; only this record is tracked).
 
 **The canonical Monte-Carlo reference — the extension to `JAECKEL-2002` (Bernardo, 2026-11-22).** Where Jäckel
@@ -545,7 +541,7 @@ against it, not rebuilt):
 ### `MILLER-EDELMAN-APPLEBY-2007` — `in-hand` (extra, per-chapter)
 
 Miller, J. J. H., Edelman, D. & Appleby, J. A. D. (eds), *Numerical Methods for Finance*, Chapman & Hall/CRC
-Financial Mathematics Series, 2007. 312 pp. Held at `_stock/NewDocuments/Numerical methods for finance …pdf`
+Financial Mathematics Series, 2007. 312 pp. Held locally
 (gitignored — copyrighted; only this record is tracked).
 
 **An extra reference, kept handy and mined PER CHAPTER when a chapter feeds a topic we already have
@@ -569,8 +565,7 @@ cites it.
 ### `KWOK-ZHENG` — `worked-from`
 
 Kwok, Y. K. & Zheng, W., *Pricing Models of Volatility Products and Exotic Variance Derivatives*, Chapman &
-Hall/CRC Financial Mathematics Series. 283 pp. Held at `_stock/NewDocuments/Pricing Models of Volatility
-Products and Exotic Variance Derivatives …pdf` (gitignored — copyrighted; only this record is tracked).
+Hall/CRC Financial Mathematics Series. 283 pp. Held locally (gitignored — copyrighted; only this record is tracked).
 
 **The variance/volatility-DERIVATIVES authority — added by Bernardo, 2026-11-22.** Distinct from
 `GATHERAL-2006`, which is the vol *surface*; this is the *products on* variance/volatility and their pricing.
@@ -654,7 +649,7 @@ pin was the §1.4-vs-ch-4.3 shape again.
 
 Zhao, Z., Cui, Z. & Florescu, I. (2018). *VIX derivatives valuation and estimation based on closed-form
 series expansions.* International Journal of Financial Engineering, 5(2), 1850020 (18 pp). Held at
-`_stock/NewDocuments/ssrn-3043402.pdf` (the SSRN preprint, 26 pp; gitignored — only this record is tracked).
+held locally (the SSRN preprint, 26 pp; gitignored — only this record is tracked).
 
 **Acquired by Bernardo, 2026-11-23, to resolve the `KWOK-ZHENG` eq (3.30) defect** — eq (3.30) attributes
 itself to this work, and the book's rendering of the 3/2-model integrated-variance Laplace transform failed
@@ -682,7 +677,7 @@ held — so it is this paper, the held one, that is cited (§7: no reference by 
 
 Overhaus, M., Ferraris, A., Knudsen, A., Milward, R., Nguyen-Ngoc, L. & Schindlmayr, G. (the Deutsche Bank
 Global Quantitative Research team), *Equity Derivatives: Theory and Applications*, Wiley, 2002. 238 pp. Held
-at `_stock/NewDocuments/Equity Derivatives Theory and Applications …pdf` (gitignored — copyrighted; only this
+locally (gitignored — copyrighted; only this
 record is tracked).
 
 **Added by Bernardo, 2026-11-22 — a SECOND equity source, and recorded honestly as the thinnest of the four

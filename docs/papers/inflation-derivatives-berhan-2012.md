@@ -3,7 +3,7 @@
 **Citation.** Damir Tewolde Berhan, *Pricing Inflation Derivatives: A survey of short-rate and
 market models.* MSc thesis, KTH Royal Institute of Technology, Stockholm, 2012. TRITA-MAT-E
 2012:13 / ISRN-KTH/MAT/E--12/13--SE. Supervisor/examiner: Boualem Djehiche.
-**Source file:** `_stock/NewDocuments/pricing-inflation-derivatives.pdf` (60 pp).
+**Source:** held locally, gitignored (60 pp).
 **Scope decision (Bernardo, 2026-10-31):** build the **full arc** — linear benchmarks →
 year-on-year → cap/floor → Jarrow–Yildirim and the market model, calibrated to YoY floors (the
 thesis's own endpoint).

@@ -95,7 +95,7 @@ short rate, and collateralised exposure/CVA. Deferred to `to_go_deeper` (oracle-
 / commodity RFE** models (ch 12, 14), the **Dodgson–Kainth inflation** model (ch 13.3), **seasonality**
 (13.4), **initial margin / MVA** simulation (ch 5.6), and the **multi-currency LGM** beyond the single-
 currency IR spine (ch 12.2). **`out_of_method` candidate:** **exposure-model backtesting** (the book's
-backtesting part + the held `kerkhof.pdf`) — statistical/historical validation anchored by backtest
+backtesting part + the held backtesting paper) — statistical/historical validation anchored by backtest
 statistics and real data, with no closed form, cross-check or requirement-identity to pin it; recorded as a
 candidate for the §4 statistical-oracle extension, ruled only if interest ever pulls there, never built
 under §4 as it stands.

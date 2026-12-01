@@ -1,7 +1,7 @@
 # Re-audit #2 — findings (whole-tree, v0.35.0, T1–T29)
 
 Charter §9's second periodic re-audit, fired at the **XVA arc close**. Run independently of the
-builder (Code built all 29 tranches) from a read-only context (`/Users/bernardocohen/work/pricebook`,
+builder (Code built all 29 tranches) from a read-only context (the working copy,
 reviewed source + a throwaway `/tmp` mutation copy). This file is the handoff; each finding is ruled
 afterward by the design authority (Cowork), per §10 — nothing here is a patch.
 
