@@ -96,7 +96,9 @@ GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("book_greek", "a book's risk: one bump of the shared market, every trade repriced (R2.4)"),
     ("bucketed_curve_greek", "the key-rate decomposition, one bucket per pillar (R2.4)"),
     ("per_path_payoffs", "the engine's per-path protocol, so a book can band from its paths (R2.4)"),
-    ("cross_gamma", "second order, and the risk-a-book capstone (R2.5, forecast)"),
+    ("spread_cross_gamma", "cross-gamma of the spread, Margrabe-exact (R2.5)"),
+    ("equity_option_vanna", "vanna and volga — the vol second order (R2.5)"),
+    ("book_risk", "the risk-a-book report: mark, every greek row, the buckets (R2.5)"),
 )
 
 #: Representation types **considered and deliberately deferred** — shown on the scoreboard but not

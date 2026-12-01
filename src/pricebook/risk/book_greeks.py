@@ -62,7 +62,7 @@ from pricebook.market.equity import EquityAsset
 from pricebook.models.equity_black_mc import EquityBlackMonteCarloModel
 from pricebook.products.equity_option import EuropeanEquityOption
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.risk.bumps import _rebuilt, equity_spot_bump
+from pricebook.risk.bumps import FactorNotApplicable, _rebuilt, equity_spot_bump
 from pricebook.risk.finite_difference import Bump
 
 
@@ -86,14 +86,15 @@ def book_greek(
     if isinstance(models, PricingFailure):
         return models
 
+    tolerant = where_applicable(bump)
     total = 0.0
     for trade, model in zip(request.position.trades, models):
-        up = trade_value(trade, bump(model, size))
+        up = trade_value(trade, tolerant(model, size))
         if isinstance(up, PricingFailure):
             return PricingFailure(
                 f"the book's greek is unavailable: {type(trade.product).__name__} — {up.reason}"
             )
-        down = trade_value(trade, bump(model, -size))
+        down = trade_value(trade, tolerant(model, -size))
         if isinstance(down, PricingFailure):
             return PricingFailure(
                 f"the book's greek is unavailable: {type(trade.product).__name__} — {down.reason}"
@@ -217,3 +218,25 @@ def _pillar_bump(pillar: float) -> Bump:
         return _rebuilt(model, market=bumped_pillar(market, pillar, size))
 
     return bump
+
+
+def where_applicable(bump: Bump) -> Bump:
+    """`bump`, but a factor the model does not carry leaves it **unchanged** instead of raising.
+
+    A book's vega is a real number even when the book holds a swap: the swap has no volatility, so its
+    contribution is **zero**, which falls out of leaving its model alone — the central difference of an
+    unbumped model is exactly `0` with no special case anywhere. That is why this is the identity
+    rather than a skip: the arithmetic already says the right thing.
+
+    It catches `FactorNotApplicable` and **nothing else**. A bare `except TypeError` would swallow a
+    malformed model and report a confident zero sensitivity for it, which is the
+    catch-what-you-cannot-handle mistake — and the reason the bumps raise a named subclass at all.
+    """
+
+    def tolerant(model: object, size: float) -> object:
+        try:
+            return bump(model, size)
+        except FactorNotApplicable:
+            return model
+
+    return tolerant

@@ -52,7 +52,8 @@ Provenance:
           difference at its measured O(h²) rate on the factor each greek differentiates, and
           invariant 6 at the exact boundary with an in-the-money fixture
   crosscheck: QuantLib BlackCalculator delta/gamma/vega — deferred (dev-only tier, §8)
-  slice:  tranche 88 — R2.1, delta; tranche 89 — R2.2, gamma and vega; tranche 90 — theta and rho
+  slice:  tranche 88 — R2.1, delta; tranche 89 — R2.2, gamma and vega; tranche 90 — theta and rho;
+          tranche 93 — R2.5, the second order: vanna, volga and the spread's cross-gamma
 """
 
 from __future__ import annotations
@@ -64,6 +65,9 @@ from dataclasses import replace
 from pricebook.foundation.results import PricingFailure
 from pricebook.foundation.time_measure import is_historical
 from pricebook.market.curve_set import CurveHandle
+from pricebook.engine.commodity_spread import spread_total_variance
+from pricebook.foundation.distributions import norm_pdf
+from pricebook.market.commodity import commodity_forward
 from pricebook.market.equity import dividend_forward
 from pricebook.models.black import (
     OptionDirection,
@@ -72,7 +76,9 @@ from pricebook.models.black import (
     black_price,
     black_vega,
 )
+from pricebook.models.commodity_spread import CommoditySpreadModel
 from pricebook.models.equity_black import EquityBlackModel
+from pricebook.products.commodity_spread import CommoditySpreadOption
 from pricebook.products.equity_option import EuropeanEquityOption
 
 #: `(forward, total_variance, years, discount, forward_slope)` — everything a greek of this product
@@ -283,3 +289,142 @@ def _zero_rate(discount: CurveHandle, years: float) -> float:
     narrow — see `market.bump.bumped_zero_rates` — but a *read* does not.
     """
     return -math.log(discount.df_at(years)) / years
+
+
+def equity_option_vanna(
+    product: EuropeanEquityOption, model: EquityBlackModel
+) -> float | PricingFailure:
+    """`∂²PV/∂S∂σ` — the same mixed partial whichever order it is taken in, which is its own oracle.
+
+        vanna = N · e^{−qT} · φ(d₊) · √T · (1 − d₊/(σ√T))
+
+    Derived as `∂vega/∂S`, and the `d₊/(σ√T)` term is exactly what a derivation forgetting that `d₊`
+    itself depends on the spot would drop — leaving a vanna that looks like vega over spot. The
+    oracle differences it **both ways** (a spot bump of vega, a vol bump of delta) and asserts the two
+    agree with each other *and* with this form, so a disagreement indicts one of the first-order
+    greeks rather than only this one.
+
+    Identical for a call and a put: their difference depends on neither `σ` nor the spot's second
+    order, so the mixed partial of the difference vanishes.
+    """
+    prepared = _prepare(product, model)
+    if isinstance(prepared, PricingFailure):
+        return prepared
+    if prepared is None:
+        return 0.0
+    forward, total_variance, years, discount, slope = prepared
+    root = math.sqrt(total_variance)
+    d_plus = (math.log(forward / product.strike) + 0.5 * total_variance) / root
+    return (
+        discount.df(product.expiry)
+        * product.notional.amount
+        * norm_pdf(d_plus)
+        * math.sqrt(years)
+        * slope
+        * (1.0 - d_plus / root)
+    )
+
+
+def equity_option_volga(
+    product: EuropeanEquityOption, model: EquityBlackModel
+) -> float | PricingFailure:
+    """`∂²PV/∂σ² = vega · d₊·d₋ / σ` — the vol convexity.
+
+    It vanishes where `d₊d₋ = 0` and changes sign across it, which is why the fixture sits near the
+    money rather than at the exact strike where one of them is zero: a greek oracled only at its own
+    root cannot see a scale error.
+    """
+    prepared = _prepare(product, model)
+    if isinstance(prepared, PricingFailure):
+        return prepared
+    if prepared is None:
+        return 0.0
+    forward, total_variance, years, discount, _ = prepared
+    root = math.sqrt(total_variance)
+    d_plus = (math.log(forward / product.strike) + 0.5 * total_variance) / root
+    d_minus = d_plus - root
+    vega = (
+        discount.df(product.expiry)
+        * product.notional.amount
+        * black_vega(forward, product.strike, total_variance, product.kind)
+        * math.sqrt(years)
+    )
+    return vega * d_plus * d_minus / model.volatility
+
+
+def spread_cross_gamma(
+    product: CommoditySpreadOption, model: CommoditySpreadModel
+) -> float | PricingFailure:
+    """`∂²V/∂F₁∂F₂` for the commodity spread — the mixed partial across two underlyings.
+
+        ∂²V/∂F₁∂F₂ = −df · N · φ(d₊) / ((F₂ + K)·√v)
+
+    The derivation is short because the spread's variance `v = σ₁² + (wσ₂)² − 2ρσ₁(wσ₂)` depends on
+    the vols and the correlation and **not** on either forward: so `V = df·N·Black(F₁, F₂+K, v)` and
+    the mixed partial is `df·N·φ(d₊)·∂d₊/∂F₂` with `∂d₊/∂F₂ = −1/((F₂+K)√v)`.
+
+    **Negative for a call, and ρ is load-bearing** — the inverse of T79's timer, where the correlation
+    was nearly invisible in the price. Here it enters through `v` and moves the cross-gamma
+    measurably, so a mutation dropping the correlation term dies. The fixture carries `ρ ≠ 0` and two
+    distinct legs, because either degeneracy would collapse the cross term and hide exactly that.
+
+    **It is the MARGRABE cross-gamma, and a non-zero strike is refused — found by the sweep, not
+    assumed.** The derivation above rests on `v` being independent of both forwards, which is true at
+    `K = 0` where the Kirk weight is exactly 1. Away from zero the weight is `w(F₂, K)`, so `v`
+    depends on `F₂` and the true mixed partial carries an additional `∂v/∂F₂` term this form omits.
+    Measured: at `K = 6` on the tranche's fixture the omission is **9.5e-04 relative**, which the
+    mixed stencil sees and no `K = 0` fixture could. Rather than ship an approximation with no error
+    argument (§4 — nothing lands without a named green oracle), the Kirk case is **refused**; the
+    weight is therefore not read here at all, because a parameter pinned to 1 by a guard upstream
+    would be surface no test could exercise.
+
+    The same for a call and a put: `call − put` is linear in both forwards, so its mixed partial is
+    exactly zero.
+    """
+    market = model.market
+    if is_historical(product.expiry, market.valuation_date):
+        return 0.0
+
+    legs = product.legs
+    for asset in (legs.long, legs.short):
+        if asset not in market.commodities:
+            return PricingFailure(
+                f"no commodity data for {asset.symbol} in the snapshot, so the spread's cross-gamma "
+                "is unknown rather than zero"
+            )
+    try:
+        discount = market.curves.discount(product.notional.currency)
+    except KeyError as exc:
+        return PricingFailure(f"cannot differentiate the spread option: {exc}")
+
+    forward_long = commodity_forward(market.commodities[legs.long], product.expiry, discount)
+    forward_short = commodity_forward(market.commodities[legs.short], product.expiry, discount)
+    shifted = forward_short + product.strike
+    if shifted <= 0.0:
+        return PricingFailure(
+            f"the shifted short forward {forward_short} + {product.strike} = {shifted} is "
+            "non-positive, so there is no lognormal to differentiate"
+        )
+
+    if product.strike != 0.0:
+        return PricingFailure(
+            f"the spread's cross-gamma is derived for the Margrabe case (zero strike) and this "
+            f"option's strike is {product.strike}: away from zero the Kirk weight depends on the "
+            "short forward, so the mixed partial carries a term this closed form omits (measured at "
+            "9.5e-04 relative). Refused rather than returned as an unbanded approximation"
+        )
+
+    years = discount.time_measure.year_fraction(product.expiry)
+    # Weight 1.0 explicitly: this is Margrabe by the guard above, so reading `kirk_weight` would be
+    # a call whose answer is pinned — surface no test could exercise, which §4 says should not exist.
+    total_variance = spread_total_variance(
+        model.vol_long, model.vol_short, model.correlation, 1.0, years
+    )
+    root = math.sqrt(total_variance)
+    d_plus = (math.log(forward_long / shifted) + 0.5 * total_variance) / root
+    return (
+        -discount.df(product.expiry)
+        * product.notional.amount
+        * norm_pdf(d_plus)
+        / (shifted * root)
+    )

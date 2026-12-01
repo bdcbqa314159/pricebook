@@ -6,6 +6,73 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.95.0] — 2026-12-02
+
+### T93 · R2.5 — the second order, and the risk-a-book capstone: R2 closes
+
+Cross-gamma, vanna, volga, and a mixed book's full greek report. **Greeks reads 17 of 17** — the
+structural track's second column is full, and the 1.0 purpose's "**risk** a position" line is
+concrete.
+
+#### The sweep found a defect in my own derivation, not just a thin fixture
+
+`spread_cross_gamma` rests on the spread variance being independent of both forwards. That holds at
+**zero strike**, where the Kirk weight is exactly 1 — and every fixture I wrote sat there, so none
+could see the assumption. Pushing to `K = 6` showed the form is **wrong** away from zero: `w(F₂, K)`
+makes the variance depend on `F₂`, so the true mixed partial carries a `∂v/∂F₂` term the derivation
+omits. Measured against the mixed stencil: **9.5e-04 relative at `K = 6`**, where the Margrabe case
+agrees to **1.2e-05**.
+
+The Kirk case is therefore **refused** rather than shipped as an unbanded approximation (§4), with
+the refusal naming the missing term — and the pinned weight argument was then **removed**, because a
+parameter fixed to 1 by a guard upstream is surface no test could exercise. The degenerate fixture
+and the dead surface were the same finding seen from two sides.
+
+#### I predicted the mixed stencil's regime would be the arc's tightest. It is not
+
+A cross-partial divides by `4·h₁·h₂`, so I expected it to compound the cancellation penalty T89's
+second difference carried once over. Measured relative error against the analytic cross-gamma:
+
+| `h` | 3.2 | 1.6 | 0.8 | 0.4 | 0.2 | 0.1 | 0.05 | 0.02 |
+|---|---|---|---|---|---|---|---|---|
+| error | 2.9e-03 | 7.4e-04 | 1.8e-04 | 4.6e-05 | 1.2e-05 | 2.9e-06 | 7.2e-07 | 1.2e-07 |
+| ratio | — | 3.99 | 4.00 | 4.00 | 4.00 | 4.00 | 4.00 | 6.2 |
+
+Ratio **4.00** throughout, no floor reached — still clean two orders below where T89's second
+difference bottomed out. The regime is a property of the specific quantity, and guessing it from the
+stencil's arithmetic is as wrong as inheriting it from another factor.
+
+#### Vanna's two-ways agreement, and three rows that passed for the wrong reason
+
+`vanna = ∂vega/∂S = ∂delta/∂σ` is asserted **both ways** and against the analytic form, so a
+disagreement would indict a *first-order* greek rather than only vanna. That one held. Three others
+did not: the report's **gamma row** was asserted only by positivity and a short-flip — both of which
+**delta also satisfies** — so a row filled with the delta, or mis-scaled by two, would have passed.
+§4's standing lesson, and there was no excuse here: the analytic gamma was available exactly.
+Closed with a pointwise value check and a two-option additivity-by-value companion.
+
+#### A factor absent from a trade is zero, not an error
+
+A book holding a swap has a perfectly good vega — the swap's contribution is **zero**. For a *single*
+priceable, asking for the vega of something with no volatility is a caller error and raising is
+right, so the bumps now raise a named `FactorNotApplicable` and `where_applicable` catches **only**
+that. A bare `except TypeError` would swallow a malformed model and report a confident zero.
+
+#### Two fixtures that crossed a settlement boundary
+
+The capstone's swap schedule began **at** the valuation date, so theta's backward leg pulled the
+first coupon into the future and measured a **jump**: −25,325 against a true −325 per day. The
+charter's tenth-shape degeneracy — a schedule starting at the valuation date — arriving from the
+theta side rather than the accrual side. The schedule moved ten days out, and the settled-trade row
+test moved its expiry thirty days back for the same reason. Both premises are now asserted.
+
+#### Gates
+
+v0.95.0 · **3591 tests** (floor 3591, derived from the collected count) · thirteen gates · ruff +
+pyright clean · `slow` ok. Sweep: 11/11 applied, 11 killed, **zero survivors and zero
+single-killers** — after three survivors and three single-killers, every one of them a property
+oracle standing in for a value check. **R2 closes** → re-audit #11 → FX.
+
 ## [0.94.0] — 2026-12-02
 
 ### T92 · R2.4 — book-level and bucketed greeks, and why a book cannot be banded from its trades

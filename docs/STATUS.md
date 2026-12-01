@@ -37,7 +37,7 @@
 | `MtMReport` | **yes** | a book's mark, broken down by trade (R1.4) |
 | `Portfolio` | deferred | a *hierarchy* of positions — deferred, because a flat multi-product `Position` is the book and nothing needs the hierarchy yet |
 
-**Greeks (R2) — 14 of 15 built.** The structural track's second column, detected by presence like R1's.
+**Greeks (R2) — 17 of 17 built.** The structural track's second column, detected by presence like R1's.
 
 | Piece | Built | What it is |
 |---|---|---|
@@ -55,9 +55,11 @@
 | `book_greek` | **yes** | a book's risk: one bump of the shared market, every trade repriced (R2.4) |
 | `bucketed_curve_greek` | **yes** | the key-rate decomposition, one bucket per pillar (R2.4) |
 | `per_path_payoffs` | **yes** | the engine's per-path protocol, so a book can band from its paths (R2.4) |
-| `cross_gamma` | — | second order, and the risk-a-book capstone (R2.5, forecast) |
+| `spread_cross_gamma` | **yes** | cross-gamma of the spread, Margrabe-exact (R2.5) |
+| `equity_option_vanna` | **yes** | vanna and volga — the vol second order (R2.5) |
+| `book_risk` | **yes** | the risk-a-book report: mark, every greek row, the buckets (R2.5) |
 
-**Unclassified risk modules (5):** `analytic_greeks`, `book_greeks`, `bumps`, `finite_difference`, `mc_greeks`
+**Unclassified risk modules (6):** `analytic_greeks`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`
 
 **Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- generated:end -->
