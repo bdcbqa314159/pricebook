@@ -500,3 +500,15 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   book as the actual target**: the FX arc's smile, or a vol-desk book. When pulled, the oracle set is
   T92's exactly (single-point vol bump isolation; Σ vol-point vegas = total vega reconciliation; a bucket
   zero where the product has no exposure to that node), transposed from curve pillars to vol nodes.
+
+- **Kirk cross-gamma — the weight-dependent term (deferred 0500, T93/R2.5).** `spread_cross_gamma` ships
+  the **Margrabe** case (`K=0`) exactly (∂²V/∂F₁∂F₂ of `df·black(F1,F2,σ_M²T)`), and **refuses** a
+  non-zero strike — found by the sweep, because every fixture sat at `K=0` where the Kirk weight is exactly
+  1 (the degenerate fixture) and the pinned-weight argument was then dead surface (both sides of one
+  finding). Away from zero, Kirk's `w(F₂,K)` makes the spread variance depend on `F₂`, so the true mixed
+  partial carries a `∂v/∂F₂` term the Margrabe form omits (measured **9.5e-04 relative** vs Margrabe's
+  1.2e-05). The corrected Kirk cross-gamma — derive the full mixed partial including the weight's
+  `F₂`-dependence, oracled against a mixed-FD companion at a non-zero-strike fixture — is a genuine
+  come-back-same-method pull, taken when a spread book with struck options is the target (a commodity or
+  FX-cross spread desk). Oracle-able today; not pulled because refusing the unverified case is the honest
+  §1 move and no product needs struck-spread cross-gamma yet.
