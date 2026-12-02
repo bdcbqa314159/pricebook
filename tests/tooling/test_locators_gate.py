@@ -61,6 +61,32 @@ def test_a_document_FILENAME_in_a_doc_file_is_REJECTED():
         assert _gate_on("docs/_probe.md", leak), leak
 
 
+def test_a_BARE_EXTENSION_LIST_is_not_a_filename_so_the_gate_can_be_DOCUMENTED():
+    """The discriminator took three attempts, so it is pinned in both directions here.
+
+    A filename has a **stem**: the character before the dot is a name's last character. That is what
+    separates `Title (Author).pdf` from the bare extension list any document explaining this gate has
+    to contain. The attempts, in order:
+
+    * *any character* — flagged the gate's own spec, which lists the extension set;
+    * *a word character* — too strict, since a real filename may end in `)` before the extension, and
+      the seeded-leak test below caught that immediately;
+    * **alphanumeric or a closing paren** — a name's last character, which is both.
+
+    Without this test the rule would drift back toward either over-reach, and the symptom would be
+    either a gate that cannot pass a tree documenting it, or one that misses a parenthesised title.
+    """
+    held = "docs/_probe.md"
+    # descriptions of extensions — must NOT be flagged
+    for described in ("the extension set `.pdf .djvu .epub .mobi .chm`",
+                      "(a naive `.pdf` scan false-flags density calls)",
+                      "see `.epub` and `.djvu` handling"):
+        assert not _gate_on(held, described), described
+    # a parenthesised title — must be flagged, which the word-character attempt got wrong
+    stem = "Some Title (An Author)"
+    assert _gate_on(held, f"Held at `{stem}." + "pdf` (gitignored).")
+
+
 def test_a_document_PATH_in_a_code_string_is_REJECTED():
     """Rule (b): a quoted string with a separator and a document extension, in any file type."""
     leak = 'SOURCE = "' + "vendor/docs/Some Paper (2014)." + 'pdf"\n'

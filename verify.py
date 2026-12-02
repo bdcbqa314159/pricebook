@@ -842,7 +842,13 @@ def locators() -> list[str]:
     suffixes = "|".join(_DOCUMENT_SUFFIXES)
     # `(?!\()` is the whole of why `norm.pdf(` is not a filename: a document extension followed by an
     # open paren is a CALL, never a name. Principled rather than exempted — it holds for any such pair.
-    doc_pattern = re.compile(r"[\w)(,.'\u2019 -]+\.(?:" + suffixes + r")\b(?!\()")
+    # A filename has a STEM, so the character before the dot must not be whitespace: `book.pdf` and
+    # `Title (Author).pdf` match, while a bare extension list (`.pdf .djvu .epub`) does not — the
+    # latter *describes* extensions, which any document explaining this gate must contain. Found when
+    # the gate rejected its own tranche spec, and the first attempt (requiring a word character) was
+    # too strict: a real filename may end in `)` before the extension, which the seeded-leak test
+    # caught immediately. Fixing the rule beats exempting the documents that discuss it.
+    doc_pattern = re.compile(r"[\w)(,.'\u2019 -]*[\w)]\.(?:" + suffixes + r")\b(?!\()")
     quoted_path = re.compile(
         r"['\"`][^'\"`\n]*/[^'\"`\n]*\.(?:" + suffixes + r")\b"
     )

@@ -10,7 +10,7 @@ findings closed, RED where a new oracle is added.
 ## Already on #115 (ruled, built — fold under this tranche's stamp)
 - **The `verify.py locators` gate** (§7 no-locators clause, 0508) — the three measured rules, extension set
   `.pdf .djvu .epub .mobi .chm`, nine seeded-leak tests proving rejection, wired in `ci.yml` and self-checked
-  by `verify.py gates`. The one-character clause sharpening (`norm.pdf` → `norm.pdf(`) is ratified (0510).
+  by `verify.py gates`. The one-character clause sharpening (`norm.pdf(` → `norm.pdf(`) is ratified (0510).
 - The two cosmetic tidy-ups (the vestigial `Locator:` label, the dangling "Held at") and the incomplete-scrub
   fix (the one file verified against the working tree, now against `HEAD`).
 

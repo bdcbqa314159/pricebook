@@ -168,7 +168,7 @@ one tranche's cluster is not a second shape. No charter change.
 
 **One charter change DID land in this window, correctly:** the §7 **no-locators clause** (0508) and its
 `verify.py locators` gate, wired per §9, clause and enforcement landing together. Code sharpened one
-character of the clause text at build (`norm.pdf` → `norm.pdf(` — the call form is what is actually out of
+character of the clause text at build (`norm.pdf(` → `norm.pdf(` — the call form is what is actually out of
 range), which is a precision fix I ratify. The gate's first act caught Code's own incomplete scrub (a
 working-tree-vs-`HEAD` miss), which is the §9 argument for gating rather than restating, demonstrated
 within the hour.
