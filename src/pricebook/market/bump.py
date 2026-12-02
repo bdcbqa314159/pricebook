@@ -25,7 +25,6 @@ Provenance:
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 
 from datetime import date
@@ -35,6 +34,7 @@ from pricebook.market.curve_set import CurveSet
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
 from pricebook.foundation.time_measure import TimeMeasure
+from pricebook.foundation.perturbation import checked_shift
 
 
 def bumped_equity_spot(
@@ -51,8 +51,7 @@ def bumped_equity_spot(
     no-op would be worse than either — it reads downstream as a **zero greek**, which is a number,
     and the wrong one.
     """
-    if not math.isfinite(size):
-        raise ValueError(f"a bump size must be finite, not {size}")
+    checked_shift(size, "a bump size")
     underlying = market.equities.get(asset)
     if underlying is None:
         raise KeyError(
@@ -77,8 +76,7 @@ def bumped_zero_rates(market: MarketSnapshot, shift: float) -> MarketSnapshot:
     Projection curves are shifted too. Leaving them behind would make a "parallel shift" move the
     discounting and not the forwards, which is not a parallel shift of anything.
     """
-    if not math.isfinite(shift):
-        raise ValueError(f"a curve shift must be finite, not {shift}")
+    checked_shift(shift, "a curve shift")
     curves = market.curves
     return replace(
         market,
@@ -190,8 +188,7 @@ def bumped_pillar(market: MarketSnapshot, pillar: float, shift: float) -> Market
     An absent pillar is **refused**. A silent no-op would report a zero bucket — a number, and the
     wrong one — which is exactly the shape §4 warns about for a bump on a factor that is not there.
     """
-    if not math.isfinite(shift):
-        raise ValueError(f"a pillar shift must be finite, not {shift}")
+    checked_shift(shift, "a pillar shift")
     curves = market.curves
     return replace(
         market,

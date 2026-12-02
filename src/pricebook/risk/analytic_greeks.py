@@ -58,9 +58,11 @@ Provenance:
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Concatenate, ParamSpec
 
 from pricebook.foundation.results import PricingFailure
 from pricebook.foundation.time_measure import is_historical
@@ -86,6 +88,41 @@ from pricebook.products.equity_option import EuropeanEquityOption
 #: met by a shared shape rather than a shared word: all three read exactly these five quantities.
 _Prepared = tuple[float, float, float, CurveHandle, float]
 
+_Rest = ParamSpec("_Rest")
+
+
+def _on_prepared(
+    greek: Callable[Concatenate[EuropeanEquityOption, EquityBlackModel, _Prepared, _Rest], float],
+) -> Callable[Concatenate[EuropeanEquityOption, EquityBlackModel, _Rest], float | PricingFailure]:
+    """`greek`, called only when `_prepare` produced the quantities it needs (tranche 94, F-11.5).
+
+    `_prepare` answers three ways and all six greeks dispatched on them identically: a
+    `PricingFailure` propagates, `None` is **zero** rather than a failure (invariant 6 — a settled
+    option is not sensitive, and that is a number), and a tuple is the work. Six hand-written copies
+    of that dispatch is §6's rule-of-two five times over, and a copy is where the `None`-is-zero half
+    goes missing: it is the branch no ordinary fixture reaches, so a copy that returned `prepared`
+    instead of `0.0` would read as working.
+
+    Single-homing it also makes the invariant-6 answer testable **once** instead of six times, which
+    is the §4 reachability argument — the branch now has one place a mutation can be aimed at.
+    """
+
+    @functools.wraps(greek)
+    def with_prepared(
+        product: EuropeanEquityOption,
+        model: EquityBlackModel,
+        *args: _Rest.args,
+        **kwargs: _Rest.kwargs,
+    ) -> float | PricingFailure:
+        prepared = _prepare(product, model)
+        if isinstance(prepared, PricingFailure):
+            return prepared
+        if prepared is None:
+            return 0.0
+        return greek(product, model, prepared, *args, **kwargs)
+
+    return with_prepared
+
 
 def equity_option_delta(
     product: EuropeanEquityOption, model: EquityBlackModel
@@ -106,9 +143,10 @@ def equity_option_gamma(
     return _spot_greek(product, model, black_gamma, order=2)
 
 
+@_on_prepared
 def equity_option_vega(
-    product: EuropeanEquityOption, model: EquityBlackModel
-) -> float | PricingFailure:
+    product: EuropeanEquityOption, model: EquityBlackModel, prepared: _Prepared
+) -> float:
     """`∂PV/∂σ` — per unit of **volatility**, which `black_vega` is not.
 
     The `√T` conversion is invisible at `T = 1`, where the two parameterisations agree, so the oracle
@@ -116,11 +154,6 @@ def equity_option_vega(
     on a value. Vega is identical for a call and a put, for the same parity reason as gamma: their
     difference does not depend on `σ` at all.
     """
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, years, discount, _ = prepared
     return (
         discount.df(product.expiry)
@@ -130,18 +163,15 @@ def equity_option_vega(
     )
 
 
+@_on_prepared
 def _spot_greek(
     product: EuropeanEquityOption,
     model: EquityBlackModel,
+    prepared: _Prepared,
     forward_greek: Callable[[float, float, float, OptionDirection], float],
     order: int,
-) -> float | PricingFailure:
+) -> float:
     """`df · N · (∂^order Black/∂F^order) · g^order` — the chain rule for an affine forward."""
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, _, discount, forward_slope = prepared
     return (
         discount.df(product.expiry)
@@ -188,9 +218,10 @@ def _prepare(
     return forward, total_variance, years, discount, forward_slope
 
 
+@_on_prepared
 def equity_option_rho(
-    product: EuropeanEquityOption, model: EquityBlackModel
-) -> float | PricingFailure:
+    product: EuropeanEquityOption, model: EquityBlackModel, prepared: _Prepared
+) -> float:
     """`∂PV/∂ε` for a parallel shift `ε` of the zero curve — the TOTAL rho, all three channels.
 
         ∂PV/∂ε = N · [ −τ·df·Black + df · (∂Black/∂F) · (D·g + τ·F) ],   D ≡ Σ aᵢ tᵢ df(tᵢ)
@@ -205,11 +236,6 @@ def equity_option_rho(
     With no cash dividends `D = 0` and this reduces to `N·τ·df·K·Φ(d₋)` for a call — the textbook
     rho, asserted as a reduction rather than assumed.
     """
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, years, discount, slope = prepared
     underlying = model.market.equities[product.asset]
 
@@ -228,9 +254,10 @@ def equity_option_rho(
     )
 
 
+@_on_prepared
 def equity_option_theta(
-    product: EuropeanEquityOption, model: EquityBlackModel
-) -> float | PricingFailure:
+    product: EuropeanEquityOption, model: EquityBlackModel, prepared: _Prepared
+) -> float:
     """`∂PV/∂t` — the one-year-rate decay with the **market held fixed**, so it is negative for a long
     option.
 
@@ -248,11 +275,6 @@ def equity_option_theta(
     **This is the smooth decay only.** A flow settling inside a difference window is a discontinuous
     drop, not a derivative, and is separated by its own oracle (invariant 6 on the time axis).
     """
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, years, discount, slope = prepared
     underlying = model.market.equities[product.asset]
     schedule = underlying.dividends
@@ -291,9 +313,10 @@ def _zero_rate(discount: CurveHandle, years: float) -> float:
     return -math.log(discount.df_at(years)) / years
 
 
+@_on_prepared
 def equity_option_vanna(
-    product: EuropeanEquityOption, model: EquityBlackModel
-) -> float | PricingFailure:
+    product: EuropeanEquityOption, model: EquityBlackModel, prepared: _Prepared
+) -> float:
     """`∂²PV/∂S∂σ` — the same mixed partial whichever order it is taken in, which is its own oracle.
 
         vanna = N · e^{−qT} · φ(d₊) · √T · (1 − d₊/(σ√T))
@@ -307,11 +330,6 @@ def equity_option_vanna(
     Identical for a call and a put: their difference depends on neither `σ` nor the spot's second
     order, so the mixed partial of the difference vanishes.
     """
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, years, discount, slope = prepared
     root = math.sqrt(total_variance)
     d_plus = (math.log(forward / product.strike) + 0.5 * total_variance) / root
@@ -325,20 +343,16 @@ def equity_option_vanna(
     )
 
 
+@_on_prepared
 def equity_option_volga(
-    product: EuropeanEquityOption, model: EquityBlackModel
-) -> float | PricingFailure:
+    product: EuropeanEquityOption, model: EquityBlackModel, prepared: _Prepared
+) -> float:
     """`∂²PV/∂σ² = vega · d₊·d₋ / σ` — the vol convexity.
 
     It vanishes where `d₊d₋ = 0` and changes sign across it, which is why the fixture sits near the
     money rather than at the exact strike where one of them is zero: a greek oracled only at its own
     root cannot see a scale error.
     """
-    prepared = _prepare(product, model)
-    if isinstance(prepared, PricingFailure):
-        return prepared
-    if prepared is None:
-        return 0.0
     forward, total_variance, years, discount, _ = prepared
     root = math.sqrt(total_variance)
     d_plus = (math.log(forward / product.strike) + 0.5 * total_variance) / root

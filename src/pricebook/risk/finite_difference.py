@@ -44,11 +44,11 @@ Provenance:
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 
 from pricebook.engine.registry import dispatch
 from pricebook.foundation.results import PricingFailure
+from pricebook.foundation.perturbation import checked_step
 
 #: A perturbation of the **model**: a model and a signed size in, a new model out.
 #:
@@ -75,8 +75,7 @@ def finite_difference_greek(
     A zero or non-finite `size` raises, because neither is a bump: zero divides by zero and a `nan`
     returns a `nan` greek, which looks like a number all the way into a report.
     """
-    if not math.isfinite(size) or size == 0.0:
-        raise ValueError(f"a bump size must be finite and non-zero, not {size}")
+    checked_step(size)
 
     up = dispatch(product, bump(model, size))
     if isinstance(up, PricingFailure):

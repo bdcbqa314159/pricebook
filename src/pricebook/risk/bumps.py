@@ -22,7 +22,6 @@ Provenance:
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from dataclasses import is_dataclass, replace
 from typing import Any, cast
@@ -30,6 +29,7 @@ from typing import Any, cast
 from datetime import timedelta
 
 from pricebook.market.bump import bumped_equity_spot, bumped_zero_rates, rolled_to
+from pricebook.foundation.perturbation import checked_shift
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
 
@@ -94,8 +94,7 @@ def volatility_bump(model: object, size: float) -> object:
     `EquityBlackModel`, so a vega expressed as a snapshot bump cannot exist. Not a factory, unlike
     the spot bump, because a volatility needs no asset to identify it — the model has exactly one.
     """
-    if not math.isfinite(size):
-        raise ValueError(f"a volatility bump size must be finite, not {size}")
+    checked_shift(size, "a volatility bump size")
     current = getattr(model, "volatility", None)
     if not isinstance(current, float):
         raise FactorNotApplicable(
@@ -127,8 +126,7 @@ def valuation_date_bump(model: object, size: float) -> object:
     wanting the per-year convention multiplies by the day count. The alternative — taking years and
     converting here — buries the same rounding problem one level down.
     """
-    if not math.isfinite(size):
-        raise ValueError(f"a valuation-date bump must be finite, not {size} days")
+    checked_shift(size, "a valuation-date bump in days")
     days = round(size)
     if abs(size - days) > 1e-9:
         raise ValueError(
