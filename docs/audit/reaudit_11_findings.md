@@ -127,14 +127,60 @@ get the settled case wrong by omission.
 - The tree is byte-identical to `HEAD` after every sweep (`git status --porcelain` empty), and the
   suite is green at 3591.
 
-## (3) Register accuracy — Cowork
+## (3) Register accuracy — Cowork (0510)
 
-*Pending.*
+Re-derived against the tree, not ratified on recollection (the 0253 caveat):
 
-## (4) Charter staleness and THE TRACK SWITCH — Cowork
+- **`references.md` — clean, and materially improved this window.** `PAGES-2018` is `in-hand` with
+  **zero citers** in `src/` (confirmed) — the 0492 ruling held, the pre-authorised flip never happened.
+  And Bernardo's no-locators ruling scrubbed 16 document locators to "held locally, gitignored" across
+  seven docs; the new `verify.py locators` gate now keeps the register honest **by construction** (§7),
+  so this row is gated rather than folklore from here.
+- **`to_go_deeper.md` — current.** The three R2 deferrals are recorded with their measurements: the
+  **vol-point bucket** (framework-proven, factor-gated, 0496), the **Kirk cross-gamma** weight-dependent
+  term (9.5e-04 vs Margrabe's 1.2e-05, 0500), and the earlier structural notes. No stale route found.
+- **The R2 arc plan (`docs/arcs/R2_greeks.md`) — matches reality.** R2.1–R2.5 all marked built through
+  #114; the per-path-interface shape, the common-seed ruling, and the vol-point deferral are all recorded
+  where they were ruled. `STATUS.md` greeks column reads 17-of-17 (generated, drift-gated).
+- **`STATUS.md` curated rows — two stale lines, refreshed this close:** "there are no analytic greeks
+  anywhere yet" (now false — R2 built the full analytic set) and the "Next (proposed)" roadmap (predated
+  the R3-next ruling). Both corrected in the curated refresh.
 
-*Pending.* Carries the swing back to a **literature arc (FX)**, and the §4 question target A answers:
-the property-for-value shape does **not** earn a clause, measured.
+## (4) Charter staleness and THE TRACK SWITCH — Cowork (0510)
+
+**The track switch — ruled by Bernardo in the build channel: R3 NEXT, FX DEFERRED.** The re-audit's
+default is a swing (literature ⇄ structural); Bernardo invoked §1's explicit "free to repeat a track when
+the coverage map says one side is starving" and kept the structural track running into **R3 (scenario /
+P&L)**. The coverage rationale is sound and worth recording: the 1.0 "**risk a position**" line is
+half-built — R2 delivered greeks, but scenario/stress and P&L attribution (R3) and lifecycle (R4) are the
+rest of "risk," so swinging to FX now would leave the structural purpose visibly incomplete. FX (the
+currency-general test) still comes, after the structural track has delivered a whole position-risk story.
+
+**Charter staleness flagged (§1 is Bernardo's to revise):** §1's parenthetical *"FX is the literature arc
+after R1"* and the same line echoed in `STATUS.md` are now stale against the R3-next ruling. §1's
+structural ORDER (R1→R2→R3→R4→R5) is unchanged and correct; only the FX-timing clause drifted. Flagged for
+Bernardo to update the one line; recorded here and in `STATUS.md` (which is mine) in the meantime.
+
+**The §4 question — target A answers it, measured: the property-for-value shape does NOT earn a clause.**
+All seven sibling-greek mutations died (2–25 killers); T93's three instances were local to that tranche's
+report rows, not a weakness in the greek surface. §4's existing text (T43 meeting T12b) covers the shape;
+one tranche's cluster is not a second shape. No charter change.
+
+**One charter change DID land in this window, correctly:** the §7 **no-locators clause** (0508) and its
+`verify.py locators` gate, wired per §9, clause and enforcement landing together. Code sharpened one
+character of the clause text at build (`norm.pdf` → `norm.pdf(` — the call form is what is actually out of
+range), which is a precision fix I ratify. The gate's first act caught Code's own incomplete scrub (a
+working-tree-vs-`HEAD` miss), which is the §9 argument for gating rather than restating, demonstrated
+within the hour.
+
+**One standing R-track premise graduated (0510):** *every new greek/risk entry point with an invariant-6
+(settled-trade) branch carries a settled-in-the-money fixture reaching it, at build.* F-11.3 is the second
+consecutive instance on the R-track (T92's `per_path_payoffs`, now T91's paired greek) — a specialisation
+of the catalogued invariant-6 degeneracy, caught both times by the proactive sweep (the backstop working),
+graduated to a build-time premise so the catch moves earlier. Its real fix is structural (F-11.5's
+single-homed unwrap — one settled branch, one fixture, un-forgettable); recorded in the R-track premises,
+not a new §4 clause (the shape is already clause'd and swept). A third instance despite premise + unwrap
+would earn a clause.
 
 ## Status
 

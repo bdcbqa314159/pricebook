@@ -120,10 +120,12 @@ the same re-audit that wrote it; the generator found the fourth function on its 
 | Counterparty / XVA | ●● | — |
 
 **Reading:** pricing is broad and deep; calibration is broader than it looks (curves, SVI, Heston, HW,
-CEV, copula, JY). **FX is the one untouched asset class** — and it is the literature arc after R1,
-deliberately, as the test that the representation is currency-general. For greeks and risk, read the
-generated table: the one annotation worth adding, which the generator cannot know, is that equity's greek
-functions are **Monte-Carlo only — there are no analytic greeks anywhere yet**, which is R2's subject.
+CEV, copula, JY). **FX is the one untouched asset class** — the literature-arc swing, now **deferred past
+R3** (Bernardo ruled the structural track continues first). For greeks and risk, read the generated table:
+**R2 is complete — the full analytic first- and second-order greek set now exists** (delta, gamma, vega,
+theta, rho, vanna, volga, cross-gamma), analytic + finite-difference + MC-estimate, plus book-level and
+bucketed (key-rate) risk. The "risk a position" line of 1.0 is real at the greek level; scenario/stress and
+P&L attribution (R3) are what remain of "risk".
 
 ## The representation layer — the known gap (why it can feel like a catalog)
 At the pricer level this is a genuine library: one dispatch spine, one `price` contract, a shared,
@@ -149,10 +151,11 @@ closed-form catalogue becomes its oracle set.
 
 The whole-tree re-audit (every ~arc close) is the switch point: assess the tree, pick the next track.
 
-**Next (proposed):** vol arc → re-audit #9 → **structural arc: representation & risk** (R1 Trade/Position/
-PricingRequest → R2 mark-to-market → R3 schedule+calendar rework → R4 position greeks → scenario/P&L →
-lifecycle → XVA-on-position → time-series/estimation) → re-audit #10 → **FX literature arc** (the test that
-the representation is currency-general).
+**Where we are:** R1 (representation & mark-to-market) **done** → re-audit #10 → R2 (greeks, first- and
+second-order, book-level + bucketed) **done** → re-audit #11 → **R3 (scenario / P&L) next** (Bernardo ruled
+the structural track repeats; FX deferred). Then **R4** (lifecycle / XVA-on-position) → **R5** (time-series
+/ VaR — the statistical-oracle tier) → **FX literature arc** (the currency-general test). A short
+presentation break (README + bibliography + Pages) slots before R3.
 
 ## The 1.0 scorecard (proposed finish line — purpose, not module count)
 - [ ] **Represent** a position (trade / portfolio / pricing request)

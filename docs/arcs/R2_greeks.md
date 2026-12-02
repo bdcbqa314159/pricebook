@@ -23,6 +23,13 @@ Dependencies point DOWN into the engines; nothing above is imported.
    pricing PDE (`θ + ½σ²S²Γ + (r−q)SΔ − rV = 0`); a greek's sign (a call's delta ∈ (0,1)).
 4. **The standing R1 premises carry:** registered test-pricers with known values; the estimate-population
    requirement; the test-pricer-only-axis ceiling; the refusal-oracle clause (now §4).
+6. **Every new greek/risk ENTRY POINT with a settled-trade (invariant-6) branch carries a settled-in-the-
+   money fixture reaching it, at build** (graduated to a standing R-track premise, re-audit #11 / 0510).
+   F-11.3 was the *second consecutive* R-track miss of this shape (T92's `per_path_payoffs`, then T91's
+   `paired_mc_spot_greek`), caught both times by the proactive invariant-6 sweep. ITM so the fall-through is
+   distinguishable from PV-0 (T88's premise). The structural fix is §6 single-homing (F-11.5: one `_prepare`
+   unwrap → one settled branch → one fixture → un-forgettable); a third instance despite premise + unwrap
+   earns a §4 clause. Carries into R3/R4/R5, which add risk entry points.
 5. **A base-vs-bumped (or flat-vs-sloped) comparison asserts the two curves DIFFER at the maturity under
    test** (T90 catalogue note, 0488): a *varying* fixture can still be degenerate if it **coincides with
    the baseline at the point compared** — the sloped fixture's 2y rate equalled the flat 0.030, so every
