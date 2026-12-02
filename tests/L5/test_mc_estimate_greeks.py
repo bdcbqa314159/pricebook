@@ -27,6 +27,7 @@ the companion proving the control is load-bearing rather than decorative.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -475,6 +476,34 @@ def test_an_EXPIRED_IN_THE_MONEY_option_prices_to_PV_ZERO_under_the_MC_engine_to
     priced = price(settled, _mc_model())
     assert not isinstance(priced, PricingFailure), priced
     assert priced.pv.amount == 0.0
+
+
+def test_a_SETTLED_IN_THE_MONEY_option_has_a_ZERO_paired_greek_F_11_3():
+    """F-11.3: this entry point's invariant-6 branch was reached by **no** fixture.
+
+    The second consecutive R-track miss of the shape — T92's sweep found the same thing one tranche
+    earlier in `per_path_payoffs`. **In the money**, per T88's premise: an at-the-money expired option
+    would give zero whether the guard fired or not, so the fixture has to make the fall-through
+    distinguishable from the guard's answer.
+
+    The band is asserted to be exactly `0.0` rather than merely small: a settled trade has no
+    sampling error, and a near-zero band would claim a measurement where there is none.
+    """
+    settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL,
+        notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    greek = paired_mc_spot_greek(settled, _mc_model(), BUMP)
+    assert isinstance(greek, MonteCarloEstimate), greek
+    assert greek.mean == 0.0
+    assert greek.standard_error == 0.0
+    assert greek.n_samples == PATHS
+
+    # the premise: a LIVE option at that deep strike has a large delta, so zero is the guard speaking
+    live = replace(settled, expiry=EXPIRY)
+    live = paired_mc_spot_greek(live, _mc_model(), BUMP)
+    assert isinstance(live, MonteCarloEstimate), live
+    assert live.mean > 900.0, live.mean
 
 
 def test_a_missing_underlying_is_a_FAILURE_from_the_MC_engine_and_from_the_paired_greek():

@@ -126,6 +126,21 @@ def test_the_SIZE_is_validated_BEFORE_the_asset_is_looked_up():
         bumped_equity_spot(_market(), EquityAsset("MISSING"), math.nan)
 
 
+def test_a_ZERO_bump_is_ACCEPTED_and_is_the_IDENTITY_at_a_real_call_site_T94():
+    """The shift validator's second killer, asserted where it is actually used (T94, F-11.4).
+
+    `checked_shift` allows zero and `checked_step` does not, and that asymmetry had exactly one
+    killer — the atom's own unit test (§9's single-point-of-failure flag). This is the same contract
+    seen from a caller: a zero shift must return an equal snapshot rather than be refused, which is
+    what makes the identity perturbation askable. A validator swapped for the step one fails here
+    too, so the asymmetry survives either test being deleted.
+    """
+    base = _market()
+    unmoved = bumped_equity_spot(base, ACME, 0.0)
+    assert unmoved.equities[ACME].spot == base.equities[ACME].spot
+    assert unmoved is not base  # still a fresh snapshot — the primitive never mutates (above)
+
+
 def test_repeated_bumps_COMPOSE_from_the_base_rather_than_accumulating_in_it():
     """Two one-unit bumps of the base give the same snapshot twice, not a two-unit drift."""
     base = _market()

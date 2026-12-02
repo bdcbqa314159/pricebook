@@ -37,6 +37,7 @@ factor the price does not read would be a vector of zeros wearing a greek's name
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -50,7 +51,7 @@ from pricebook.foundation.schedule import CouponSchedule
 from pricebook.foundation.tenor import Tenor
 from pricebook.foundation.time_measure import TimeMeasure
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
-from pricebook.market.bump import bumped_pillar
+from pricebook.market.bump import bumped_pillar, bumped_zero_rates
 from pricebook.market.curve_set import ProjectionKey
 from pricebook.market.equity import EquityAsset, EquityUnderlying
 from pricebook.models.black_mc import MonteCarloConfig
@@ -301,6 +302,107 @@ def test_the_SINGLE_PILLAR_bump_moves_exactly_ONE_pillar_and_its_neighbourhood()
     assert bumped.zero_rate(4.0) == base.zero_rate(4.0)
     # and inside them it moves, because the interpolation reaches
     assert bumped.zero_rate(1.5) > base.zero_rate(1.5)
+
+
+def test_a_handle_with_no_PILLARS_is_refused_by_the_PILLAR_bump_too_F_11_2():
+    """F-11.2: of the three curve-handle narrowings, this one had **no** fixture (killers 1/1/0).
+
+    T92 gave the parallel shift and the date roll a stub-handle fixture and missed the key-rate one —
+    so a mutation removing this narrowing survived. The refusal is also asserted to name **which**
+    guard fired: the parallel and pillar messages both contain *"pillars to shift"*, so an oracle
+    matching that phrase alone could not tell them apart (§4's refusal-oracle clause, latent here
+    because no fixture reached both until now).
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: _StubHandle()}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    with pytest.raises(TypeError, match="key-rate bucket") as caught:
+        bumped_pillar(market, 2.0, 0.001)
+    refusal = str(caught.value)
+
+    # The premise of the refusal oracle, asserted rather than assumed: the phrase a looser oracle
+    # would have matched is SHARED with the parallel-shift narrowing (which continues "shift in
+    # parallel"), so matching it would not have told the two refusals apart. "key-rate bucket" is
+    # the phrase only this guard carries.
+    assert "no zero-rate pillars to " in refusal
+    with pytest.raises(TypeError, match="no zero-rate pillars to ") as parallel:
+        bumped_zero_rates(market, 0.001)
+    assert "key-rate bucket" not in str(parallel.value)
+
+    # and the function's OTHER guard — an absent pillar — is a different exception entirely, so the
+    # two guards inside this one function were already separable
+    assert not isinstance(parallel.value, KeyError)
+
+
+def test_a_SETTLED_trade_contributes_ZERO_to_the_BOOK_S_paired_greek_T94():
+    """F-11.3's second killer, one level up: the book path, not the single-trade path.
+
+    `paired_mc_spot_greek`'s settled branch was killed by exactly one test (§9's flag). This reaches
+    the same branch through `paired_book_mc_greek`, so the guard stays covered if either test goes —
+    and it asserts the book-level consequence the single-trade test cannot: a settled trade must not
+    change the book's greek **or widen its band**, since it contributes no paths' worth of noise.
+    """
+    live = _option(strike=0.5 * SPOT, notional=1_000.0)
+    settled = replace(live, expiry=VAL)
+
+    alone = paired_book_mc_greek(_mc_request(_long(live)), ACME, 0.5)
+    with_settled = paired_book_mc_greek(_mc_request(_long(live), _long(settled)), ACME, 0.5)
+    assert isinstance(alone, MonteCarloEstimate), alone
+    assert isinstance(with_settled, MonteCarloEstimate), with_settled
+
+    # bit-identical, not merely close: the settled trade adds exactly 0.0 to every path's difference
+    assert with_settled.mean == alone.mean
+    assert with_settled.standard_error == alone.standard_error
+
+    # the premise, so the equality above is not two zeroes agreeing
+    assert alone.mean > 900.0, alone.mean
+
+
+def test_a_stub_in_the_PROJECTION_slot_is_refused_by_the_same_narrowing_T94():
+    """The narrowing's **second call site**, which is F-11.2's second independent killer.
+
+    `bumped_pillar` applies `_shifted_pillar` to the discount curves *and* to the projection curves;
+    a fixture covering only the first leaves the second's identical call uncovered. The sweep read
+    one killer for this guard (§9's single-point-of-failure flag), and a projection stub is a real
+    second route rather than a restatement of the first.
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    curve = DiscountCurve(TM, PILLARS, RATES)
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        # the DISCOUNT slot is a real curve, so the refusal can only come from the projection
+        curves=CurveSet(
+            {DISCOUNT: curve}, projections={ProjectionKey(USD, SIX_MONTH): _StubHandle()}
+        ),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    with pytest.raises(TypeError, match="key-rate bucket") as caught:
+        bumped_pillar(market, 2.0, 0.001)
+    # the premise: it is the PROJECTION key that is named, not the discount one
+    assert "ProjectionKey" in str(caught.value), str(caught.value)
 
 
 def test_the_single_pillar_bump_REFUSES_a_pillar_the_curve_does_not_carry():

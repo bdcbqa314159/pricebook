@@ -212,8 +212,14 @@ def _stub_market() -> MarketSnapshot:
 
 
 def test_a_handle_with_no_zero_rate_pillars_is_REFUSED_by_the_curve_bump():
-    """Silently leaving it unshifted would report a rho from a partly-bumped market."""
-    with pytest.raises(TypeError, match="no zero-rate pillars to shift"):
+    """Silently leaving it unshifted would report a rho from a partly-bumped market.
+
+    Matched on *"shift in parallel"*, not the bare *"pillars to shift"* this once asserted: T94's
+    F-11.2 added the third narrowing's fixture and found that the bare phrase is a **prefix of the
+    pillar bump's message too**, so it did not pin which of the two guards refused (§4's
+    refusal-oracle clause). The distinguishing words were there all along; only the oracle was loose.
+    """
+    with pytest.raises(TypeError, match="pillars to shift in parallel"):
         bumped_zero_rates(_stub_market(), 0.0001)
 
 
