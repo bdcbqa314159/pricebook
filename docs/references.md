@@ -37,7 +37,7 @@ obtain).
 ### `BERHAN-2012` — `worked-from`
 Damir Tewolde Berhan. *Pricing Inflation Derivatives: A survey of short-rate and market models.*
 MSc thesis, KTH Royal Institute of Technology, 2012. TRITA-MAT-E 2012:13.
-- **Locator:** held locally, gitignored (60 pp).
+- **Held:** locally, gitignored (60 pp).
 - **Used for:** the inflation vertical — benchmark formulas (§1.2), Jarrow–Yildirim (ch 2), market
   models (ch 3–4), calibration (ch 5). Extraction + per-tranche oracle plan in
   `docs/papers/inflation-derivatives-berhan-2012.md`.
@@ -49,9 +49,7 @@ MSc thesis, KTH Royal Institute of Technology, 2012. TRITA-MAT-E 2012:13.
 
 ### `JAECKEL-2002` — `worked-from`
 
-Jäckel, P., *Monte Carlo Methods in Finance*. Wiley, 2002. 235 pp. Held locally at
-held locally (gitignored — copyrighted;
-only this record is tracked).
+Jäckel, P., *Monte Carlo Methods in Finance*. Wiley, 2002. 235 pp. Held locally (gitignored — copyrighted; only this record is tracked).
 
 **Project two (2026-11-04, Bernardo), after BERHAN closed.** A *methods* source, not a model/product
 source: the authority is for the **algorithm** (RNG, Sobol direction numbers, the Brownian bridge,
@@ -117,9 +115,8 @@ which it states in prose ("over 10%" at `F(0)=1%`, "typically low" at 5%) — re
 by `cev_absorption_probability`.
 
 McInerney, D. and Zastawniak, T., *Stochastic Interest Rates*. Mastering Mathematical Finance,
-Cambridge University Press. 170 pp. Held locally at
-held locally
-(gitignored — the repo is public and the source is copyrighted; only this record is tracked).
+Cambridge University Press. 170 pp. Held locally (gitignored — the repo is public and the source is
+copyrighted; only this record is tracked).
 
 **Acquired 2026-11-02 by Bernardo to unblock §5.3.1**, which BERHAN-2012 performs with a Hull-White
 cap formula it declines to publish ("beyond the scope of this thesis"). It supplies exactly the two
@@ -648,8 +645,8 @@ pin was the §1.4-vs-ch-4.3 shape again.
 ### `ZHAO-CUI-FLORESCU-2018` — `worked-from`
 
 Zhao, Z., Cui, Z. & Florescu, I. (2018). *VIX derivatives valuation and estimation based on closed-form
-series expansions.* International Journal of Financial Engineering, 5(2), 1850020 (18 pp). Held at
-held locally (the SSRN preprint, 26 pp; gitignored — only this record is tracked).
+series expansions.* International Journal of Financial Engineering, 5(2), 1850020 (18 pp). Held locally
+(the SSRN preprint, 26 pp; gitignored — only this record is tracked).
 
 **Acquired by Bernardo, 2026-11-23, to resolve the `KWOK-ZHENG` eq (3.30) defect** — eq (3.30) attributes
 itself to this work, and the book's rendering of the 3/2-model integrated-variance Laplace transform failed

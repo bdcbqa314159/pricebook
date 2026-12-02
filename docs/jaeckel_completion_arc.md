@@ -45,13 +45,13 @@ bracket; tightening it needs a better exercise policy or the dual bound (`to_go_
   inverting our own exact `norm_cdf` (a guarded root-find — self-contained, exact, monotone), with
   **Acklam's rational approximation as the fast path** — recommended in Jäckel **§9.3** ("Normal
   variates") and ch 2, never printed there; the note itself is now `in-hand` in
-  `_stock/NewDocuments/` alongside the other held sources. *(Corrected at commit: the draft cited
+  held locally alongside the other held sources. *(Corrected at commit: the draft cited
   §9.1, which is "Inversion of the cumulative probability function" — the general inversion method,
   relevant but a different thing from where Acklam is named. `references.md` already said §9.3.)*
   the two **cross-checked** against each other (different code, Acklam's coefficients untrusted until
   they match the root-find) and both against the round-trip. Register `ACKLAM-2000` `in-hand` when
   specced. Oracle: beats the −½ rate. **TODO (queued, convenience only):** produce a gitignored `.md`
-  reading-extract of the Acklam note under `_stock/NewDocuments/` — clearly marked *derived, not the
+  reading-extract of the Acklam note, held locally — clearly marked *derived, not the
   authority*; Code still transcribes from the `.htm` in two renderings (the shared-rendering rule).
   - **T20a — the inverse-CDF (Acklam + Halley on our `erfc`).** *(Built, v0.23.0.)* One production
     function; the root-find is the oracle's independent cross-check, not a shipped second path (§6).
