@@ -43,6 +43,7 @@ import re
 import subprocess
 import time
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -297,7 +298,7 @@ STOCK = ROOT / "_stock"
 # The committed test floor (the floor rule, CLAUDE.md 6 second clause; ruling:
 # docs/handoffs/rulings_floor_rule.md). CI is RED below it. A slice that adds a test
 # tier raises this in the same commit. First value = the restart's measured 366.
-TEST_FLOOR = 3600
+TEST_FLOOR = 3615
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
@@ -809,7 +810,7 @@ _HELD_DOCUMENTS_DIR = "NewDocuments"
 _HOME_ROOTS = ("Users", "home")
 
 
-def locators() -> list[str]:
+def locators(paths: Iterable[Path] | None = None) -> list[str]:
     """§7: no filename or local path of a held document appears in a tracked file.
 
     A filename is a **provenance leak, not a citation** — it can reveal where a copy came from, what
@@ -837,6 +838,14 @@ def locators() -> list[str]:
 
     `.gitignore`'s source patterns are exempt from (a) by their own nature: they are the mechanism
     that keeps the documents untracked, and naming an extension in an ignore rule reveals nothing.
+
+    `paths` exists for the seeded-leak tests and defaults to **every tracked file**, which is the
+    gate's real domain. Scanning the whole tree costs ~0.56s, and a suite that plants one leak per
+    case paid it per case — which is incidental cost, not oracle power, and it pushed the file over
+    the `slow` ceiling. The *domain* claim (the gate reads what git tracks, and an untracked file is
+    invisible to it) is asserted by its own pair of whole-tree tests rather than ridden along on
+    every pattern case. §9 asks for a lossless reduction before an exemption, and this is one: the
+    same cases, the same assertions, the files each case does not concern left unread.
     """
     problems = []
     suffixes = "|".join(_DOCUMENT_SUFFIXES)
@@ -855,7 +864,7 @@ def locators() -> list[str]:
     # matched as PATHS: a following segment is required, so the prose that names them does not trip
     documents_dir = re.compile(re.escape(_HELD_DOCUMENTS_DIR) + r"/\S")
     home_path = re.compile(r"/(?:" + "|".join(_HOME_ROOTS) + r")/[\w.-]+")
-    for path in _tracked_files():
+    for path in _tracked_files() if paths is None else paths:
         if path.name == ".gitignore" or not path.is_file():
             continue
         try:

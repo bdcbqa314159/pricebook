@@ -137,21 +137,50 @@ def test_the_gitignore_source_patterns_are_NOT_rejected():
 
 
 def _gate_on(relative: str, content: str) -> bool:
-    """Write `content` to a tracked-looking path, run the gate, and always clean up.
+    """Write `content` to a path with the suffix under test, scan **that file**, and clean up.
 
-    The file is added to the index so `git ls-files` sees it — the gate's domain is exactly what git
-    tracks, which is the point. Removed in a `finally`, and the removal is asserted (the F-8.2 lesson,
-    where a harness left a planted file behind).
+    Scoped rather than whole-tree (T94): the question each pattern case asks is *does the gate reject
+    this content in a file of this type*, and the other ~800 tracked files are not part of that
+    question. Scanning them per case cost ~0.56s each and took this file past the `slow` ceiling; the
+    cases and their assertions are unchanged.
+
+    The gate's **domain** — that it reads what git tracks, so an untracked file is invisible to it —
+    is a different claim, asserted on its own below rather than ridden along here.
+
+    Removed in a `finally`, and the removal is asserted (the F-8.2 lesson, where a harness left a
+    planted file behind).
     """
-    import subprocess
-
     path = ROOT / relative
     assert not path.exists(), f"{relative} already exists; refusing to clobber it"
     try:
         path.write_text(content)
+        return bool(locators([path]))
+    finally:
+        path.unlink(missing_ok=True)
+        assert not path.exists()
+
+
+def test_the_gate_S_DOMAIN_is_what_git_TRACKS_so_an_untracked_leak_is_invisible():
+    """The domain claim, which the scoped helper above deliberately does not make (T94).
+
+    Two halves, and both matter: a leak in a file git does not track must **not** be reported (the
+    default scan is `git ls-files`, not a directory walk), and the same leak in a file git *does*
+    track must be. Without the second half the first would pass on a gate that reported nothing at
+    all — §4's "the oracle must contain the failure in its domain", applied to the domain itself.
+    """
+    import subprocess
+
+    relative = "docs/_t94_domain_probe.md"
+    path = ROOT / relative
+    leak = "see " + "Some Book" + "." + "pdf" + " for the derivation"
+    assert not path.exists(), f"{relative} already exists; refusing to clobber it"
+    try:
+        path.write_text(leak)
+        assert locators() == []  # untracked: outside the gate's domain
         subprocess.run(["git", "add", "-N", relative], cwd=ROOT, check=True, capture_output=True)
-        return bool(locators())
+        assert bool(locators())  # tracked: inside it
     finally:
         subprocess.run(["git", "rm", "--cached", "-q", relative], cwd=ROOT, capture_output=True)
         path.unlink(missing_ok=True)
         assert not path.exists()
+        assert locators() == []
