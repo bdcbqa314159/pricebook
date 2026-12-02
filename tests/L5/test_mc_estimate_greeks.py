@@ -506,6 +506,31 @@ def test_a_SETTLED_IN_THE_MONEY_option_has_a_ZERO_paired_greek_F_11_3():
     assert live.mean > 900.0, live.mean
 
 
+def test_an_option_that_expired_LAST_YEAR_is_also_ZERO_which_is_the_BOUNDARY_s_other_side_T94():
+    """The settled branch's second killer, and it pins the boundary rather than repeating it.
+
+    The test above expires **on** the valuation date — invariant 6's "on or before" boundary. This
+    one expired a year earlier, which is the interior of the same condition, so the two together
+    separate `>` from `>=`: a mutation narrowing the guard to a strict comparison would still settle
+    this trade while letting the boundary one fall through to intrinsic. T24 found exactly that
+    flipped boundary to be a real 41% mispricing elsewhere, so the pair is the cheap guard against it.
+
+    Needed because the obvious second killer is not one: `paired_book_mc_greek` reaches
+    `per_path_payoffs` directly, so a book-level settled fixture never exercises this entry point.
+    """
+    long_settled = EuropeanEquityOption(
+        asset=ACME, strike=0.5 * SPOT, expiry=VAL - timedelta(days=365),
+        notional=Money(1_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    greek = paired_mc_spot_greek(long_settled, _mc_model(), BUMP)
+    assert isinstance(greek, MonteCarloEstimate), greek
+    assert greek.mean == 0.0
+    assert greek.standard_error == 0.0
+
+    # in the money by a wide margin, so zero is the guard and not the moneyness (T88's premise)
+    assert long_settled.strike < SPOT
+
+
 def test_a_missing_underlying_is_a_FAILURE_from_the_MC_engine_and_from_the_paired_greek():
     model = EquityBlackMonteCarloModel(
         market=MarketSnapshot(

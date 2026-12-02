@@ -348,12 +348,16 @@ def test_a_handle_with_no_PILLARS_is_refused_by_the_PILLAR_bump_too_F_11_2():
 
 
 def test_a_SETTLED_trade_contributes_ZERO_to_the_BOOK_S_paired_greek_T94():
-    """F-11.3's second killer, one level up: the book path, not the single-trade path.
+    """The book path's own settled handling — **not** `paired_mc_spot_greek`'s (measured, T94).
 
-    `paired_mc_spot_greek`'s settled branch was killed by exactly one test (§9's flag). This reaches
-    the same branch through `paired_book_mc_greek`, so the guard stays covered if either test goes —
-    and it asserts the book-level consequence the single-trade test cannot: a settled trade must not
-    change the book's greek **or widen its band**, since it contributes no paths' worth of noise.
+    Written as F-11.3's second killer and it is not one: `paired_book_mc_greek` calls
+    `per_path_payoffs` directly and never routes through the single-trade entry point, so a mutation
+    of that entry point's guard survives this test. The sweep said so — one killer still — which is
+    the §9 argument for counting rather than reasoning about coverage.
+
+    It is kept because it covers something real that nothing else did: the **book-level**
+    consequence, which is that a settled trade must change neither the book's greek nor its band,
+    since it contributes no paths' worth of noise. The guard it exercises is T92's.
     """
     live = _option(strike=0.5 * SPOT, notional=1_000.0)
     settled = replace(live, expiry=VAL)
