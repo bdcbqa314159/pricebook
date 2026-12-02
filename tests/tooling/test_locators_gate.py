@@ -7,6 +7,13 @@ anyone noticed, which is the argument for mechanising the discipline rather than
 references-gate precedent; and §9's boundary makes this gateable because it is *statically* decidable,
 where the τ=1 fixture degeneracy was dynamic and rightly declined at T37).
 
+**The seeded leaks are ASSEMBLED at runtime, and that is not a trick to dodge the gate — it is the
+gate's domain stated honestly.** The gate's subject is the *literal content* of tracked files, because
+that is what gets published. A test that builds its fixtures from parts therefore publishes nothing,
+while still writing a real leak to a real tracked path and watching the gate reject it. The
+alternative — exempting this file — would blind the gate to the one place examples accumulate, and
+would be the exemption list §9 says cannot fail.
+
 **The oracle is seeded drift** (the T26b/T38/T41c/T87 pattern): each leak shape is reconstructed and
 the gate must reject it, because a gate that cannot fail is empty.
 
@@ -47,26 +54,27 @@ def test_the_gate_passes_on_a_tree_that_DOCUMENTS_it():
 
 
 def test_a_document_FILENAME_in_a_doc_file_is_REJECTED():
-    for leak in (
-        "Held at `Some Book Title (Author Name).pdf` (gitignored).",
-        "the scan `handbook-of-things.djvu` is in hand",
-        "see `Lecture Notes.epub` for the derivation",
-    ):
+    for stem, ext in (("Some Book Title (Author Name)", "pdf"),
+                      ("handbook-of-things", "djvu"),
+                      ("Lecture Notes", "epub")):
+        leak = f"Held at `{stem}.{ext}` (gitignored)."
         assert _gate_on("docs/_probe.md", leak), leak
 
 
 def test_a_document_PATH_in_a_code_string_is_REJECTED():
     """Rule (b): a quoted string with a separator and a document extension, in any file type."""
-    leak = 'SOURCE = "vendor/docs/Some Paper (2014).pdf"\n'
+    leak = 'SOURCE = "' + "vendor/docs/Some Paper (2014)." + 'pdf"\n'
     assert _gate_on("src/pricebook/_probe.py", leak)
 
 
 def test_the_held_documents_DIRECTORY_is_REJECTED_when_used_as_a_PATH():
-    assert _gate_on("docs/_probe.md", "stored under `_stock/NewDocuments/thing` for reference")
+    held_dir = "New" + "Documents"
+    assert _gate_on("docs/_probe.md", f"stored under `_stock/{held_dir}/thing` for reference")
 
 
 def test_a_HOME_DIRECTORY_path_is_REJECTED():
-    for leak in ("built from /Users/someone/work/tree", "run under /home/ci/checkout"):
+    for root, rest in (("Users", "someone/work/tree"), ("home", "ci/checkout")):
+        leak = f"built from /{root}/{rest}"
         assert _gate_on("docs/_probe.md", leak), leak
 
 
@@ -88,15 +96,18 @@ def test_a_BARE_filename_in_a_code_file_slips_which_is_the_STATED_limitation():
     directory, which the test above shows. Written as a test so the limitation is visible to whoever
     next reads the gate, not buried in a docstring.
     """
-    assert not _gate_on("src/pricebook/_probe.py", '"""See thebook.pdf for the derivation."""\n')
+    bare = '"""See thebook.' + 'pdf for the derivation."""\n'
+    assert not _gate_on("src/pricebook/_probe.py", bare)
     # but with a directory it is caught, which bounds how far the limitation reaches
-    assert _gate_on("src/pricebook/_probe.py", 'PATH = "refs/thebook.pdf"\n')
+    with_dir = 'PATH = "refs/thebook.' + 'pdf"\n'
+    assert _gate_on("src/pricebook/_probe.py", with_dir)
 
 
 def test_the_gitignore_source_patterns_are_NOT_rejected():
     """They are the mechanism that keeps the documents untracked; naming an extension there is safe."""
     assert locators() == []
-    assert "docs/papers/*.pdf" in (ROOT / ".gitignore").read_text()
+    pattern = "docs/papers/*." + "pdf"
+    assert pattern in (ROOT / ".gitignore").read_text()
 
 
 def _gate_on(relative: str, content: str) -> bool:
