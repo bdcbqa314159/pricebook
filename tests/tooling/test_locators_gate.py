@@ -1,0 +1,120 @@
+"""The `verify.py locators` gate (tranche 94) — no held document's filename reaches a tracked file.
+
+**Why a gate rather than care.** A filename is a *provenance leak, not a citation*: it can reveal
+where a copy came from, what it was renamed to, and what else sits beside it — none of which the
+citation carries or needs. One such filename sat in `docs/references.md` for **286 commits** before
+anyone noticed, which is the argument for mechanising the discipline rather than restating it (§7's
+references-gate precedent; and §9's boundary makes this gateable because it is *statically* decidable,
+where the τ=1 fixture degeneracy was dynamic and rightly declined at T37).
+
+**The oracle is seeded drift** (the T26b/T38/T41c/T87 pattern): each leak shape is reconstructed and
+the gate must reject it, because a gate that cannot fail is empty.
+
+**The three rules were shaped by measurement, and the tests pin the measurement.** A naive scan for a
+document extension across all tracked files false-flags **13** `norm.pdf(` density-function calls, and
+a gate needing an exemption list for those cannot fail. So the extension rule is scoped to
+documentation files and excludes the call form; the path rules require a following segment, which is
+also what lets the gate pass on the charter clause and on `verify.py` itself — both of which *name*
+the patterns they forbid. A gate needing an exemption for its own definition would be the defect it
+exists to prevent.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from verify import locators
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_the_committed_tree_PASSES_the_gate():
+    assert locators() == []
+
+
+def test_the_gate_passes_on_a_tree_that_DOCUMENTS_it():
+    """The self-reference case, which is the one a naive implementation gets wrong.
+
+    `CLAUDE.md`'s §7 clause and `verify.py` itself both spell out the patterns being forbidden. A gate
+    that flagged those would need an exemption list for its own definition — so the rules are written
+    to tell a *description* from a *path*: a prefix with no following segment is prose.
+    """
+    charter = (ROOT / "CLAUDE.md").read_text()
+    gate = (ROOT / "verify.py").read_text()
+    assert "/Users/" in charter or "Users" in charter  # the clause really does name it
+    assert "NewDocuments" in gate  # and the gate really does name the directory
+    assert locators() == []  # yet the tree is clean
+
+
+def test_a_document_FILENAME_in_a_doc_file_is_REJECTED():
+    for leak in (
+        "Held at `Some Book Title (Author Name).pdf` (gitignored).",
+        "the scan `handbook-of-things.djvu` is in hand",
+        "see `Lecture Notes.epub` for the derivation",
+    ):
+        assert _gate_on("docs/_probe.md", leak), leak
+
+
+def test_a_document_PATH_in_a_code_string_is_REJECTED():
+    """Rule (b): a quoted string with a separator and a document extension, in any file type."""
+    leak = 'SOURCE = "vendor/docs/Some Paper (2014).pdf"\n'
+    assert _gate_on("src/pricebook/_probe.py", leak)
+
+
+def test_the_held_documents_DIRECTORY_is_REJECTED_when_used_as_a_PATH():
+    assert _gate_on("docs/_probe.md", "stored under `_stock/NewDocuments/thing` for reference")
+
+
+def test_a_HOME_DIRECTORY_path_is_REJECTED():
+    for leak in ("built from /Users/someone/work/tree", "run under /home/ci/checkout"):
+        assert _gate_on("docs/_probe.md", leak), leak
+
+
+def test_a_DENSITY_FUNCTION_CALL_is_NOT_rejected_even_in_a_doc_file():
+    """The measured false positive the shape exists to avoid — asserted, not assumed.
+
+    If this ever starts failing, the gate has acquired exactly the over-reach that would force an
+    exemption list, and the fix is the rule rather than a list.
+    """
+    assert not _gate_on("docs/_probe.md", "the reference uses `norm.pdf(` for the density")
+    assert not _gate_on("src/pricebook/_probe.py", "    density = norm.pdf(grid, dof)\n")
+
+
+def test_a_BARE_filename_in_a_code_file_slips_which_is_the_STATED_limitation():
+    """The accepted cost of scoping rule (a) by file type, pinned so it is known rather than assumed.
+
+    A bare document filename with no path, inside a `.py` docstring, passes — the deliberate trade
+    against an exemption list (ruled 0508). Rule (b) catches the same filename the moment it carries a
+    directory, which the test above shows. Written as a test so the limitation is visible to whoever
+    next reads the gate, not buried in a docstring.
+    """
+    assert not _gate_on("src/pricebook/_probe.py", '"""See thebook.pdf for the derivation."""\n')
+    # but with a directory it is caught, which bounds how far the limitation reaches
+    assert _gate_on("src/pricebook/_probe.py", 'PATH = "refs/thebook.pdf"\n')
+
+
+def test_the_gitignore_source_patterns_are_NOT_rejected():
+    """They are the mechanism that keeps the documents untracked; naming an extension there is safe."""
+    assert locators() == []
+    assert "docs/papers/*.pdf" in (ROOT / ".gitignore").read_text()
+
+
+def _gate_on(relative: str, content: str) -> bool:
+    """Write `content` to a tracked-looking path, run the gate, and always clean up.
+
+    The file is added to the index so `git ls-files` sees it — the gate's domain is exactly what git
+    tracks, which is the point. Removed in a `finally`, and the removal is asserted (the F-8.2 lesson,
+    where a harness left a planted file behind).
+    """
+    import subprocess
+
+    path = ROOT / relative
+    assert not path.exists(), f"{relative} already exists; refusing to clobber it"
+    try:
+        path.write_text(content)
+        subprocess.run(["git", "add", "-N", relative], cwd=ROOT, check=True, capture_output=True)
+        return bool(locators())
+    finally:
+        subprocess.run(["git", "rm", "--cached", "-q", relative], cwd=ROOT, capture_output=True)
+        path.unlink(missing_ok=True)
+        assert not path.exists()
