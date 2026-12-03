@@ -192,6 +192,12 @@ def _pillars(request: PricingRequest) -> tuple[float, ...] | PricingFailure:
     models = resolve_models(request)
     if isinstance(models, PricingFailure):
         return models
+    if not request.position.trades:
+        # An EMPTY book has **nothing** to bucket, which is not the same as being unable to bucket it:
+        # no trades means no risk, and zero everywhere is the right answer rather than a refusal.
+        # F-11.6's rule distinguishes *cannot bucket* from *bucketed and flat*; execution surfaced
+        # this third case, which the ruling did not cover and an empty-book oracle already pinned.
+        return ()
     for trade, model in zip(request.position.trades, models):
         market = getattr(model, "market", None)
         currency = getattr(getattr(trade.product, "notional", None), "currency", None)
@@ -200,7 +206,11 @@ def _pillars(request: PricingRequest) -> tuple[float, ...] | PricingFailure:
         curve = market.curves.discount(currency)
         if isinstance(curve, DiscountCurve):
             return curve.times
-    return ()
+    return PricingFailure(
+        "no trade in the book resolves to a curve carrying zero-rate pillars, so this book cannot be "
+        "bucketed — an empty decomposition would read as 'flat at every pillar', which is a number, "
+        "while the parallel rho refuses the same book outright (F-11.6)"
+    )
 
 
 def _pillar_bump(pillar: float) -> Bump:
