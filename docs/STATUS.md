@@ -12,6 +12,7 @@
 <!-- generated:start -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
+- **Verification:** **3623** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
 - **Models:** 40
 - **Engines:** 51, dispatching **37** `(product, model)` pairs
 - **Products:** 26
@@ -74,7 +75,7 @@ provider through the representation contract — to retire the expensive third-p
 ## At a glance
 - **Version:** see `CHANGELOG.md` (the `version` gate keeps them equal)
 - **Spine:** L0 foundation · L1 market · L2 products · L3 models + calibration · L4 engines · L5 risk · L6 shell
-- **Verification:** ~3,250 tests (floored in CI), 11 structural gates, mutation-swept; **8 whole-tree re-audits**
+- **Verification:** mutation-swept, floored in CI; the live test / gate / re-audit counts are in the generated block above (moved there at T94 so the drift gate keeps them honest — a curated count went stale once)
 - **Projects built (literature arcs):** inflation · Monte-Carlo infrastructure · XVA · equity & hybrids ·
   single/multi-name credit · volatility surface · collateralised discounting · commodities · stochastic rates
   · volatility derivatives *(closing)*

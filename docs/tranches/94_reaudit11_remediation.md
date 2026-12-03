@@ -63,6 +63,22 @@ fixture.
 - **No production number changes** — every finding is test/tooling/hygiene; assert the repriced values are
   byte-identical to pre-remediation where a refactor touches a path (the §4 pure-refactor identity).
 
+## F-11.6 — the public-entry-point refusal defect (folded in at build, ruled 0512)
+Found while fixing F-11.2's zero-killer: `bucketed_curve_greek` returns `{}` ("flat, no exposure") where it
+**cannot bucket** (a non-`DiscountCurve` handle — `_pillars` returns `()`), while the parallel
+`book_greek(curve_bump)` on the same book **refuses**. The §4/§3.4 shape — a number where a refusal belongs.
+**Remedy:** `_pillars` returns its `PricingFailure` in the no-curve case (it already types for it) and
+`bucketed_curve_greek` propagates it — *cannot bucket* refuses, *bucketed-and-flat* still answers empty.
+**RED-first:** (a) the two paths agree on refusal on a non-`DiscountCurve` handle, pinning *which* refusal;
+(b) F-11.6's fix makes F-11.2's narrowing reachable from the **public** surface, so **F-11.2's second killer
+lands here** rather than leaving a single-killer-by-construction oracle. The method note (findings §5): a
+zero-killer's first question is reachability, not "add a fixture".
+
+## STATUS.md mechanical counts → the generated block (folded in, 0512)
+Move the test / `verify.py`-gate / re-audit counts from `STATUS.md`'s curated half (where they went stale —
+~3,250/11/8 against 3,616/13/11) into `status.py`'s generated block, so the drift gate keeps them current.
+The curated line now points at the generated block (done by Cowork); `status.py` emits the three counts.
+
 ## Provenance / gates
 - `acyclic`/`layers`/`fields` green; the new atoms live where their consumers are (L0/L1 — a validator is
   finance-free). `locators` green (already). No `references.md` change (`PAGES-2018` stays `in-hand`).

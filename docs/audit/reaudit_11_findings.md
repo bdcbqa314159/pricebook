@@ -168,7 +168,7 @@ one tranche's cluster is not a second shape. No charter change.
 
 **One charter change DID land in this window, correctly:** the §7 **no-locators clause** (0508) and its
 `verify.py locators` gate, wired per §9, clause and enforcement landing together. Code sharpened one
-character of the clause text at build (`norm.pdf(` → `norm.pdf(` — the call form is what is actually out of
+character of the clause text at build (the bare attribute spelling → `norm.pdf(` — the call form is what is actually out of
 range), which is a precision fix I ratify. The gate's first act caught Code's own incomplete scrub (a
 working-tree-vs-`HEAD` miss), which is the §9 argument for gating rather than restating, demonstrated
 within the hour.
@@ -182,9 +182,40 @@ single-homed unwrap — one settled branch, one fixture, un-forgettable); record
 not a new §4 clause (the shape is already clause'd and swept). A third instance despite premise + unwrap
 would earn a clause.
 
+## (5) Found at remediation — one `src` defect (F-11.6), by reasoning not by the sweep
+
+### F-11.6 — `bucketed_curve_greek` answers `{}` where it cannot bucket, while the parallel path refuses
+Found at T94 while fixing F-11.2's zero-killer, not by the sweep. `_pillars` scans for a `DiscountCurve`
+and, finding none on a non-`DiscountCurve` handle, returns `()` — so `bucketed_curve_greek` returns `{}`
+(sum 0) where `book_greek(curve_bump)` on the *same* book **refuses** (`no zero-rate pillars to shift`). So
+the key-rate decomposition confidently reports "no exposure anywhere" while the parallel rho declines to
+answer, and the docstring invariant *"buckets sum to the parallel rho"* is unfalsifiable (one side has no
+number). The §4/§3.4 shape: **a number where a refusal belongs.** A live defect in a public R2 entry point.
+**Remedy (ruled 0512, folded into T94):** `_pillars` returns its `PricingFailure` in the no-curve case and
+`bucketed_curve_greek` propagates it — *cannot bucket* refuses, *bucketed-and-flat* still answers empty. Its
+fix makes F-11.2's narrowing reachable from the public surface, so F-11.2's second killer lands in T94 too.
+
+### The method lesson — a zero-killer's first question is REACHABILITY, not "add a fixture"
+F-11.2's narrowing had zero killers because it is **unreachable from the public surface** (F-11.6), not
+because a fixture was merely missing. A fixture added to reach it by a non-public route (the message-level
+test) would have papered over the deeper defect. So: on a zero-killer guard, ask *whether the public
+surface reaches it at all* before adding a fixture — the §4 "contain the failure in its domain" rule applied
+to the sweep's own mutation scope (the sweep missed F-11.6 because no mutation was aimed at `_pillars`'
+empty return, and §9 makes *which* mutations the audit's judgement). First instance; a method note here,
+not a charter clause — it sharpens existing §4/§9 text rather than adding a shape.
+
+### STATUS.md mechanical counts — moved to the generated half (0512)
+Line 77's test/gate/re-audit counts sat in the *curated* half, so the drift gate could not see them and they
+went stale (read ~3,250 tests / 11 gates / 8 re-audits against 3,616 / 13 / 11). Removed from the curated
+half; migrated to the generated block in `status.py` (T94), where the drift gate keeps them honest — the §7
+guarded-vs-folklore line applied to the status page itself.
+
 ## Status
 
-Passes (1) and (2) **done**. **Zero `src` defects** — the eleventh running. Five findings, all
-test/tooling/hygiene: two untested guard branches (F-11.2, F-11.3), one unreachable duplicate to delete
-(F-11.1), and two duplications with a single-homing remedy each (F-11.4, F-11.5). The production
-numbers are right in every case.
+Passes (1)–(4) **done**; one `src` defect found at remediation (5). **The SWEEP was clean — zero `src`
+defects across 59 mutations, the eleventh running** — but the *remediation build* surfaced **one `src`
+defect, F-11.6**, by reasoning about a zero-killer (a point for the method: the remediation's rigour caught
+what the sweep's chosen mutation scope did not). **Six findings total:** two untested guard branches
+(F-11.2, F-11.3), one unreachable duplicate deleted (F-11.1), two duplications single-homed (F-11.4,
+F-11.5), and one public-entry-point refusal defect (F-11.6). All remediated in **T94** (v0.96.0, one stamp);
+the production pricing numbers are right in every case — F-11.6 is a missing refusal, not a wrong price.
