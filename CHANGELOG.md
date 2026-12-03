@@ -6,6 +6,42 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.97.0] — 2026-12-03
+
+### T95 · the README, and three numbers that cannot go stale
+
+The README said `v0.0.0 — scaffold only, no pricing code`. The library was at v0.96.0 with ten
+asset-class arcs, the full greek set and 3,624 oracled tests. It had been wrong for ninety-six
+releases, and the reason is the interesting part: **it hard-coded a number.**
+
+So the rewrite states the stable story and no counts. The goal (represent, value and **risk** a
+position, provider-agnostic), what is in scope and what is deliberately built elsewhere, how the
+oracle ladder and the two-track method work, and where the project stands in prose that stays true as
+the tree grows. Every live figure is delegated — to the drift-gated status page, and to three badges.
+
+#### The badges are generated, because a hand-typed number on a README is the defect that was there
+
+`version`, `tests` and `re-audits` come out of the same generator that writes `STATUS.md`, as
+shields.io endpoint payloads under `docs/badges/`, read over `raw.githubusercontent.com` — which works
+on a public repo with no site to host them, so they are live from the first commit rather than waiting
+on the Pages unit. The drift test compares the committed payloads against a fresh generation exactly
+as it does the page: generating them is only half the fix, since without the comparison they could sit
+stale in the tree and lie to every visitor while the page beside them stayed honest.
+
+The remaining badges are **static on purpose**, and the split is the point: CI reads the workflow
+directly, while `license`, `python`, `mutation-tested` and `oracle-verified` are constants or claims,
+not measurements. A claim needs no live feed; a number does. A test asserts that the generated set
+contains only numbers — so a hand-typed count cannot quietly join the static group, which is the drift
+the whole mechanism exists to prevent — and another asserts the version badge equals
+`pricebook.__version__`, which is the specific staleness being replaced.
+
+#### One deviation from the spec, and why
+
+The spec's README points at the Pages URL, and Pages does not exist until the next unit — so the
+link would 404 on a public repo for however long that took. The "live status" line points at the
+in-repo status page instead, which exists today and is drift-gated; the Pages unit swaps that one line
+for the site URL. Nothing broken at any point, and the spec's ordering (README first) is kept.
+
 ## [0.96.0] — 2026-12-02
 
 ### T94 · re-audit #11's remediation, and a gate so a held document's filename cannot be tracked
