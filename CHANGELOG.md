@@ -6,6 +6,55 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.98.0] — 2026-12-03
+
+### T96 · the `tests` gate runs parallel — and the measurement moved the lever
+
+Bernardo asked for the CI test step cut. It is cut, the suite is green under parallel execution, and
+the interesting part is that **measuring it first changed both the mechanism and the expectation.**
+
+#### What the before-measurement actually said
+
+The brief was "the `tests` step takes ~15 min". Read off CI rather than assumed, the last green run
+gives `tests` at **520s (ubuntu) / 597s (windows)** and `slow` at **219s / 248s** — so ~15 min is the
+whole **Windows job**, and the two test steps together are **89% of wall-clock**. Since `slow` may
+never be parallelised (§9's isolation rule — a reading under contention measures contention), the
+honest ceiling for this unit was always about a third of the job, not two thirds.
+
+#### `--dist loadfile`, because the default lost the race
+
+`-n auto` defaults to `--dist load`, which distributes test-by-test — so one module's tests land on
+different workers and **each worker re-pays that module's fixtures**. `test_timer_option.py` carries a
+~20s first-passage simulation fixture across 28 tests, and duplicating it costs more than the
+parallelism returns. On ten cores: serial **223.1s**, `load` **194.8s** (1.15×), `loadfile`
+**169.5s** (1.32×).
+
+#### The ceiling is one file, and it is not negotiable
+
+That same file is **162s of the 223s serial critical path — 70%**. Under `loadfile` it owns a worker
+for its full duration, so 169.5s is within 5% of this suite's floor and **no worker count goes
+below it.** The remaining cost is that file's oracle: a ledgered `slow-test-exempt` first-passage
+simulation whose comment already says the simulation *is* the cost. §9 forbids trading an oracle for
+the clock, so it stays, and the clause now records the ceiling so the next person does not re-derive
+it.
+
+`tests/tooling/` runs **serial** — those tests read and write the repo tree and run git (the locators
+gate plants a seeded leak at a tracked path, the mutation sweep rewrites `src/` in place, the status
+generator writes `docs/`), and two workers doing that interfere in a way that reads as a flake. The
+floor still comes from `--collect-only` over the full collection, which xdist does not change.
+
+**The suite staying green under parallel execution is the standing validation of §3's statelessness** —
+pure `price()`, frozen inputs, per-test MC seeds, no ambient clock. A parallel-only failure would be a
+hidden-state defect to fix, not to serialise around. Nothing flaked.
+
+#### The CI rider, ruled in
+
+`concurrency: {group: github.ref, cancel-in-progress: true}` — two pushes in quick succession no
+longer both run to completion, which matters when a Windows job is 15–20 minutes. Scoped to the ref,
+so `main`'s post-merge run is never cancelled by a branch push. That post-merge run is **kept** even
+when it re-verifies an identical tree: cheap insurance against a semantic conflict when `main` has
+moved.
+
 ## [0.97.0] — 2026-12-03
 
 ### T95 · the README, and three numbers that cannot go stale
