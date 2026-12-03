@@ -47,6 +47,28 @@ floor still comes from `--collect-only` over the full collection, which xdist do
 pure `price()`, frozen inputs, per-test MC seeds, no ambient clock. A parallel-only failure would be a
 hidden-state defect to fix, not to serialise around. Nothing flaked.
 
+#### What CI actually says, once the comparison is paired and controlled
+
+A first pass read the new `tests` step against the *previous* runs and said ubuntu −18% and windows
+**+5.5% slower** — a result I nearly reported. It was an artefact of comparing across days: eight
+historical serial samples range **349–635s** on ubuntu and **418–750s** on windows (~1.8× spread),
+while two parallel samples taken minutes apart agree to **0.7%**. The runners are not noisy within a
+window; they are noisy *across* windows. **A historical baseline measures the calendar.**
+
+So the baseline was re-taken by re-running the previous (serial) commit in the same window, and
+divided by the unchanged **`slow`** step as a per-run speed proxy:
+
+| | serial, same window | parallel (2 samples) | raw | controlled |
+|---|---|---|---|---|
+| ubuntu `tests` | 633s | 424, 427 → 425s | 1.49× | **1.20×** |
+| windows `tests` | 735s | 630, 642 → 636s | 1.16× | **1.16×** |
+
+The control is what keeps this honest: ubuntu's `slow` read 264s serial against 212s parallel, so
+those runners were **1.25× faster** — the flattering 1.49× is mostly machine, and 1.20× is the
+change. Windows `slow` read 305s against 307s, the same machine speed, so its 1.16× stands as
+measured. Roughly **100–200s off a 12–17 minute job**, which is what a two-core runner can give when
+70% of the critical path is one irreducible file.
+
 #### The CI rider, ruled in
 
 `concurrency: {group: github.ref, cancel-in-progress: true}` — two pushes in quick succession no
