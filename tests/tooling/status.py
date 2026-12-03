@@ -15,7 +15,10 @@ rows around it. Refreshing the curated half is a re-audit job (§9's (4) pass).
 copyrighted. This page is tracked and may later render publicly, so it carries counts and module
 names and no formula, source line or transcription — asserted by its own test, not merely intended.
 
-Run `python tests/tooling/status.py --write` to regenerate.
+Run `python tests/tooling/status.py --write` to regenerate — and run it **after** bumping
+`TEST_FLOOR`, not before: the page reads the floor from `verify.py`, so regenerating first bakes in
+the old count. The drift gate catches the mistake rather than letting it ship (it did, at T94), but
+the order saves a round trip.
 """
 
 from __future__ import annotations
@@ -255,17 +258,67 @@ def survey(
     )
 
 
+def verification_counts(root: Path) -> tuple[int, int, int]:
+    """`(tests floored, `verify.py` gates, whole-tree re-audits)` — all three PARSED, not typed.
+
+    These three sat in the page's **curated** half and went stale there (read ~3,250 / 11 / 8 against
+    3,616 / 13 / 11 by T94), which is the §7 guarded-vs-folklore line applied to the status page: a
+    count the drift gate cannot see is folklore however carefully it was written. Moved here at T94.
+
+    Each reads the artifact that already owns the fact, so there is one source of truth per count and
+    not a second copy to drift:
+
+    * the **test floor** from `verify.py`'s `TEST_FLOOR`, which the floor rule keeps equal to the
+      measured count at each stamp (running the suite to count it would make this generator cost
+      four minutes);
+    * the **gates** from the charter §9 list, read with the *same* expression `verify.py gates` uses
+      to check that list against `ci.yml` — so a gate added without wiring is caught by that gate
+      rather than miscounted here;
+    * the **re-audits** from `docs/audit_log.md`'s own table rows.
+    """
+    floor = re.search(r"^TEST_FLOOR = (\d+)$", (root / "verify.py").read_text(), re.M)
+    if floor is None:
+        raise AssertionError("verify.py no longer declares TEST_FLOOR — the test count cannot be derived")
+    charter = re.search(
+        r"- \*\*`verify\.py`\*\*:(.*?)\. CI runs", (root / "CLAUDE.md").read_text(), re.S
+    )
+    if charter is None:
+        raise AssertionError("CLAUDE.md §9 no longer opens its gate list as `verify.py` expects")
+    # `ruff` and `pyright` are standalone CI steps, not `verify.py` subcommands (§9 says so), so the
+    # count is of the subcommands the charter lists minus those two.
+    gates = len(set(re.findall(r"`([a-z_]+)`", charter.group(1))) - {"ruff", "pyright"})
+    audits = len(re.findall(r"^\| #\d+ \(", (root / "docs" / "audit_log.md").read_text(), re.M))
+    return int(floor.group(1)), gates, audits
+
+
 def mechanical_rows(
     root: Path,
     classes: dict[str, str] | None = None,
     greek_prefixes: dict[str, str] | None = None,
     risk_modules: dict[str, str] | None = None,
+    counts: tuple[int, int, int] | None = None,
 ) -> list[str]:
-    """The generated block: counts and inventories, no judgement and no source content."""
+    """The generated block: counts and inventories, no judgement and no source content.
+
+    `counts` is `(tests, gates, re-audits)` and is **passed in rather than derived here**, because
+    those three come from repo-root artifacts while everything else on this page is walked out of the
+    package tree `root` points at. Deriving them from `root.parents[1]` would make this function
+    assume a repo layout it is not given, which broke every known-answer test in one go — those build
+    a synthetic *package*, not a synthetic repo. `None` omits the row, which is what a synthetic tree
+    wants; `main` always supplies it, and the drift gate compares the committed page against that.
+    """
     inventory = survey(root, classes, greek_prefixes, risk_modules)
     lines = [
         "### Inventory — derived from the tree, regenerated and drift-gated",
         "",
+    ]
+    if counts is not None:
+        tests, gates, audits = counts
+        lines.append(
+            f"- **Verification:** **{tests}** tests (floored in CI), **{gates}** `verify.py` gates "
+            f"plus `ruff` and `pyright`, mutation-swept; **{audits}** whole-tree re-audits"
+        )
+    lines += [
         f"- **Models:** {inventory.models}",
         f"- **Engines:** {inventory.engines}, dispatching **{inventory.registry_pairs}** "
         "`(product, model)` pairs",
@@ -341,13 +394,14 @@ def render(
     classes: dict[str, str] | None = None,
     greek_prefixes: dict[str, str] | None = None,
     risk_modules: dict[str, str] | None = None,
+    counts: tuple[int, int, int] | None = None,
 ) -> str:
     """The page: the template's curated region verbatim, the generated region regenerated.
 
     Idempotent by construction — there is no timestamp in the generated region, because a page that
     changed on every run would make the drift gate assert nothing.
     """
-    generated = "\n".join(mechanical_rows(root, classes, greek_prefixes, risk_modules))
+    generated = "\n".join(mechanical_rows(root, classes, greek_prefixes, risk_modules, counts))
     block = f"{GENERATED_START}\n{generated}\n{GENERATED_END}"
     if GENERATED_START in template and GENERATED_END in template:
         head, rest = template.split(GENERATED_START, 1)
@@ -360,7 +414,7 @@ def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[2]
     page = root / "docs" / "STATUS.md"
     current = page.read_text() if page.exists() else ""
-    fresh = render(root / "src" / "pricebook", current)
+    fresh = render(root / "src" / "pricebook", current, counts=verification_counts(root))
     if "--write" in argv:
         page.write_text(fresh)
         print(f"wrote {page.relative_to(root)}")
