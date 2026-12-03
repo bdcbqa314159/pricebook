@@ -726,6 +726,31 @@ unconditionally only for the fraction.)*
   **the gate's first run caught the other two**, which is the argument for gating a discipline rather
   than restating it. It keys on the header status and the citations, never the prose body: a gate
   that parsed narrative could not be falsified.
+- **No filename or local path of a held document appears in a tracked file — a held source is referred
+  to by TITLE and AUTHOR only** (ruled by Bernardo in the build channel, 2026-12-02; the register
+  records *what* is held and its status, §7 above, never *where the file sits*). A filename is a
+  **provenance leak, not a citation**: it can reveal where a copy came from, what it was renamed to, and
+  what else sits beside it — information the citation neither carries nor needs, and which drifted in
+  only because a path is the convenient thing to paste (one shadow-library filename sat in
+  `references.md` for 286 commits before it was caught). Title + author is the whole of what a reader or
+  a gate needs to resolve a key. **Statically decidable, so gateable by §9's own boundary** (unlike the
+  dynamic τ=1 degeneracy, rightly declined at T37) — and gated rather than left a habit, since a habit
+  is what let it drift. **The gate's shape, measured not guessed** (a naive `.pdf` scan false-flags 13
+  `norm.pdf(` density-function calls, and a gate needing an exemption list cannot fail — the §9 defect):
+  (a) a **document extension** (`.pdf`/`.djvu`/`.epub`/…) in a **documentation file** (`*.md`/`*.bib`/
+  `*.tex`/`*.txt`) is a filename — scoping by file type puts `norm.pdf(` out of range *by construction*,
+  no list; (b) a quoted string containing `/` **and** a document extension, anywhere, catches a filename
+  buried in a docstring without touching attribute access; (c) no home-directory path (`/Users/`,
+  `/home/`) and no held-documents directory, in any tracked file. The accepted cost of (a)'s type-scope:
+  a *bare* document filename with no path inside a `.py` docstring would slip — the right trade against
+  an exemption list. The `.gitignore` source patterns stay (they keep the files out), and the §8
+  `stock:` headers stay untouched: those name *code* ancestors, never documents. Wired per §9 (named
+  here, invoked in `ci.yml`, agreeing under `verify.py gates`); built in the re-audit #11 remediation
+  tranche, the clause and its enforcement landing together so the charter never states a gate that does
+  not run. *(Code proposed the gate shape; ruled by Cowork 0508. The live tree was already scrubbed at
+  `69298e0` — 16 locators across `references.md`, `references.bib` and five other docs reduced to "held
+  locally, gitignored"; two cosmetic residues — a vestigial "Locator:" label and a dangling "Held at" —
+  are tidied in the same tranche.)*
 
 ---
 
@@ -762,7 +787,8 @@ unconditionally only for the fraction.)*
 ## 9. Gates, branches, flow
 
 - **`verify.py`**: `acyclic` · `layers` · `fields` · `debt` · `version` · `provenance` ·
-  `references` · `gates` · `conventions` · `audit_log` · `slow` · `tests` (floored) · `ruff` · `pyright`. CI runs ubuntu + windows, Python 3.12.
+  `references` · `gates` · `conventions` · `audit_log` · `locators` · `slow` · `tests` (floored) ·
+  `ruff` · `pyright`. CI runs ubuntu + windows, Python 3.12.
   The last two are **standalone** steps rather than `verify.py` subcommands, and tranche 42b
   extended the `gates` gate to require `ci.yml` to invoke them too — until then they could be
   deleted and nothing would notice, the §9 empty-gate defect one category wider. *pytest* is not

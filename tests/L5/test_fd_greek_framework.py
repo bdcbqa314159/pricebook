@@ -45,7 +45,7 @@ from pricebook.foundation.day_count import DayCountConvention
 from pricebook.foundation.money import Currency, Money
 from pricebook.foundation.results import PricingFailure
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
-from pricebook.risk.bumps import equity_spot_bump
+from pricebook.risk.bumps import curve_bump, equity_spot_bump
 from pricebook.market.equity import DividendSchedule, EquityAsset, EquityUnderlying
 from pricebook.models.equity_black import EquityBlackModel
 from pricebook.products.equity_option import EquityOptionKind, EuropeanEquityOption
@@ -384,6 +384,28 @@ def test_a_model_carrying_NO_MARKET_is_refused_BY_THE_SPOT_BUMP_with_a_reason():
 
     with pytest.raises(TypeError, match="no MarketSnapshot"):
         finite_difference_greek(_option(), _NoMarket(), _bump, 0.01)
+
+
+def test_the_CURVE_bump_reaches_the_SAME_single_home_which_is_its_second_killer_T94():
+    """A second, independent killer for `_market_of` (T94: the sweep read **one**).
+
+    The test above reaches the guard through a *spot* bump; this reaches it through a *curve* bump,
+    so deleting either test leaves the guard covered — which is the point, since a single-killer
+    oracle on a shared helper reopens the hole for all four of its callers at once (§9).
+
+    It also pins the **caller's own wording**, which is what single-homing a guard must not
+    single-home: `_market_of` takes what-cannot-be-bumped as an argument precisely so the four
+    refusals stay distinguishable (§4's refusal-oracle clause).
+    """
+
+    class _NoMarket:
+        volatility = VOL
+
+    with pytest.raises(TypeError, match="so its curves cannot be bumped"):
+        curve_bump(_NoMarket(), 0.0001)
+    # and the spot bump's wording differs, so the two callers are separable
+    with pytest.raises(TypeError, match="so its spot cannot be bumped"):
+        equity_spot_bump(ACME)(_NoMarket(), 0.01)
 
 
 def test_a_model_that_is_NOT_A_FROZEN_DATACLASS_is_refused_with_a_reason():

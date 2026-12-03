@@ -62,7 +62,8 @@ from pricebook.market.equity import EquityAsset
 from pricebook.models.equity_black_mc import EquityBlackMonteCarloModel
 from pricebook.products.equity_option import EuropeanEquityOption
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.risk.bumps import FactorNotApplicable, _rebuilt, equity_spot_bump
+from pricebook.foundation.perturbation import checked_step
+from pricebook.risk.bumps import FactorNotApplicable, _market_of, _rebuilt, equity_spot_bump
 from pricebook.risk.finite_difference import Bump
 
 
@@ -80,8 +81,7 @@ def book_greek(
     risk number that silently omits a position, which is worse than no number (§3.4's reasoning, one
     layer up, as `position_value` already applies to the mark).
     """
-    if not math.isfinite(size) or size == 0.0:
-        raise ValueError(f"a bump size must be finite and non-zero, not {size}")
+    checked_step(size)
     models = resolve_models(request)
     if isinstance(models, PricingFailure):
         return models
@@ -114,8 +114,7 @@ def bucketed_curve_greek(
     together catch the two ways a decomposition goes wrong: losing the total, and misattributing
     within it.
     """
-    if not math.isfinite(size) or size == 0.0:
-        raise ValueError(f"a bump size must be finite and non-zero, not {size}")
+    checked_step(size)
     pillars = _pillars(request)
     if isinstance(pillars, PricingFailure):
         return pillars
@@ -142,8 +141,7 @@ def paired_book_mc_greek(
     of the module docstring's table: taking the standard errors first and combining them is wrong in
     both directions, and understates precisely when a book's trades move together.
     """
-    if not math.isfinite(size) or size == 0.0:
-        raise ValueError(f"a bump size must be finite and non-zero, not {size}")
+    checked_step(size)
     models = resolve_models(request)
     if isinstance(models, PricingFailure):
         return models
@@ -194,6 +192,12 @@ def _pillars(request: PricingRequest) -> tuple[float, ...] | PricingFailure:
     models = resolve_models(request)
     if isinstance(models, PricingFailure):
         return models
+    if not request.position.trades:
+        # An EMPTY book has **nothing** to bucket, which is not the same as being unable to bucket it:
+        # no trades means no risk, and zero everywhere is the right answer rather than a refusal.
+        # F-11.6's rule distinguishes *cannot bucket* from *bucketed and flat*; execution surfaced
+        # this third case, which the ruling did not cover and an empty-book oracle already pinned.
+        return ()
     for trade, model in zip(request.position.trades, models):
         market = getattr(model, "market", None)
         currency = getattr(getattr(trade.product, "notional", None), "currency", None)
@@ -202,19 +206,18 @@ def _pillars(request: PricingRequest) -> tuple[float, ...] | PricingFailure:
         curve = market.curves.discount(currency)
         if isinstance(curve, DiscountCurve):
             return curve.times
-    return ()
+    return PricingFailure(
+        "no trade in the book resolves to a curve carrying zero-rate pillars, so this book cannot be "
+        "bucketed — an empty decomposition would read as 'flat at every pillar', which is a number, "
+        "while the parallel rho refuses the same book outright (F-11.6)"
+    )
 
 
 def _pillar_bump(pillar: float) -> Bump:
     """A model bump that moves one pillar of the model's own curve."""
 
     def bump(model: object, size: float) -> object:
-        market = getattr(model, "market", None)
-        if market is None:
-            raise TypeError(
-                f"{type(model).__name__} carries no MarketSnapshot, so its curve pillars cannot be "
-                "bumped — §3 invariant 2 makes the market the model's own"
-            )
+        market = _market_of(model, "its curve pillars")
         return _rebuilt(model, market=bumped_pillar(market, pillar, size))
 
     return bump

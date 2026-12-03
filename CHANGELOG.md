@@ -6,6 +6,142 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.96.0] — 2026-12-02
+
+### T94 · re-audit #11's remediation, and a gate so a held document's filename cannot be tracked
+
+Re-audit #11 found **zero `src` defects, the eleventh running** — all five findings were
+test/tooling/hygiene. They are closed here under one stamp, alongside the §7 no-locators clause's
+gate.
+
+#### `verify.py locators` — the eleventh gate, and it caught its author within the hour
+
+No filename or local path of a held document may appear in a tracked file; a source is cited by
+**title and author**. The rule is statically decidable, so §9 says gate it rather than remember it.
+Three measured rules, because a naive `.pdf` scan false-flags thirteen `norm.pdf(` density calls and
+a gate needing an exemption list cannot fail: a document extension inside a documentation file, a
+quoted string carrying both a `/` and a document extension, and no home-directory or
+held-documents path anywhere. The discriminator took three attempts — a `\w` stem class rejected
+a name carrying a parenthesised author suffix, and the looser `[^\s.]` read a bare backtick as a
+stem — and both over-reaches are now pinned by test (which assembles its examples at runtime, so the
+suite publishes no such name either). Its first act was to fail the incomplete scrub that preceded it, because that scrub had been
+verified against the **working tree** rather than against what git tracks.
+
+#### Two guards that were correct and untested, and three oracles that could not say which guard refused
+
+The pillar bump's curve-handle narrowing and `paired_mc_spot_greek`'s settled-trade branch were both
+right and both unreached by any fixture. Reaching them exposed a second, subtler problem: all three
+curve-handle refusals share the phrase *"no zero-rate pillars to shift"*, and the parallel bump's
+message continues *"in parallel"* — so the pre-existing oracle matching the bare phrase would have
+passed under a mutation that bypassed its guard and let the pillar guard answer instead. The
+distinguishing words were in the messages all along; only the oracles were loose. Each now names
+**which** guard refused, and asserts the shared prefix as its premise so the discriminator is proven
+necessary rather than assumed.
+
+#### A step and a shift disagree about zero, so they are two atoms and not one with a flag
+
+Ten sites hand-wrote one of two predicates — five *step* validators and five *shift* validators.
+A step is a difference quotient's denominator, so zero is refused; a shift is applied and never
+divided by, so zero is the **identity perturbation** and allowed. `checked_step` / `checked_shift`
+in a new L0 module single-home both, with each caller's wording riding in as an argument so the ten
+refusals stay distinguishable — single-homing a guard must not single-home its diagnostic.
+
+#### Six copies of one three-way dispatch, where the invariant-6 half is the one that goes missing
+
+`analytic_greeks` unwrapped `_prepare` six times: propagate a `PricingFailure`, return **zero** for a
+settled option, otherwise compute. The zero branch is the one no ordinary fixture reaches, so a
+seventh copy returning a *failure* for a settled trade would have read as working. `_on_prepared`
+makes it one branch, one place a mutation can be aimed at, and one fixture.
+
+#### F-11.6 — the one `src` defect, found by reasoning about a zero-killer rather than by the sweep
+
+The sweep was clean across 59 mutations. The *remediation* was not: fixing F-11.2's zero-killer
+turned up why it had no killers, and the answer was a live defect. `bucketed_curve_greek` returned
+`{}` — "flat at every pillar" — on a book whose discount handle carries no zero-rate pillars, while
+`book_greek(curve_bump)` on that **same** book refuses. So the key-rate decomposition confidently
+reported no exposure anywhere where the parallel rho declined to answer, and the invariant its own
+docstring states — the buckets sum to the parallel rho — could not even be evaluated, one side having
+no number. `_pillars` now returns the `PricingFailure` it was already typed for.
+
+The method lesson is the useful part: **a zero-killer guard's first question is whether the public
+surface reaches it at all**, not "add a fixture". A fixture that reached the narrowing by a non-public
+route would have papered over this.
+
+Three things execution then corrected, none of which reading had caught:
+
+- **The two-way split is three-way.** *Cannot bucket* refuses and *bucketed-and-flat* answers — but an
+  **empty book** has nothing to bucket, and zero is the right answer. The first fix refused it and
+  T93's capstone oracle failed within seconds, which is a good oracle doing its job on a new change.
+- **The narrowing was already publicly reachable**, via a *mixed* market: `_pillars` needs only one
+  `DiscountCurve` to produce pillars, so a real discount curve plus a stub **projection** gives the
+  bucketing pillars to bump and a handle it cannot shift. Independent of F-11.6, measured rather than
+  assumed. The narrowing now has three killers against the zero the re-audit found.
+- **`book_risk` raises rather than refusing** on such a book: the parallel rho is computed first and
+  the narrowing's `TypeError` is deliberate (T90), so F-11.6's refusal is reachable from the bucketing
+  function and not through the report. A function typed `-> BookRisk | PricingFailure` raising is now
+  pinned by test and raised as a design question rather than settled here.
+
+#### The three status counts move to the side the drift gate can see
+
+`STATUS.md` claimed "~3,250 tests, 11 structural gates, 8 whole-tree re-audits" against 3,623 / 13 /
+11. They had been written into the page's **curated** half, where the drift gate cannot reach them —
+§7's guarded-versus-folklore line, applied to the page that exists because a hand-drafted one went
+stale in hours. Each count now comes off the artifact that owns the fact: the floor from
+`verify.py`, the gates from §9's list read with the *same* expression `verify.py gates` uses against
+`ci.yml`, the re-audits from `audit_log`'s own rows. They are an explicit argument to the generator
+rather than derived from an assumed repo layout — deriving them broke all six known-answer tests at
+once, since those build a synthetic *package*, not a synthetic repo — and the parser has its own
+known-answer tests, including that it **refuses rather than returning zero** when an owner changes
+shape, since a `0` would read as a real answer.
+
+#### A `slow`-gate failure with a lossless way out, which §9 asks you to look for first
+
+The locators file then failed the `slow` gate at 10.7s against a 10.0s ceiling, and §9 asks for a
+lossless reduction before an exemption. There was one: each seeded-leak case re-scanned all ~800
+tracked files to ask whether the gate rejects one planted line, which is incidental cost rather than
+oracle power. The gate's file set is now a parameter defaulting to every tracked file, so a pattern
+case reads only the file it planted, since the *domain* claim the planted-and-indexed file used to
+carry implicitly is now its own test, asserting both halves: an untracked leak is invisible to the
+gate and a tracked one is not.
+
+**That reduction was not enough, and I only found out because CI said so.** It took the file from
+10.5s to 3.4s locally and I called it comfortable; CI measured **10.3s on ubuntu and 11.9s on
+Windows** and failed the gate on both. §9 says in as many words that a local re-time is not the
+measurement — and this is the second time in this arc it has had to say it. Two further reductions,
+both lossless: three of the six remaining whole-tree scans were **duplicate** `locators() == []`
+assertions on the same committed tree that one test already owns, so the others keep their premises
+and drop the restatement; and the gate itself now skips the per-line loop for any file whose text
+contains no document suffix, no held-documents directory name and no home-root segment — a
+**provable superset** of all four patterns, which takes 478 files line-scanned down to 13.
+
+That superset is an argument about four regexes, which is exactly the reasoning this project declines
+to accept in place of a measurement, so it has its own oracle: it walks every tracked file the filter
+skips and asserts that none of the four patterns matches any of its lines (465 skipped, 0 with a
+finding), and asserts the premise too — the filter must skip most of the tree and keep some, since one
+that skipped nothing would pass vacuously and one that skipped everything would gate nothing. That
+test deliberately pays the full unfiltered cost. A lossless reduction is welcome; trading away the
+oracle that proves it lossless is not.
+
+#### The sweep's own flag, acted on rather than recorded
+
+Every one of the six mutations dies (applied 6/6, killed 6, survived 0) — but four died to a
+**single** test, which §9 flags because a later test deletion reopens the hole with the suite still
+green. Each got a second killer through a different route rather than a restatement: the curve bump
+reaching the same shared guard as the spot bump, the narrowing's *projection* call site, and the
+zero-shift contract asserted at a real call site rather than only in its atom's unit test.
+
+The fourth is the one worth writing down, because the first attempt at it **failed and the count is
+how I found out.** A book-level settled fixture was added on the assumption that
+`paired_book_mc_greek` routes through the single-trade entry point; it does not — it reaches
+`per_path_payoffs` directly — so the mutation survived it and the count stayed at one. Reasoning
+about coverage is what counting exists to replace. The second killer that works takes the guard from
+the **other side of invariant 6's boundary**: one fixture expires *on* the valuation date, one a year
+before, and a companion mutation narrowing `is_historical` to a strict `<` measures that the pair
+separates them — it dies to the boundary fixture alone, which is inherent, since exactly one input
+distinguishes `>` from `>=`. T24 found that same flipped boundary to be a 41% mispricing elsewhere.
+The book-level fixture is kept: it covers the book path's own settled behaviour, which nothing else
+did. It is simply not the thing it was written to be.
+
 ## [0.95.0] — 2026-12-02
 
 ### T93 · R2.5 — the second order, and the risk-a-book capstone: R2 closes

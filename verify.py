@@ -39,12 +39,11 @@ from __future__ import annotations
 
 import argparse
 import ast
-import json
-import os
 import re
 import subprocess
 import time
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -299,12 +298,12 @@ STOCK = ROOT / "_stock"
 # The committed test floor (the floor rule, CLAUDE.md 6 second clause; ruling:
 # docs/handoffs/rulings_floor_rule.md). CI is RED below it. A slice that adds a test
 # tier raises this in the same commit. First value = the restart's measured 366.
-TEST_FLOOR = 3591
+TEST_FLOOR = 3624
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
                           "references", "version", "slow", "tests", "gates",
-                          "conventions", "audit_log"})
+                          "conventions", "audit_log", "locators"})
 
 #: A `stock:` value naming no path — a module built fresh, with no stock ancestor. The
 #: common case under the new model, so it must be expressible rather than fudged.
@@ -789,6 +788,131 @@ def audit_log() -> list[str]:
     return problems
 
 
+def _tracked_files() -> list[Path]:
+    """Every file git tracks, so the gate's domain is exactly what gets published."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
+    return [ROOT / name for name in listing.stdout.split("\0") if name]
+
+
+#: Document extensions whose appearance in a DOCUMENTATION file is a filename rather than an
+#: attribute access. Scoping by file type is what keeps `norm.pdf(` out of range by construction.
+_DOCUMENT_SUFFIXES = ("pdf", "djvu", "epub", "mobi", "chm")
+_DOC_FILE_SUFFIXES = (".md", ".bib", ".tex", ".txt")
+#: The held-documents directory and the home-directory roots, each matched **as a path** — that is,
+#: requiring a following path segment. The distinction is what lets this gate pass on a tree that
+#: DOCUMENTS it: the charter's clause and this module both name these patterns in prose, and a gate
+#: that flagged its own definition would need an exemption list for itself, which is the §9 defect it
+#: exists to avoid. A naked prefix in prose is a description; a prefix with a segment after it is a
+#: path, and only the second is a leak.
+_HELD_DOCUMENTS_DIR = "NewDocuments"
+_HOME_ROOTS = ("Users", "home")
+
+
+def locators(paths: Iterable[Path] | None = None) -> list[str]:
+    """§7: no filename or local path of a held document appears in a tracked file.
+
+    A filename is a **provenance leak, not a citation** — it can reveal where a copy came from, what
+    it was renamed to, and what else sits beside it, none of which the citation carries or needs. The
+    register records *what* is held and its status, never where the file sits, and a held source is
+    referred to by title and author only (ruled by Bernardo, 2026-12-02).
+
+    Gated rather than left a habit because a habit is what let it drift: one shadow-library filename
+    sat in `references.md` for 286 commits. Statically decidable, which is §9's own boundary for
+    gating a discipline where the dynamic τ=1 degeneracy was rightly declined at T37.
+
+    **The three rules, shaped by measurement rather than guesswork.** A naive scan for `.pdf` across
+    all tracked files false-flags **13** `norm.pdf(` density-function calls in the test suite, and a
+    gate needing an exemption list for those cannot fail — the §9 defect. So:
+
+    * **(a)** a document extension inside a *documentation* file is a filename. Scoping by file type
+      puts attribute access out of range **by construction**, with no exemption list.
+    * **(b)** a quoted string containing `/` **and** a document extension, in *any* file — which
+      catches a filename buried in a docstring without touching `norm.pdf(`.
+    * **(c)** no home-directory path and no held-documents directory, in any tracked file.
+
+    The accepted cost of (a)'s type-scope is stated rather than hidden: a **bare** document filename,
+    with no path, inside a `.py` docstring would pass. That is the deliberate trade against an
+    exemption list — and (b) catches the same filename the moment it carries a directory.
+
+    `.gitignore`'s source patterns are exempt from (a) by their own nature: they are the mechanism
+    that keeps the documents untracked, and naming an extension in an ignore rule reveals nothing.
+
+    `paths` exists for the seeded-leak tests and defaults to **every tracked file**, which is the
+    gate's real domain. Scanning the whole tree costs ~0.56s, and a suite that plants one leak per
+    case paid it per case — which is incidental cost, not oracle power, and it pushed the file over
+    the `slow` ceiling. The *domain* claim (the gate reads what git tracks, and an untracked file is
+    invisible to it) is asserted by its own pair of whole-tree tests rather than ridden along on
+    every pattern case. §9 asks for a lossless reduction before an exemption, and this is one: the
+    same cases, the same assertions, the files each case does not concern left unread.
+    """
+    problems = []
+    suffixes = "|".join(_DOCUMENT_SUFFIXES)
+    # `(?!\()` is the whole of why `norm.pdf(` is not a filename: a document extension followed by an
+    # open paren is a CALL, never a name. Principled rather than exempted — it holds for any such pair.
+    # A filename has a STEM, so the character before the dot must not be whitespace: `book.pdf` and
+    # `Title (Author).pdf` match, while a bare extension list (`.pdf .djvu .epub`) does not — the
+    # latter *describes* extensions, which any document explaining this gate must contain. Found when
+    # the gate rejected its own tranche spec, and the first attempt (requiring a word character) was
+    # too strict: a real filename may end in `)` before the extension, which the seeded-leak test
+    # caught immediately. Fixing the rule beats exempting the documents that discuss it.
+    doc_pattern = re.compile(r"[\w)(,.'\u2019 -]*[\w)]\.(?:" + suffixes + r")\b(?!\()")
+    quoted_path = re.compile(
+        r"['\"`][^'\"`\n]*/[^'\"`\n]*\.(?:" + suffixes + r")\b"
+    )
+    # matched as PATHS: a following segment is required, so the prose that names them does not trip
+    documents_dir = re.compile(re.escape(_HELD_DOCUMENTS_DIR) + r"/\S")
+    home_path = re.compile(r"/(?:" + "|".join(_HOME_ROOTS) + r")/[\w.-]+")
+    # A cheap pre-filter, and it is a **provable superset** rather than a heuristic: every one of the
+    # four patterns above requires a document suffix, the held-documents directory name, or a
+    # home-root segment, so a file whose text contains none of the three cannot match any of them and
+    # the per-line loop can be skipped. It is the per-line loop that costs: ~800 tracked files × four
+    # searches per line, and almost every file is clean. Added at T94 when the file's own test took
+    # 11.9s against the `slow` gate's 10s ceiling **on CI** (3.4s locally — §9 says CI is the
+    # measurement, which I had to be shown twice).
+    cheap = re.compile(
+        r"\.(?:" + suffixes + r")|" + re.escape(_HELD_DOCUMENTS_DIR)
+        + r"|/(?:" + "|".join(_HOME_ROOTS) + r")/"
+    )
+    for path in _tracked_files() if paths is None else paths:
+        if path.name == ".gitignore" or not path.is_file():
+            continue
+        try:
+            text = path.read_text()
+        except (UnicodeDecodeError, OSError):
+            continue
+        if cheap.search(text) is None:
+            continue
+        rel = path.relative_to(ROOT)
+        for number, line in enumerate(text.splitlines(), 1):
+            if path.suffix in _DOC_FILE_SUFFIXES:
+                found = doc_pattern.search(line)
+                if found is not None:
+                    problems.append(
+                        f"{rel}:{number} names a held document's filename "
+                        f"({found.group(0).strip()!r}) — §7: title and author only"
+                    )
+            quoted = quoted_path.search(line)
+            if quoted is not None:
+                problems.append(
+                    f"{rel}:{number} carries a document path in a string literal "
+                    f"({quoted.group(0)!r}) — §7: the register records what is held, not where"
+                )
+            if documents_dir.search(line) is not None:
+                problems.append(
+                    f"{rel}:{number} names a path into the held-documents directory — §7: a path to "
+                    "the sources reveals provenance the citation does not need"
+                )
+            home = home_path.search(line)
+            if home is not None:
+                problems.append(
+                    f"{rel}:{number} carries a home-directory path ({home.group(0)!r}) — §7: a local "
+                    "path is never part of the record"
+                )
+    return problems
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -805,6 +929,7 @@ def main() -> int:
     sub.add_parser("gates")
     sub.add_parser("conventions")
     sub.add_parser("audit_log")
+    sub.add_parser("locators")
     sub.add_parser("all")
     args = ap.parse_args()
 
@@ -815,6 +940,7 @@ def main() -> int:
         "provenance": provenance, "references": references, "version": version,
         "slow": slow_tests, "gates": gates, "conventions": conventions,
         "audit_log": audit_log,
+        "locators": locators,
     }
     if args.cmd == "all":
         # `slow` re-runs every file separately, so it is NOT in `all` — CI calls it once,

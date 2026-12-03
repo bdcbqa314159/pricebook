@@ -37,6 +37,7 @@ factor the price does not read would be a vector of zeros wearing a greek's name
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -50,7 +51,7 @@ from pricebook.foundation.schedule import CouponSchedule
 from pricebook.foundation.tenor import Tenor
 from pricebook.foundation.time_measure import TimeMeasure
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
-from pricebook.market.bump import bumped_pillar
+from pricebook.market.bump import bumped_pillar, bumped_zero_rates
 from pricebook.market.curve_set import ProjectionKey
 from pricebook.market.equity import EquityAsset, EquityUnderlying
 from pricebook.models.black_mc import MonteCarloConfig
@@ -63,7 +64,12 @@ from pricebook.products.position import Position
 from pricebook.products.pricing_request import PricingRequest
 from pricebook.products.trade import Trade, TradeDirection
 from pricebook.risk.analytic_greeks import equity_option_delta
-from pricebook.risk.book_greeks import book_greek, bucketed_curve_greek, paired_book_mc_greek
+from pricebook.risk.book_greeks import (
+    _pillars,
+    book_greek,
+    bucketed_curve_greek,
+    paired_book_mc_greek,
+)
 from pricebook.risk.bumps import curve_bump, equity_spot_bump
 
 VAL = date(2026, 1, 15)
@@ -301,6 +307,236 @@ def test_the_SINGLE_PILLAR_bump_moves_exactly_ONE_pillar_and_its_neighbourhood()
     assert bumped.zero_rate(4.0) == base.zero_rate(4.0)
     # and inside them it moves, because the interpolation reaches
     assert bumped.zero_rate(1.5) > base.zero_rate(1.5)
+
+
+def test_a_handle_with_no_PILLARS_is_refused_by_the_PILLAR_bump_too_F_11_2():
+    """F-11.2: of the three curve-handle narrowings, this one had **no** fixture (killers 1/1/0).
+
+    T92 gave the parallel shift and the date roll a stub-handle fixture and missed the key-rate one —
+    so a mutation removing this narrowing survived. The refusal is also asserted to name **which**
+    guard fired: the parallel and pillar messages both contain *"pillars to shift"*, so an oracle
+    matching that phrase alone could not tell them apart (§4's refusal-oracle clause, latent here
+    because no fixture reached both until now).
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: _StubHandle()}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    with pytest.raises(TypeError, match="key-rate bucket") as caught:
+        bumped_pillar(market, 2.0, 0.001)
+    refusal = str(caught.value)
+
+    # The premise of the refusal oracle, asserted rather than assumed: the phrase a looser oracle
+    # would have matched is SHARED with the parallel-shift narrowing (which continues "shift in
+    # parallel"), so matching it would not have told the two refusals apart. "key-rate bucket" is
+    # the phrase only this guard carries.
+    assert "no zero-rate pillars to " in refusal
+    with pytest.raises(TypeError, match="no zero-rate pillars to ") as parallel:
+        bumped_zero_rates(market, 0.001)
+    assert "key-rate bucket" not in str(parallel.value)
+
+    # and the function's OTHER guard — an absent pillar — is a different exception entirely, so the
+    # two guards inside this one function were already separable
+    assert not isinstance(parallel.value, KeyError)
+
+
+def test_a_SETTLED_trade_contributes_ZERO_to_the_BOOK_S_paired_greek_T94():
+    """The book path's own settled handling — **not** `paired_mc_spot_greek`'s (measured, T94).
+
+    Written as F-11.3's second killer and it is not one: `paired_book_mc_greek` calls
+    `per_path_payoffs` directly and never routes through the single-trade entry point, so a mutation
+    of that entry point's guard survives this test. The sweep said so — one killer still — which is
+    the §9 argument for counting rather than reasoning about coverage.
+
+    It is kept because it covers something real that nothing else did: the **book-level**
+    consequence, which is that a settled trade must change neither the book's greek nor its band,
+    since it contributes no paths' worth of noise. The guard it exercises is T92's.
+    """
+    live = _option(strike=0.5 * SPOT, notional=1_000.0)
+    settled = replace(live, expiry=VAL)
+
+    alone = paired_book_mc_greek(_mc_request(_long(live)), ACME, 0.5)
+    with_settled = paired_book_mc_greek(_mc_request(_long(live), _long(settled)), ACME, 0.5)
+    assert isinstance(alone, MonteCarloEstimate), alone
+    assert isinstance(with_settled, MonteCarloEstimate), with_settled
+
+    # bit-identical, not merely close: the settled trade adds exactly 0.0 to every path's difference
+    assert with_settled.mean == alone.mean
+    assert with_settled.standard_error == alone.standard_error
+
+    # the premise, so the equality above is not two zeroes agreeing
+    assert alone.mean > 900.0, alone.mean
+
+
+def test_the_narrowing_is_reached_from_the_PUBLIC_surface_by_a_MIXED_market_F_11_2():
+    """F-11.2's second killer through the public entry point, which is the one a caller can trigger.
+
+    Measured rather than assumed, and the measurement corrected the ruling's stated reason: the
+    narrowing is **not** unreachable pending F-11.6: it needs a *mixed* market. `_pillars` only has to
+    find **one** `DiscountCurve` to produce pillars, so a real discount curve plus a stub **projection**
+    gives `bucketed_curve_greek` pillars to bump and a handle it cannot shift. An all-stub market is a
+    different case entirely — there `_pillars` short-circuits, which is F-11.6, and the narrowing is
+    never reached either before or after that fix.
+
+    So the two findings are independent, and both are worth having: F-11.6 stops `{}` from reading as
+    "flat", and this reaches the narrowing the way a caller would.
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    curve = DiscountCurve(TM, PILLARS, RATES)
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet(
+            {DISCOUNT: curve}, projections={ProjectionKey(USD, SIX_MONTH): _StubHandle()}
+        ),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option(notional=1_000_000.0)),)),
+        assignment={EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL)},
+        as_of=VAL,
+    )
+    # the premise: there ARE pillars to bump, so the refusal is the narrowing's and not F-11.6's
+    assert _pillars(request) == PILLARS
+
+    with pytest.raises(TypeError, match="key-rate bucket") as caught:
+        bucketed_curve_greek(request, 0.0001)
+    assert "ProjectionKey" in str(caught.value), str(caught.value)
+
+
+def test_a_book_it_CANNOT_BUCKET_is_REFUSED_not_answered_with_an_empty_dict_F_11_6():
+    """F-11.6: `{}` means "flat, no exposure anywhere", which is a number where a refusal belongs.
+
+    On a book whose discount handle carries no zero-rate pillars, the parallel `book_greek(curve_bump)`
+    **refuses** — so a key-rate decomposition answering `{}` on the *same* book is not a quieter
+    version of the same answer, it is a different and wrong one. The docstring invariant *"the buckets
+    must sum to the parallel rho"* cannot even be evaluated there: one side has no number.
+
+    The distinction the fix must preserve is asserted in the companion below: *cannot bucket* refuses,
+    while *bucketed and found nothing* still answers.
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: _StubHandle()}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option(notional=1_000_000.0)),)),
+        assignment={EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL)},
+        as_of=VAL,
+    )
+
+    # the premise: the PARALLEL path on this very book refuses, so `{}` cannot be the right answer
+    with pytest.raises(TypeError, match="pillars to shift in parallel"):
+        book_greek(request, curve_bump, 0.0001)
+
+    bucketed = bucketed_curve_greek(request, 0.0001)
+    assert isinstance(bucketed, PricingFailure), bucketed
+    assert "cannot" in bucketed.reason.lower(), bucketed.reason
+    # and it is NOT the shape that reads as "no exposure"
+    assert bucketed != {}
+
+
+def test_an_EMPTY_book_has_NOTHING_to_bucket_which_is_not_CANNOT_bucket_F_11_6():
+    """The third case, which F-11.6's ruling did not cover and execution surfaced.
+
+    The ruling split *cannot bucket* (refuse) from *bucketed and flat* (answer). An **empty** book is
+    neither: it has no trades, so there is nothing to read pillars from — and the right answer is
+    plainly zero risk, not a refusal. The first fix refused it and `test_an_EMPTY_book_reports_ZERO_
+    everywhere_and_not_a_failure` in the capstone caught that immediately, which is a pre-existing
+    oracle doing exactly its job on a new change.
+
+    Pinned here as well as there, because the capstone asserts it of `book_risk` while the defect was
+    in `_pillars`: this is the same claim at the level it is decided.
+    """
+    empty = PricingRequest(
+        position=Position(currency=USD, trades=()),
+        assignment={EuropeanEquityOption: EquityBlackModel(market=_market(), volatility=VOL)},
+        as_of=VAL,
+    )
+    assert _pillars(empty) == ()
+    buckets = bucketed_curve_greek(empty, 0.0001)
+    assert buckets == {}, buckets  # an empty decomposition, and NOT a refusal
+
+
+def test_a_book_that_IS_bucketed_and_flat_still_ANSWERS_which_F_11_6_must_not_break():
+    """The other side of F-11.6's distinction, which a blunter fix would lose.
+
+    *Cannot bucket* (no `DiscountCurve` to read pillars from) is a refusal; *bucketed the curve and
+    found no sensitivity there* is a number — and zero is the correct number. A fix that refused
+    whenever the result looked empty would conflate the two, so this pins the second case: a real
+    curve, a real decomposition, and a pillar beyond the book's last flow reading zero.
+    """
+    buckets = bucketed_curve_greek(_request(_long(_option())), 0.0001)
+    assert isinstance(buckets, dict), buckets
+    assert set(buckets) == set(PILLARS)  # every pillar bucketed, not an empty answer
+    assert buckets[5.0] == pytest.approx(0.0, abs=1e-6)  # and beyond the flows it is ZERO, not absent
+
+
+def test_a_stub_in_the_PROJECTION_slot_is_refused_by_the_same_narrowing_T94():
+    """The narrowing's **second call site**, which is F-11.2's second independent killer.
+
+    `bumped_pillar` applies `_shifted_pillar` to the discount curves *and* to the projection curves;
+    a fixture covering only the first leaves the second's identical call uncovered. The sweep read
+    one killer for this guard (§9's single-point-of-failure flag), and a projection stub is a real
+    second route rather than a restatement of the first.
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    curve = DiscountCurve(TM, PILLARS, RATES)
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        # the DISCOUNT slot is a real curve, so the refusal can only come from the projection
+        curves=CurveSet(
+            {DISCOUNT: curve}, projections={ProjectionKey(USD, SIX_MONTH): _StubHandle()}
+        ),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    with pytest.raises(TypeError, match="key-rate bucket") as caught:
+        bumped_pillar(market, 2.0, 0.001)
+    # the premise: it is the PROJECTION key that is named, not the discount one
+    assert "ProjectionKey" in str(caught.value), str(caught.value)
 
 
 def test_the_single_pillar_bump_REFUSES_a_pillar_the_curve_does_not_carry():

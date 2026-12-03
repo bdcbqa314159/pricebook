@@ -109,6 +109,16 @@ class Mutation:
                 f"the mutation {self.label!r} changes nothing: a no-op would be applied, run, and "
                 "scored as a mutant while testing the original, which is a guaranteed false survivor"
             )
+        # This catches a TEXTUAL no-op only, and the limit is worth stating because the message above
+        # reads wider than it is. A mutation can differ in text and be a **semantic** no-op, which
+        # this cannot see: at T94 `return PricingFailure(` → `return () if False else PricingFailure(`
+        # was written as `() or PricingFailure(` first, and `()` is falsy, so `or` short-circuited to
+        # the original value and the "mutant" ran the unmutated behaviour — reported, correctly for
+        # what it was given, as a survivor. The direction is the SAFE one (a false survivor sends you
+        # looking, unlike T46's false kill, which hides a hole) so this stays a note rather than a
+        # guard: detecting semantic equivalence in general is the halting problem, and the cheap
+        # practical check is to confirm a new survivor's mutation actually changes the value before
+        # believing the oracle is thin.
         if self.line < 1:
             raise ValueError(f"line numbers are 1-based, got {self.line} for {self.label!r}")
 

@@ -75,7 +75,7 @@ foreign-collateral collateralisation** (needs the FX layer — the single larges
 choice / MTA / initial margin / MVA / ColVA / gap-WWR** (T29/T58's fence), **stochastic tenor basis**,
 **fair-value hedge accounting** (ch 6, §0-adjacent), the **FX / equity RFE zoo** and **multi-currency LGM**
 (ch 12–14), **Dodgson–Kainth inflation** (ch 13.3). **`out_of_method` candidate:** **exposure-model
-backtesting** (the book's backtesting part + the held `kerkhof.pdf`) — statistical/historical validation,
+backtesting** (the book's backtesting part + the held backtesting paper) — statistical/historical validation,
 no closed-form oracle. **Open debt:** `OPEN.md` **OI-6** alone (T8's skipped-pillar `KeyError`, a §3.4
 roughness T54 surfaced; re-open at the next `nominal_bootstrap.py` touch or re-audit #6).
 

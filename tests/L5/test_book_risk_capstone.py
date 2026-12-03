@@ -335,6 +335,51 @@ def test_THETA_is_NEGATIVE_and_PER_DAY_reconciled_against_the_ANALYTIC_theta():
     assert per_day * 365.0 == pytest.approx(analytic_per_year, rel=1e-5, abs=0.0)
 
 
+def test_a_NON_BUMPABLE_handle_makes_the_report_RAISE_and_not_return_a_failure_value_T94():
+    """Measured at T94, and **not** what I expected: the report RAISES here, it does not refuse.
+
+    Written as F-11.6's second killer on the assumption that `book_risk` would propagate the new
+    `PricingFailure`. It does not get the chance: the parallel rho is computed first and the
+    curve-handle narrowing **raises** `TypeError` (deliberately, since T90 — silently leaving a
+    non-bumpable handle unshifted would report a rho from a partly-bumped market, and
+    `where_applicable` catches only `FactorNotApplicable` for exactly that reason). So F-11.6's
+    refusal is reachable from `bucketed_curve_greek` directly and not through the report.
+
+    Pinned rather than quietly dropped, because it is a live and previously-unasserted behaviour: a
+    function typed `-> BookRisk | PricingFailure` raises on this input. Whether L5 should convert the
+    L1 narrowing's `TypeError` into a failure value is a design question, raised with Cowork at 0513
+    rather than settled here.
+    """
+
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({CurveKey(CurveRole.DISCOUNT, USD): _StubHandle()}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option()),)),
+        assignment={EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL)},
+        as_of=VAL,
+    )
+    with pytest.raises(TypeError, match="pillars to shift in parallel"):
+        book_risk(request)
+
+    # and the bucketing function, reached directly, refuses as a VALUE — the two mechanisms differ
+    bucketed = bucketed_curve_greek(request, 1e-4)
+    assert isinstance(bucketed, PricingFailure), bucketed
+    assert "cannot be bucketed" in bucketed.reason
+
+
 def test_an_EMPTY_book_reports_ZERO_everywhere_and_not_a_failure():
     report = book_risk(_request())
     assert isinstance(report, BookRisk), report

@@ -63,12 +63,12 @@ Provenance:
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 
 from pricebook.foundation.mc_estimator import MonteCarloEstimate, estimate
 from pricebook.foundation.results import PricingFailure
 from pricebook.foundation.time_measure import is_historical
+from pricebook.foundation.perturbation import checked_step
 from pricebook.market.bump import bumped_equity_spot
 from pricebook.market.equity import dividend_forward
 from pricebook.models.black_mc import MonteCarloConfig, black_mc_payoffs
@@ -90,8 +90,7 @@ def paired_mc_spot_greek(
     shape). Production never passes it, and defaulting it to `None` keeps the paired behaviour the
     only one a caller gets by accident.
     """
-    if not math.isfinite(size) or size == 0.0:
-        raise ValueError(f"a bump size must be finite and non-zero, not {size}")
+    checked_step(size)
     if not isinstance(model, EquityBlackMonteCarloModel):
         return PricingFailure(
             f"{type(model).__name__} does not price by Monte-Carlo, so there are no paths to pair — "

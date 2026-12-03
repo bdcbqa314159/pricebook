@@ -22,6 +22,7 @@ from status import (
     mechanical_rows,
     render,
     survey,
+    verification_counts,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -251,10 +252,64 @@ def test_the_committed_status_page_MATCHES_a_fresh_generation():
     are judgement, refreshed at each re-audit — and everything else is compared byte for byte.
     """
     page = (ROOT / "docs" / "STATUS.md").read_text()
-    fresh = render(ROOT / "src" / "pricebook", page)
+    # regenerated exactly as `main` does, counts included: at T94 this test called `render` WITHOUT
+    # them and so compared the committed page against a generation missing a row it has — which is
+    # the drift gate drifting from the generator it guards. It failed loudly, which is why the
+    # verification row is an explicit argument rather than one the generator omits when it cannot
+    # derive it; a silently-omitted row would have made this comparison pass on a page losing it.
+    fresh = render(ROOT / "src" / "pricebook", page, counts=verification_counts(ROOT))
     assert page == fresh, (
         "docs/STATUS.md is stale — regenerate it with `python tests/tooling/status.py --write`"
     )
+
+
+def test_the_three_VERIFICATION_COUNTS_are_PARSED_from_the_artifacts_that_own_them(tmp_path):
+    """The counts' own known-answer test — a parser is code too (§4), not just a convenience.
+
+    Each count has exactly one owner: the floor in `verify.py`, the gate list in `CLAUDE.md` §9, the
+    re-audit rows in `docs/audit_log.md`. Planted values prove the function reads *those* places and
+    computes the right thing — in particular that `ruff` and `pyright` are excluded from the gate
+    count (§9 calls them standalone steps, not `verify.py` subcommands), which a plain count of
+    backticked names would get wrong by two.
+    """
+    (tmp_path / "verify.py").write_text("x = 1\nTEST_FLOOR = 4242\ny = 2\n")
+    (tmp_path / "CLAUDE.md").write_text(
+        "- **`verify.py`**: `acyclic` · `layers` · `slow` · `tests` (floored) · `ruff` · "
+        "`pyright`. CI runs ubuntu + windows.\n"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "audit_log.md").write_text(
+        "| re-audit | at version |\n"
+        "| #1 (**complete**) | v0.27.0 |\n"
+        "| #2 (**complete**) | v0.35.0 |\n"
+        "| #3 (**open**) | v0.40.0 |\n"
+        "some prose mentioning #4 which is not a row\n"
+    )
+    tests, gates, audits = verification_counts(tmp_path)
+    assert tests == 4242
+    assert gates == 4  # acyclic, layers, slow, tests — ruff and pyright excluded
+    assert audits == 3  # the three table ROWS, not the prose mention
+
+
+def test_the_verification_counts_REFUSE_rather_than_guess_when_an_owner_changes_shape(tmp_path):
+    """A missing owner is a loud failure, never a zero — a count of 0 would read as a real answer.
+
+    The §9 can't-fail shape: if `TEST_FLOOR` were renamed, returning 0 (or omitting the row) would
+    let a page claim "0 tests floored" or quietly drop the claim, and the drift gate would then be
+    comparing two pages that agree about nothing.
+    """
+    (tmp_path / "CLAUDE.md").write_text("- **`verify.py`**: `acyclic`. CI runs ubuntu.\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "audit_log.md").write_text("| #1 (x) | y |\n")
+
+    (tmp_path / "verify.py").write_text("THE_FLOOR_WAS_RENAMED = 10\n")
+    with pytest.raises(AssertionError, match="TEST_FLOOR"):
+        verification_counts(tmp_path)
+
+    (tmp_path / "verify.py").write_text("TEST_FLOOR = 10\n")
+    (tmp_path / "CLAUDE.md").write_text("the gate list was reworded away\n")
+    with pytest.raises(AssertionError, match="gate list"):
+        verification_counts(tmp_path)
 
 
 def test_the_drift_gate_FAILS_on_a_planted_divergence(tmp_path):
