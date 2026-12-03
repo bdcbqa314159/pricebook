@@ -39,10 +39,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.util
 import re
 import subprocess
 import time
 import sys
+import pathlib
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -200,9 +202,46 @@ def run_tests(max_layer: int | None) -> int:
     if not dirs:
         print(f"no test dirs at layer <= {max_layer}")
         return 1
-    rc = subprocess.call([sys.executable, "-m", "pytest", *dirs])
-    if rc != 0:
-        return rc
+    # The split: the pure L0-L5 math tests run in parallel, everything else runs serial. §3's
+    # statelessness is what makes the first half safe (pure `price()`, frozen inputs, per-test MC
+    # seeds, no ambient clock) — so a green parallel suite is a standing test of that claim, and a
+    # parallel-only failure is a hidden-state defect to fix rather than to serialise around.
+    #
+    # `tests/tooling/` is the one real race and stays serial: those tests read and write the repo
+    # tree and run git (the locators gate plants a seeded leak at a tracked path; the mutation
+    # sweep rewrites `src/` files in place; the status generator writes `docs/`). Two workers doing
+    # that at once would interfere, and the interference would look like a flake.
+    #
+    # `slow` is untouched by construction — it is a separate gate, and §9 forbids timing it under
+    # contention (T19's 400x artefact). Parallelism lives here and nowhere else.
+    #
+    # **`--dist loadfile`, not the default `--dist load`, and the reason is measured.** `load`
+    # distributes test-by-test, so one module's tests land on different workers and each worker
+    # re-pays that module's fixtures; `test_timer_option.py` carries a ~20s first-passage simulation
+    # fixture, so spreading its 28 tests duplicates it enough to lose the race. On ten cores:
+    # serial 223.1s, `load` 194.8s (1.15x), `loadfile` 169.5s (1.32x).
+    #
+    # And the ceiling is low for a reason worth stating rather than discovering again: that one file
+    # is **162s of the 223s serial critical path (70%)**, and under `loadfile` it owns a worker for
+    # its whole duration — so 169.5s is within 5% of this suite's theoretical floor and no worker
+    # count goes below it. The remaining cost is that file's oracle (a ledgered `slow-test-exempt`
+    # first-passage simulation), and §9 forbids trading an oracle for the clock, so it stays.
+    layered = [d for d in dirs if pathlib.Path(d).name.startswith("L")]
+    serial = [d for d in dirs if d not in layered]
+    if layered and importlib.util.find_spec("xdist") is None:
+        print("FAIL tests: pytest-xdist is not installed — `pip install pytest-xdist`. The gate "
+              "runs the layer suites in parallel and will not silently fall back to serial, "
+              "because a local serial run would then not be the thing CI measures")
+        return 1
+    for batch, parallel in ((layered, True), (serial, False)):
+        if not batch:
+            continue
+        rc = subprocess.call(
+            [sys.executable, "-m", "pytest", *batch,
+             *(["-n", "auto", "--dist", "loadfile"] if parallel else [])]
+        )
+        if rc != 0:
+            return rc
     # Floor rule, first face: floor-on-population. Green over a truncated collection is
     # not green (CLAUDE.md 6; ruling: docs/handoffs/rulings_floor_rule.md). Only the
     # un-truncated run is held to the floor; an explicit --layer N is a local tier run.
