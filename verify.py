@@ -298,7 +298,7 @@ STOCK = ROOT / "_stock"
 # The committed test floor (the floor rule, CLAUDE.md 6 second clause; ruling:
 # docs/handoffs/rulings_floor_rule.md). CI is RED below it. A slice that adds a test
 # tier raises this in the same commit. First value = the restart's measured 366.
-TEST_FLOOR = 3623
+TEST_FLOOR = 3624
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
@@ -864,12 +864,25 @@ def locators(paths: Iterable[Path] | None = None) -> list[str]:
     # matched as PATHS: a following segment is required, so the prose that names them does not trip
     documents_dir = re.compile(re.escape(_HELD_DOCUMENTS_DIR) + r"/\S")
     home_path = re.compile(r"/(?:" + "|".join(_HOME_ROOTS) + r")/[\w.-]+")
+    # A cheap pre-filter, and it is a **provable superset** rather than a heuristic: every one of the
+    # four patterns above requires a document suffix, the held-documents directory name, or a
+    # home-root segment, so a file whose text contains none of the three cannot match any of them and
+    # the per-line loop can be skipped. It is the per-line loop that costs: ~800 tracked files × four
+    # searches per line, and almost every file is clean. Added at T94 when the file's own test took
+    # 11.9s against the `slow` gate's 10s ceiling **on CI** (3.4s locally — §9 says CI is the
+    # measurement, which I had to be shown twice).
+    cheap = re.compile(
+        r"\.(?:" + suffixes + r")|" + re.escape(_HELD_DOCUMENTS_DIR)
+        + r"|/(?:" + "|".join(_HOME_ROOTS) + r")/"
+    )
     for path in _tracked_files() if paths is None else paths:
         if path.name == ".gitignore" or not path.is_file():
             continue
         try:
             text = path.read_text()
         except (UnicodeDecodeError, OSError):
+            continue
+        if cheap.search(text) is None:
             continue
         rel = path.relative_to(ROOT)
         for number, line in enumerate(text.splitlines(), 1):
