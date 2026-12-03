@@ -1045,3 +1045,17 @@ appended** — FP-1's capture discipline for the Substack series (`_substack/pip
 this step precisely because it is the one that always happens, after the journal once fell twenty
 tranches behind. (The journal is gitignored; this is a plain append, not a committed artifact.)
 Either may be skipped by Bernardo's call; the step-6-before-step-7 order may not.
+
+**A message's closing block carries only what is live THIS turn — the sibling of the "what's next?" ban
+(ruled by Cowork 0519; Bernardo found it, Code fixed its side first).** The existing clause forbids pushing
+a *decision* onto Bernardo; this forbids pushing a *wasted surface-switch* onto him. The failure: a message
+closes with a four-link roadmap whose **last** clause — the one the eye lands on — contains a trigger
+phrase (`check the thread`, `cowork is done`, `merge PR #N`) describing a *future* step, so Bernardo's habit
+fires on an action that is not live and he switches surface for nothing (the ball was with Code or a
+running CI job the whole time). So: a trigger phrase appears **only** for an action live *now*, never
+inside a sentence about a future tranche; when the live owner is Code or a running job, the message says so
+in those words (*"nothing for you, nothing for Cowork"*); and when the ball is with the other surface, the
+message **names the entry number** to answer, since neither Bernardo nor the reader can see the thread's
+state from the message and so cannot tell a live handoff from a stale one. Binds **both** surfaces'
+closings, Cowork's to Bernardo included. Checkable by reading a transcript, not statically gateable — a
+working discipline with §10 precedent, not a CI gate.
