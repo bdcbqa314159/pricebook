@@ -100,9 +100,27 @@ The locators file then failed the `slow` gate at 10.7s against a 10.0s ceiling, 
 lossless reduction before an exemption. There was one: each seeded-leak case re-scanned all ~800
 tracked files to ask whether the gate rejects one planted line, which is incidental cost rather than
 oracle power. The gate's file set is now a parameter defaulting to every tracked file, so a pattern
-case reads only the file it planted — **10.5s → 3.44s with one more test than before**, since the
-*domain* claim the planted-and-indexed file used to carry implicitly is now its own test, asserting
-both halves: an untracked leak is invisible to the gate and a tracked one is not.
+case reads only the file it planted, since the *domain* claim the planted-and-indexed file used to
+carry implicitly is now its own test, asserting both halves: an untracked leak is invisible to the
+gate and a tracked one is not.
+
+**That reduction was not enough, and I only found out because CI said so.** It took the file from
+10.5s to 3.4s locally and I called it comfortable; CI measured **10.3s on ubuntu and 11.9s on
+Windows** and failed the gate on both. §9 says in as many words that a local re-time is not the
+measurement — and this is the second time in this arc it has had to say it. Two further reductions,
+both lossless: three of the six remaining whole-tree scans were **duplicate** `locators() == []`
+assertions on the same committed tree that one test already owns, so the others keep their premises
+and drop the restatement; and the gate itself now skips the per-line loop for any file whose text
+contains no document suffix, no held-documents directory name and no home-root segment — a
+**provable superset** of all four patterns, which takes 478 files line-scanned down to 13.
+
+That superset is an argument about four regexes, which is exactly the reasoning this project declines
+to accept in place of a measurement, so it has its own oracle: it walks every tracked file the filter
+skips and asserts that none of the four patterns matches any of its lines (465 skipped, 0 with a
+finding), and asserts the premise too — the filter must skip most of the tree and keep some, since one
+that skipped nothing would pass vacuously and one that skipped everything would gate nothing. That
+test deliberately pays the full unfiltered cost. A lossless reduction is welcome; trading away the
+oracle that proves it lossless is not.
 
 #### The sweep's own flag, acted on rather than recorded
 
