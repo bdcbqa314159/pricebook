@@ -53,6 +53,47 @@ settled option, otherwise compute. The zero branch is the one no ordinary fixtur
 seventh copy returning a *failure* for a settled trade would have read as working. `_on_prepared`
 makes it one branch, one place a mutation can be aimed at, and one fixture.
 
+#### F-11.6 — the one `src` defect, found by reasoning about a zero-killer rather than by the sweep
+
+The sweep was clean across 59 mutations. The *remediation* was not: fixing F-11.2's zero-killer
+turned up why it had no killers, and the answer was a live defect. `bucketed_curve_greek` returned
+`{}` — "flat at every pillar" — on a book whose discount handle carries no zero-rate pillars, while
+`book_greek(curve_bump)` on that **same** book refuses. So the key-rate decomposition confidently
+reported no exposure anywhere where the parallel rho declined to answer, and the invariant its own
+docstring states — the buckets sum to the parallel rho — could not even be evaluated, one side having
+no number. `_pillars` now returns the `PricingFailure` it was already typed for.
+
+The method lesson is the useful part: **a zero-killer guard's first question is whether the public
+surface reaches it at all**, not "add a fixture". A fixture that reached the narrowing by a non-public
+route would have papered over this.
+
+Three things execution then corrected, none of which reading had caught:
+
+- **The two-way split is three-way.** *Cannot bucket* refuses and *bucketed-and-flat* answers — but an
+  **empty book** has nothing to bucket, and zero is the right answer. The first fix refused it and
+  T93's capstone oracle failed within seconds, which is a good oracle doing its job on a new change.
+- **The narrowing was already publicly reachable**, via a *mixed* market: `_pillars` needs only one
+  `DiscountCurve` to produce pillars, so a real discount curve plus a stub **projection** gives the
+  bucketing pillars to bump and a handle it cannot shift. Independent of F-11.6, measured rather than
+  assumed. The narrowing now has three killers against the zero the re-audit found.
+- **`book_risk` raises rather than refusing** on such a book: the parallel rho is computed first and
+  the narrowing's `TypeError` is deliberate (T90), so F-11.6's refusal is reachable from the bucketing
+  function and not through the report. A function typed `-> BookRisk | PricingFailure` raising is now
+  pinned by test and raised as a design question rather than settled here.
+
+#### The three status counts move to the side the drift gate can see
+
+`STATUS.md` claimed "~3,250 tests, 11 structural gates, 8 whole-tree re-audits" against 3,623 / 13 /
+11. They had been written into the page's **curated** half, where the drift gate cannot reach them —
+§7's guarded-versus-folklore line, applied to the page that exists because a hand-drafted one went
+stale in hours. Each count now comes off the artifact that owns the fact: the floor from
+`verify.py`, the gates from §9's list read with the *same* expression `verify.py gates` uses against
+`ci.yml`, the re-audits from `audit_log`'s own rows. They are an explicit argument to the generator
+rather than derived from an assumed repo layout — deriving them broke all six known-answer tests at
+once, since those build a synthetic *package*, not a synthetic repo — and the parser has its own
+known-answer tests, including that it **refuses rather than returning zero** when an owner changes
+shape, since a `0` would read as a real answer.
+
 #### A `slow`-gate failure with a lossless way out, which §9 asks you to look for first
 
 The locators file then failed the `slow` gate at 10.7s against a 10.0s ceiling, and §9 asks for a
