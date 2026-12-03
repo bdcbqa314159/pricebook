@@ -23,6 +23,8 @@ the order saves a round trip.
 
 from __future__ import annotations
 
+import json
+
 import re
 import sys
 from collections import Counter
@@ -258,6 +260,43 @@ def survey(
     )
 
 
+def badges(root: Path) -> dict[str, str]:
+    """`{relative path: JSON text}` — the shields.io endpoint payloads for the counts that move.
+
+    **Why badges are generated and not written.** A hand-typed count on a README is the same defect as
+    a hand-typed count in `STATUS.md`'s curated half, one audience further out: the README already went
+    stale at "v0.0.0" once by hard-coding a version. So the three numbers that move — version, test
+    count, re-audit count — come from `verification_counts` and the version file, and the drift test
+    compares what is committed against a fresh generation exactly as it does for the page.
+
+    The other badges in the README are **static on purpose**, and the split is the point: CI reads the
+    workflow directly, while `license`, `python`, `mutation-tested` and `oracle-verified` are constants
+    or claims, not measurements. A claim does not need a live feed; a number does.
+
+    shields.io reads these over `raw.githubusercontent.com`, which works on a public repo with no site
+    to host them — so the badges are live from the first commit rather than waiting on the Pages unit.
+    """
+    tests, _gates, audits = verification_counts(root)
+    version = re.search(
+        r'^__version__ = "([^"]+)"$', (root / "src" / "pricebook" / "__init__.py").read_text(), re.M
+    )
+    if version is None:
+        raise AssertionError("src/pricebook/__init__.py no longer declares __version__")
+    payloads = {
+        "version": (version.group(1), "blue"),
+        "tests": (f"{tests}", "brightgreen"),
+        "re-audits": (f"{audits}", "brightgreen"),
+    }
+    return {
+        f"docs/badges/{name}.json": json.dumps(
+            {"schemaVersion": 1, "label": name, "message": message, "color": colour},
+            indent=2,
+        )
+        + "\n"
+        for name, (message, colour) in payloads.items()
+    }
+
+
 def verification_counts(root: Path) -> tuple[int, int, int]:
     """`(tests floored, `verify.py` gates, whole-tree re-audits)` — all three PARSED, not typed.
 
@@ -415,14 +454,26 @@ def main(argv: list[str]) -> int:
     page = root / "docs" / "STATUS.md"
     current = page.read_text() if page.exists() else ""
     fresh = render(root / "src" / "pricebook", current, counts=verification_counts(root))
+    payloads = badges(root)
     if "--write" in argv:
         page.write_text(fresh)
         print(f"wrote {page.relative_to(root)}")
+        for relative, text in payloads.items():
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+            print(f"wrote {relative}")
         return 0
-    if current != fresh:
-        print("docs/STATUS.md is STALE — run with --write")
+    stale = [] if current == fresh else ["docs/STATUS.md"]
+    stale += [
+        relative
+        for relative, text in payloads.items()
+        if not (root / relative).exists() or (root / relative).read_text() != text
+    ]
+    if stale:
+        print(f"STALE — run with --write: {', '.join(stale)}")
         return 1
-    print("docs/STATUS.md is current")
+    print("docs/STATUS.md and the badge payloads are current")
     return 0
 
 
