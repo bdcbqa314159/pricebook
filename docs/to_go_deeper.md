@@ -512,3 +512,18 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   come-back-same-method pull, taken when a spread book with struck options is the target (a commodity or
   FX-cross spread desk). Oracle-able today; not pulled because refusing the unverified case is the honest
   §1 move and no product needs struck-spread cross-gamma yet.
+
+- **`book_risk` must return its `PricingFailure`, not raise, on a non-bumpable handle — R3-open (ruled
+  0516, T94).** `book_risk` is typed `-> BookRisk | PricingFailure`, but on a non-`DiscountCurve` /
+  non-bumpable curve handle the L1 curve-handle narrowing raises a bare `TypeError` (deliberately loud at
+  L1 since T90), which propagates out as a *raise* — the type advertises a failure value the function does
+  not deliver, and `where_applicable` catches only `FactorNotApplicable`. Code pinned the real
+  (raising) behaviour by test rather than decide it. **Ruling in principle:** a function that advertises
+  `| PricingFailure` makes §3.4's failure-is-a-value promise and must keep it — the non-bumpable handle is
+  a *returned* failure, not a raise; the L1 narrowing stays loud for genuinely malformed markets, but L5's
+  `book_risk` surfaces it as a value at its boundary (most likely the narrowing raising
+  `FactorNotApplicable`, which the risk layer converts uniformly — F-11.1's direction). **Mechanism at
+  build.** Deferred to **R3 open** because scenario/P&L (R3) reprices books through `book_risk` and will
+  formalise how the risk layer surfaces L1/L4 failures as values — the right place to settle the boundary
+  once rather than piecemeal. Oracle-able today; not pulled now because it is narrow (all-stub/non-bumpable
+  handle only), tested-and-documented, and R3 is about to own the contract it belongs to.

@@ -11,6 +11,8 @@ it unable to lie.
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ from status import (
     REPRESENTATION_ROSTER,
     mechanical_rows,
     render,
+    badges,
     survey,
     verification_counts,
 )
@@ -310,6 +313,56 @@ def test_the_verification_counts_REFUSE_rather_than_guess_when_an_owner_changes_
     (tmp_path / "CLAUDE.md").write_text("the gate list was reworded away\n")
     with pytest.raises(AssertionError, match="gate list"):
         verification_counts(tmp_path)
+
+
+def test_the_COMMITTED_BADGE_PAYLOADS_match_a_fresh_generation_T95():
+    """The drift gate, extended to the badges — a README number is still a number.
+
+    The badges exist because a hand-typed count on the README is the same defect as a hand-typed count
+    in `STATUS.md`'s curated half, one audience further out: the README hard-coded a version once and
+    went stale at "v0.0.0". Generating them is only half the fix; without this comparison the
+    generated files could sit stale in the tree and the badges would lie to every visitor while the
+    page beside them stayed honest.
+    """
+    for relative, text in badges(ROOT).items():
+        path = ROOT / relative
+        assert path.is_file(), f"{relative} is missing — run `python tests/tooling/status.py --write`"
+        assert path.read_text() == text, (
+            f"{relative} is stale — run `python tests/tooling/status.py --write`"
+        )
+
+
+def test_the_badges_carry_the_NUMBERS_and_not_the_CLAIMS_T95():
+    """The split is deliberate: a measurement gets a live feed, a claim does not.
+
+    `version`, `tests` and `re-audits` move, so they are generated. `license`, `python`,
+    `mutation-tested` and `oracle-verified` are constants or claims — a live feed for them would be
+    ceremony, and the README states them statically. Asserted so a later hand-typed *number* cannot
+    quietly join the static group, which is the drift this whole mechanism exists to prevent.
+    """
+    assert set(badges(ROOT)) == {
+        "docs/badges/version.json",
+        "docs/badges/tests.json",
+        "docs/badges/re-audits.json",
+    }
+    payloads = {k: json.loads(v) for k, v in badges(ROOT).items()}
+    for relative, payload in payloads.items():
+        assert payload["schemaVersion"] == 1, relative
+        assert payload["message"], relative
+    # each generated badge's message is a NUMBER (or a version), never prose — prose means a claim
+    # has crept into the generated set, where it would imply a measurement that is not happening
+    assert payloads["docs/badges/tests.json"]["message"].isdigit()
+    assert payloads["docs/badges/re-audits.json"]["message"].isdigit()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", payloads["docs/badges/version.json"]["message"])
+
+
+def test_the_VERSION_badge_tracks_the_package_and_cannot_be_typed_T95():
+    """The specific staleness this replaces: the README said v0.0.0 while the package said otherwise."""
+    import pricebook
+
+    assert json.loads((ROOT / "docs" / "badges" / "version.json").read_text())["message"] == (
+        pricebook.__version__
+    )
 
 
 def test_the_drift_gate_FAILS_on_a_planted_divergence(tmp_path):

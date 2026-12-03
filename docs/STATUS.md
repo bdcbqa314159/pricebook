@@ -12,7 +12,7 @@
 <!-- generated:start -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3624** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
+- **Verification:** **3627** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
 - **Models:** 40
 - **Engines:** 51, dispatching **37** `(product, model)` pairs
 - **Products:** 26
