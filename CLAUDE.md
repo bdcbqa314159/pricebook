@@ -822,6 +822,17 @@ unconditionally only for the fraction.)*
   Controlled: divided by the unchanged **`slow`** step as a per-run speed proxy — ubuntu's runners
   happened to be 1.25x faster during the parallel runs, so the raw 1.49x reading there is flattering
   and 1.20x is the real figure.
+  **A before/after EFFECT SIZE on CI is measured PAIRED and CONTROLLED — a historical baseline measures
+  the calendar, not the change (ruled 0521).** The §9 "CI is the measurement, not a local re-time" rule
+  above governs a **threshold** question (*does this file exceed the ceiling on the slowest runner?*),
+  where a single noisy real reading is exactly right. An **effect-size** question (*how much faster did
+  this make it?*) is different: CI's run-to-run spread *across* windows is ~1.8x (eight serial `tests`
+  samples ranged 349–635s ubuntu) while two runs *within* one window agree to ~0.7%, so a before/after
+  against a *previous* commit's number measures which day it ran, not the change — it reported T96 as
+  windows **+5.5% slower** for a change that is **1.16x faster**, a sign error. So: **pair** it (re-run the
+  baseline commit in the same window) and **control** it (normalise by an unchanged step as a per-run speed
+  proxy), or do not quote an effect size. Threshold → one real reading; effect size → paired and
+  controlled.
   **A timing gate's reading is only valid when measured in isolation** — running
   `slow` concurrently with the full suite or a type-checker reports contention, not run time (T19: a
   backgrounded gate under load read 690s against a true 1.75s, a 400× artefact). And its headroom is
