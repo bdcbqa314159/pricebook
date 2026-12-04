@@ -36,7 +36,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # A PULL REQUEST runs ubuntu only; a push to `main` runs both. Ruled by Bernardo
+        # 2026-12-04: the PR wait is paid on every iteration and he develops on mac, so the PR gets
+        # the fast single-platform signal and `main` keeps the full cross-OS contract. The trade is
+        # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
+        # moves that class of defect from "caught before merge" to "caught on main, fix on a new
+        # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"   # UTF-8 forced: the tree is cross-OS and encoding is not a per-file guess
@@ -75,7 +81,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # A PULL REQUEST runs ubuntu only; a push to `main` runs both. Ruled by Bernardo
+        # 2026-12-04: the PR wait is paid on every iteration and he develops on mac, so the PR gets
+        # the fast single-platform signal and `main` keeps the full cross-OS contract. The trade is
+        # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
+        # moves that class of defect from "caught before merge" to "caught on main, fix on a new
+        # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -97,7 +109,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # A PULL REQUEST runs ubuntu only; a push to `main` runs both. Ruled by Bernardo
+        # 2026-12-04: the PR wait is paid on every iteration and he develops on mac, so the PR gets
+        # the fast single-platform signal and `main` keeps the full cross-OS contract. The trade is
+        # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
+        # moves that class of defect from "caught before merge" to "caught on main, fix on a new
+        # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -136,13 +154,10 @@ jobs:
   verify:
     needs: [static, tests, slow]
     if: always()
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - name: every gate job must have succeeded
+        shell: bash          # a windows runner defaults to PowerShell; the bash `if` below failed in 4s
         run: |
           echo "static=${{ needs.static.result }} tests=${{ needs.tests.result }} slow=${{ needs.slow.result }}"
           if [ "${{ needs.static.result }}" != "success" ] \
