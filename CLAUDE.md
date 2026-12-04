@@ -797,7 +797,43 @@ unconditionally only for the fraction.)*
   backticked word in prose inside it parses as a gate name, which is how the first draft of this
   very edit made the gate flag a gate that does not exist. Tolerance-based oracles are a hard rule
   (transcendental results differ 1–2 ULP across runtimes); the byte-identical statelessness check
-  is same-process only. **A timing gate's reading is only valid when measured in isolation** — running
+  is same-process only.
+  **The `tests` gate runs the layer suites in PARALLEL and `slow` never does (tranche 96).**
+  `tests` invokes `pytest -n auto --dist loadfile` over `tests/L*`; `tests/tooling/` runs **serial**,
+  because those tests read and write the repo tree and run git (the locators gate plants a seeded leak
+  at a tracked path, the mutation sweep rewrites `src/` in place, the status generator writes `docs/`)
+  and two workers doing that would interfere in a way that reads as a flake. `slow` stays serial by
+  the isolation rule that follows — a reading taken under worker contention measures contention.
+  **The suite staying green under parallel execution is the standing validation of §3's
+  statelessness**, so a parallel-only failure is a hidden-state defect to *fix*, never one to
+  serialise around (serialising to hide a shared-state bug is this section's oracle-trimming, one
+  level over). `--dist loadfile` rather than the default `load` is **measured, not preferred**: `load`
+  splits a module across workers and each re-pays its fixtures, which on `test_timer_option.py`'s ~20s
+  first-passage fixture loses the race — ten cores give serial 223.1s, `load` 194.8s, `loadfile`
+  169.5s. **And the ceiling is low by construction: that one file is 162s of the 223s critical path
+  (70%)**, so `loadfile` sits within 5% of this suite's floor and no worker count goes below it. The
+  remaining cost is that file's ledgered `slow-test-exempt` oracle, which stays — an oracle is not
+  traded for the clock. **On CI's two-core runners the measured gain is `1.20x` (ubuntu) and `1.16x`
+  (windows)** — `tests` 633s → 425s and 735s → 636s — **and those figures are PAIRED and CONTROLLED,
+  which is the only way they mean anything.** Paired: the serial baseline is a re-run of the previous
+  commit *in the same time window*, because CI's run-to-run spread across days is ~1.8x and a
+  historical baseline therefore measures the calendar, not the change (eight historical serial
+  samples ranged 349-635s on ubuntu while two parallel samples minutes apart agreed to 0.7%).
+  Controlled: divided by the unchanged **`slow`** step as a per-run speed proxy — ubuntu's runners
+  happened to be 1.25x faster during the parallel runs, so the raw 1.49x reading there is flattering
+  and 1.20x is the real figure.
+  **A before/after EFFECT SIZE on CI is measured PAIRED and CONTROLLED — a historical baseline measures
+  the calendar, not the change (ruled 0521).** The §9 "CI is the measurement, not a local re-time" rule
+  above governs a **threshold** question (*does this file exceed the ceiling on the slowest runner?*),
+  where a single noisy real reading is exactly right. An **effect-size** question (*how much faster did
+  this make it?*) is different: CI's run-to-run spread *across* windows is ~1.8x (eight serial `tests`
+  samples ranged 349–635s ubuntu) while two runs *within* one window agree to ~0.7%, so a before/after
+  against a *previous* commit's number measures which day it ran, not the change — it reported T96 as
+  windows **+5.5% slower** for a change that is **1.16x faster**, a sign error. So: **pair** it (re-run the
+  baseline commit in the same window) and **control** it (normalise by an unchanged step as a per-run speed
+  proxy), or do not quote an effect size. Threshold → one real reading; effect size → paired and
+  controlled.
+  **A timing gate's reading is only valid when measured in isolation** — running
   `slow` concurrently with the full suite or a type-checker reports contention, not run time (T19: a
   backgrounded gate under load read 690s against a true 1.75s, a 400× artefact). And its headroom is
   not bankable: re-time a file after adding oracles rather than assume the margin (T19: six oracles
@@ -1045,3 +1081,17 @@ appended** — FP-1's capture discipline for the Substack series (`_substack/pip
 this step precisely because it is the one that always happens, after the journal once fell twenty
 tranches behind. (The journal is gitignored; this is a plain append, not a committed artifact.)
 Either may be skipped by Bernardo's call; the step-6-before-step-7 order may not.
+
+**A message's closing block carries only what is live THIS turn — the sibling of the "what's next?" ban
+(ruled by Cowork 0519; Bernardo found it, Code fixed its side first).** The existing clause forbids pushing
+a *decision* onto Bernardo; this forbids pushing a *wasted surface-switch* onto him. The failure: a message
+closes with a four-link roadmap whose **last** clause — the one the eye lands on — contains a trigger
+phrase (`check the thread`, `cowork is done`, `merge PR #N`) describing a *future* step, so Bernardo's habit
+fires on an action that is not live and he switches surface for nothing (the ball was with Code or a
+running CI job the whole time). So: a trigger phrase appears **only** for an action live *now*, never
+inside a sentence about a future tranche; when the live owner is Code or a running job, the message says so
+in those words (*"nothing for you, nothing for Cowork"*); and when the ball is with the other surface, the
+message **names the entry number** to answer, since neither Bernardo nor the reader can see the thread's
+state from the message and so cannot tell a live handoff from a stale one. Binds **both** surfaces'
+closings, Cowork's to Bernardo included. Checkable by reading a transcript, not statically gateable — a
+working discipline with §10 precedent, not a CI gate.
