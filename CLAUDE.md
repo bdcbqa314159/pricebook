@@ -833,6 +833,16 @@ unconditionally only for the fraction.)*
   baseline commit in the same window) and **control** it (normalise by an unchanged step as a per-run speed
   proxy), or do not quote an effect size. Threshold → one real reading; effect size → paired and
   controlled.
+  **A separate CI JOB is a separate VM, so splitting a gate into its own job HONOURS the isolation
+  rule rather than bending it (tranche 97).** The rule below forbids measuring `slow` *concurrently*
+  with the suite or a type-checker because that reads contention. Concurrency on **one machine** is the
+  hazard; a job boundary is a machine boundary, so `tests` and `slow` as parallel jobs each get a
+  runner to themselves — strictly better isolation than one job where `slow` ran immediately after a
+  ten-worker suite on the same box. CI wall-clock is `max(job)`, not the sum, so this is also where the
+  wall-clock lever lives: 827s → 535s measured (13.8 → 8.9 min) for +9% runner-time, free on a public
+  repo. What may **not** be split this way is `tests` itself *by layer*, because then no single job sees
+  the whole collection and the floor rule has nothing to stand on; the floor stays inside one `tests`
+  job over the full `--collect-only` count.
   **A timing gate's reading is only valid when measured in isolation** — running
   `slow` concurrently with the full suite or a type-checker reports contention, not run time (T19: a
   backgrounded gate under load read 690s against a true 1.75s, a 400× artefact). And its headroom is
