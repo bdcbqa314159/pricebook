@@ -110,4 +110,44 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install pytest pytest-xdist ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
       - run: pip install -e .
+      # Warm the import caches BEFORE timing anything, and this is a correctness fix rather than a
+      # speed one. `verify.py slow` spawns a fresh pytest per file, so every file pays its own
+      # `import scipy` — and on a cold VM the first of those reads the wheels off disk. In the
+      # one-job layout `slow` ran after `tests` on the same machine and inherited a warm cache, which
+      # is what the 10.0s ceiling was calibrated against; moving `slow` to its own runner changed the
+      # measurement basis and pushed `test_three_halves.py` from just under the ceiling to 10.2s.
+      # Cold-start import cost is a constant shared by every file and says nothing about the thing
+      # this gate exists to catch (a scalar closed form inside a path loop), so including it only
+      # eats headroom. Warming restores the basis the ceiling was set against.
+      - run: python -c "import numpy, scipy, pricebook"
       - run: python verify.py slow
+
+  # **The required status check, and why this job exists at all.** `main`'s branch protection requires
+  # contexts named `verify (ubuntu-latest)` and `verify (windows-latest)`. Splitting the single `verify`
+  # job into three RENAMED the contexts, so the required checks silently stopped reporting — the gates
+  # still ran, but the thing that *enforces* them pointed at names that no longer existed. That is §9's
+  # own defect ("a gate CI never calls cannot fail") committed against the enforcement layer rather
+  # than the gate. This job restores those exact two context names without touching branch protection,
+  # which is a security setting and not mine to edit.
+  #
+  # `if: always()` plus an explicit result check, NOT a bare `needs:` — a job that is merely SKIPPED
+  # when a dependency fails can satisfy a required check in some configurations, which would be the
+  # can't-fail shape again. This fails loudly instead, naming which job failed.
+  verify:
+    needs: [static, tests, slow]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: every gate job must have succeeded
+        run: |
+          echo "static=${{ needs.static.result }} tests=${{ needs.tests.result }} slow=${{ needs.slow.result }}"
+          if [ "${{ needs.static.result }}" != "success" ] \
+          || [ "${{ needs.tests.result }}" != "success" ] \
+          || [ "${{ needs.slow.result }}" != "success" ]; then
+            echo "::error::a gate job did not succeed - this required check fails rather than skipping"
+            exit 1
+          fi
