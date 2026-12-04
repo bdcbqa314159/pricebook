@@ -28,6 +28,34 @@ from repeating checkout and pip three times, and this repo is public, so Actions
 the trade is wall-clock for nothing. The pip install is now cached (`setup-python`'s `cache: pip`),
 which pays back most of that 9% on the repeated setups.
 
+#### The PR signal and the `main` contract are now different things
+
+The split alone does not hold a five-minute line and no topology change would: the `tests` job reads
+**318–540s on ubuntu alone** — a 1.7× swing run to run — and one file is ~70% of it. Measured,
+`tests/L4` runs in **11.9s** without `test_timer_option.py` and **161.8s** with it; the other 1,708
+tests in that layer cost twelve seconds between them.
+
+So a pull request now gets a deliberately narrower signal, and `main` keeps the whole contract:
+
+| | pull request | `main` |
+|---|---|---|
+| platform | ubuntu | ubuntu + windows |
+| `test_timer_option.py` | skipped | runs |
+| `slow` (a performance guard, not correctness) | skipped | runs |
+| test-count floor | **refused, and says so** | asserted |
+
+The PR run drops from ~141s to **20s locally**. What is traded is stated rather than implied: a break
+in that one pricer, a timing regression, or a Windows-only failure now surfaces on `main`, and the fix
+is a new branch — which is the loop Bernardo asked for, having measured that he spends more time
+waiting on CI than developing.
+
+Three things keep the fast run from becoming a lie, because a filter with no floor is this project's
+named defect. The skip is **one file, named in `verify.py`**, not a list — a list nobody can fail grows
+until the fast run means nothing — and it is the file already carrying a ledgered `slow-test-exempt`
+(OI-9: the first-passage simulation *is* the cost). The floor is **refused rather than computed** over
+the partial collection. And the refusal is **printed**, so a fast run can never be mistaken for a full
+one.
+
 #### Why this honours §9's isolation rule instead of bending it
 
 §9 forbids timing `slow` *concurrently* with the suite or a type-checker, because that measures

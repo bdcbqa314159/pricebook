@@ -100,12 +100,21 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install pytest pytest-xdist ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
       - run: pip install -e .
-      - run: python verify.py tests
+      # `--fast` on a PULL REQUEST only: skips the one named heavy file and refuses the floor
+      # (a partial collection cannot be held to it, and the gate SAYS so rather than computing it
+      # quietly). `main` gets the bare command — every file, both OSes, floor asserted. Measured:
+      # the layer suite is 11.9s without that file and 161.8s with it.
+      - run: python verify.py tests ${{ github.event_name == 'pull_request' && '--fast' || '' }}
 
   # Per-file wall-clock ceiling. A scalar closed form inside a path loop is O(paths) Python calls:
   # three times in the old tree it took one file from sub-second to 59-73s (once it did not finish at
   # all) with nothing failing. Its own job, which is also its own VM — the isolation the reading needs.
   slow:
+    # `main` ONLY. `slow` is a *performance* guard, not a correctness one — it catches a file whose
+    # wall-clock blew up, which is not something a PR needs to learn before merging. Running it on
+    # every PR cost 3-5 minutes of Bernardo's wait for a signal that can safely arrive on `main`.
+    # The trade is explicit: a timing regression is found after merge, and the fix is a new branch.
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -160,9 +169,12 @@ jobs:
         shell: bash          # a windows runner defaults to PowerShell; the bash `if` below failed in 4s
         run: |
           echo "static=${{ needs.static.result }} tests=${{ needs.tests.result }} slow=${{ needs.slow.result }}"
+          # `slow` is SKIPPED on a pull request by design, and `skipped` must therefore pass here —
+          # but only for `slow`, and only because its `if:` is the single reason it can skip (it has
+          # no `needs:`). `static` and `tests` must be an outright success on every event.
           if [ "${{ needs.static.result }}" != "success" ] \
           || [ "${{ needs.tests.result }}" != "success" ] \
-          || [ "${{ needs.slow.result }}" != "success" ]; then
+          || { [ "${{ needs.slow.result }}" != "success" ] && [ "${{ needs.slow.result }}" != "skipped" ]; }; then
             echo "::error::a gate job did not succeed - this required check fails rather than skipping"
             exit 1
           fi

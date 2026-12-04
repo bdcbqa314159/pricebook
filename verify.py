@@ -184,7 +184,7 @@ def discover_test_dirs(max_layer: int | None) -> list[str]:
     return [str(d) for d in (*layered, *other)]
 
 
-def run_tests(max_layer: int | None) -> int:
+def run_tests(max_layer: int | None, fast: bool = False) -> int:
     """Run tests at layer <= max_layer. Directory-per-layer: tests/L0..LN.
 
     `max_layer=None` runs EVERY layer dir present, and is what CI uses. A hardcoded
@@ -226,6 +226,14 @@ def run_tests(max_layer: int | None) -> int:
     # its whole duration — so 169.5s is within 5% of this suite's theoretical floor and no worker
     # count goes below it. The remaining cost is that file's oracle (a ledgered `slow-test-exempt`
     # first-passage simulation), and §9 forbids trading an oracle for the clock, so it stays.
+    # `fast` is the PULL-REQUEST run and it is a **filter**, which is the shape CLAUDE.md 6 warns
+    # about — "a filter with no floor". So three things hold it honest: the skip is ONE named file
+    # (not a list), the floor assertion is **refused** rather than quietly computed over a partial
+    # collection, and the refusal is PRINTED so a fast run can never be mistaken for a full one.
+    # `main` is the authority: it runs every file on both OSes and asserts the floor. Ruled by
+    # Bernardo 2026-12-04 — he was spending more time waiting on CI than developing, and the `tests`
+    # job swings 318-540s on ubuntu alone, so no amount of topology holds a 5-minute line.
+    ignores = [f"--ignore={path}" for path in HEAVY_TESTS] if fast else []
     layered = [d for d in dirs if pathlib.Path(d).name.startswith("L")]
     serial = [d for d in dirs if d not in layered]
     if layered and importlib.util.find_spec("xdist") is None:
@@ -237,7 +245,7 @@ def run_tests(max_layer: int | None) -> int:
         if not batch:
             continue
         rc = subprocess.call(
-            [sys.executable, "-m", "pytest", *batch,
+            [sys.executable, "-m", "pytest", *batch, *ignores,
              *(["-n", "auto", "--dist", "loadfile"] if parallel else [])]
         )
         if rc != 0:
@@ -245,6 +253,11 @@ def run_tests(max_layer: int | None) -> int:
     # Floor rule, first face: floor-on-population. Green over a truncated collection is
     # not green (CLAUDE.md 6; ruling: docs/handoffs/rulings_floor_rule.md). Only the
     # un-truncated run is held to the floor; an explicit --layer N is a local tier run.
+    if fast:
+        print(f"FAST run: skipped {', '.join(HEAVY_TESTS)} and did NOT assert the floor — a partial "
+              f"collection cannot be held to it. `main` runs every file on both OSes and asserts "
+              f"floor {TEST_FLOOR}; this run is a PR signal, not the contract.")
+        return 0
     if max_layer is None:
         n = _collected(dirs)
         print(f"collected {n} tests (floor {TEST_FLOOR})")
@@ -337,6 +350,15 @@ STOCK = ROOT / "_stock"
 # The committed test floor (the floor rule, CLAUDE.md 6 second clause; ruling:
 # docs/handoffs/rulings_floor_rule.md). CI is RED below it. A slice that adds a test
 # tier raises this in the same commit. First value = the restart's measured 366.
+#: The one file the PR run skips, named rather than discovered — see `run_tests(fast=True)`.
+#: ONE entry, deliberately, and tied to an existing ledger entry (OI-9's `slow-test-exempt`: "the
+#: first-passage simulation is irreducibly the cost here"). A *list* of skips would be the exemption
+#: list §9 refuses, because a list nobody can fail grows until the fast run means nothing. It earns
+#: its place by measurement, not by being slow-ish: `tests/L4` runs in **11.9s** without it and
+#: **161.8s** with it, so this single file is 93% of that layer and ~70% of the whole `tests` job,
+#: while the other 1,708 tests in the layer cost twelve seconds between them.
+HEAVY_TESTS = ("tests/L4/test_timer_option.py",)
+
 TEST_FLOOR = 3627
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
@@ -958,6 +980,9 @@ def main() -> int:
     sub.add_parser("acyclic")
     t = sub.add_parser("tests")
     t.add_argument("--layer", type=int, default=None)  # omitted = every layer present
+    # The PR signal: skip the one named heavy file and REFUSE the floor rather than assert it over a
+    # partial collection. `main` runs without it and is the authority.
+    t.add_argument("--fast", action="store_true")
     sub.add_parser("fields")
     sub.add_parser("layers")
     sub.add_parser("debt")
@@ -973,7 +998,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.cmd == "tests":
-        return run_tests(args.layer)
+        return run_tests(args.layer, fast=args.fast)
     checks = {
         "acyclic": acyclic, "fields": fields, "layers": layers, "debt": debt,
         "provenance": provenance, "references": references, "version": version,
