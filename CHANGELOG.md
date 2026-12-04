@@ -6,6 +6,50 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.99.0] — 2026-12-04
+
+### T97 · the CI job-split — the lever was the job boundary, not the worker count
+
+Bernardo said waiting on the gates was too long. T96 had just bought ~1.2× by parallelising *within*
+`verify.py tests`, and hit the two-core ceiling. The larger lever was sitting in plain sight: **`tests`
+and `slow` are completely independent and were sequential STEPS in one job**, so the wall-clock was
+their sum. As separate jobs they run on separate runners and the wall-clock is the max.
+
+Three jobs per OS — `static` (the eleven gates + `ruff` + `pyright`), `tests`, `slow`:
+
+| | windows | ubuntu |
+|---|---|---|
+| static | 91s | 37s |
+| tests | **535s** | 356s |
+| slow | 279s | 199s |
+
+CI wall-clock is `max(job)`, so **827s → 535s: 13.8 min → 8.9 min, 1.55×.** Runner-time rises 9%
+from repeating checkout and pip three times, and this repo is public, so Actions minutes are free —
+the trade is wall-clock for nothing. The pip install is now cached (`setup-python`'s `cache: pip`),
+which pays back most of that 9% on the repeated setups.
+
+#### Why this honours §9's isolation rule instead of bending it
+
+§9 forbids timing `slow` *concurrently* with the suite or a type-checker, because that measures
+contention rather than run time. The hazard is concurrency **on one machine** — and a job boundary is
+a machine boundary. After the split `slow` has a runner to itself, where before it ran on the same
+box immediately after a ten-worker parallel suite. **Isolation is strictly better, not weakened**,
+and the §9 note now records the distinction so the next person does not read the split as an
+exception.
+
+One property did change, and for the better: `slow` used to run *last*, so a timing failure could not
+hide a correctness one. The two now report independently, so a push that breaks both shows both at
+once rather than revealing the second only after the first is fixed.
+
+#### What must not be split, and why
+
+`tests` itself, *by layer*. The floor rule stands on a count over the whole collection, and no single
+job would see it — so the floor would be asserted against a partial population, which is precisely the
+"filter with no floor" defect the rule exists to prevent. The floor stays inside one `tests` job over
+the full `--collect-only` count. That split would reach ~6.5 min and no further, since 70% of the
+`tests` path is one file, and the real step change past that is its path counts — an oracle question,
+deferred as OI-9, not a CI-topology one.
+
 ## [0.98.0] — 2026-12-03
 
 ### T96 · the `tests` gate runs parallel — and the measurement moved the lever
