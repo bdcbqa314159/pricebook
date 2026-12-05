@@ -751,6 +751,23 @@ unconditionally only for the fraction.)*
   `69298e0` — 16 locators across `references.md`, `references.bib` and five other docs reduced to "held
   locally, gitignored"; two cosmetic residues — a vestigial "Locator:" label and a dangling "Held at" —
   are tidied in the same tranche.)*
+- **The public site is DEFAULT-DENY, and content-leak is a different axis from `locators` (tranche 98,
+  ruled 0528).** The published docs root is an **allow-list** (`site_src/`, MkDocs `docs_dir`, asserted
+  `!= "docs"` with no internal directory leaking into it): a page is public only because someone decided
+  it should be, so taking MkDocs' default — which publishes all ~100 internal specs/audits/handoffs and
+  *still builds green* — cannot happen silently. The boundary is **enforced in the deploy workflow,
+  fail-closed, before publishing** — not only as a suite test — because the Pages deploy is a separate
+  workflow from the merge gate, so the thing that actually exposes content must refuse to publish on a
+  boundary violation. And a **GENERATED** public page carries a **no-source-content** assertion: the
+  bibliography is generated from `references.md`'s identity lines only, and a test asserts the output
+  contains **no mathematical notation at all** (19 kinds dropped, premise asserted the other way — the
+  register must still be full of it). This is the leak `locators` cannot see: `references.md` carries
+  **transcribed equations with their source equation numbers**, so publishing it verbatim would
+  republish copyrighted mathematics *with an index back to the page* — a **content** leak where
+  `locators` guards **names**. A blanket "no notation in any published prose" gate is **declined** — the
+  Method page's methodology notation (`O(h²)`, `√N`, `price(product, model)`) is legitimate, so such a
+  gate needs an exemption list and is the §9 can't-fail shape; the defense is the allow-list (bright-line,
+  statically decidable) plus a per-generated-page no-content assertion, not a prose scanner.
 
 ---
 
