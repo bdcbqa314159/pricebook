@@ -6,6 +6,74 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.102.0] — 2026-12-05
+
+### T100 · R3.2 — the explain, and the greeks are now proven to account for a real move
+
+R2 built the greek set. R3.1 built the realised P&L of a finite shock as a full reval. This tranche
+makes the greeks **account** for that reval, which closes the loop: the reval is an independent
+truth, so the explain is a cross-check on R2 that neither half could perform alone.
+
+#### The identity is the guard; the rate is the anchor
+
+`Σterms + residual = realised` holds exactly — measured at `0.00e+00` — and proves nothing, because
+the residual *is* the remainder. An explain that attributed nothing and dumped the whole move into
+the residual would satisfy it. What cannot be faked is how fast the residual shrinks as the shock
+does, which is where a wrong or mis-scaled greek shows up.
+
+#### The orders came out as expected. The regime did not
+
+Measured on a single spot axis with a fixed FD step of 0.5:
+
+| shock | 8 | 4 | 2 | 1 | 0.5 | 0.25 |
+|---|---|---|---|---|---|---|
+| first-order residual ratio | 4.16 | 4.09 | 4.05 | 4.03 | 4.02 | 4.02 |
+| first+second-order ratio | 7.52 | 7.91 | 8.31 | 9.93 | **1015** | **−0.02** |
+
+First order is **O(Δ²)** everywhere. First-plus-second is **O(Δ³)** only down to a shock of about 2 —
+below that it collapses and the residual **changes sign**, because the FD greeks' own error overtakes
+the Taylor truncation.
+
+So **the second-order claim is bounded below by the step and the first-order claim is not**, and the
+asymmetry has a reason: at first order the greek's error is smaller than the convexity it is failing
+to explain, so it stays hidden; at second order there is nothing left for it to hide behind. The
+regime is asserted with a companion that the rate *degrades* outside it — including the sign flip —
+so it is measured rather than assumed.
+
+#### `Axis`, because the alternatives all broke quietly
+
+A cross term needs two factors, two shocks and a step — six arguments with the request, over §7's
+limit. The three parts are cohesive anyway: a factor's differentiation scale belongs with the factor,
+since a step sized for a spot in price units is meaningless for a volatility. Bundling them also
+removed the two designs that would have failed silently — a parallel array of steps pairs by position
+and misaligns, and a label-keyed mapping needs the `Scenario` to know what each bump *means*, which
+an opaque callable cannot say.
+
+**And the FD step is deliberately not derived from the shock.** It would scale per factor for free,
+and it would also make the "delta" a chord across the move — which explains a symmetric move almost
+exactly, collapsing the residual and leaving the rate oracle measuring nothing.
+
+#### What the sweep changed
+
+All five load-bearing mutations die: a dropped ½ on the second-order term, a 1% mis-scaled delta, a
+dropped cross term, a lost factor of two in the second difference, and a reversed residual sign. Two
+died to a single test, and both got a better second oracle than a restatement of their value:
+
+- **The cross term's consequence rather than its presence.** Its first killer only proved vanna was
+  non-zero. Measured, dropping it degrades the two-axis second-order rate from **7.0–7.5** to
+  **5.2–5.6** — so an explain missing its mixed term satisfies the identity, reports plausible
+  first-order terms, and is detectable *only* through the rate.
+- **The residual's sign, with a reason.** A long call is convex, so the delta-only prediction
+  overstates a down move's loss and the residual must be **positive** — then shrink toward zero from
+  the same side. A reversed sign satisfies the identity, passes every magnitude check, and reports a
+  loss where there is a cushion.
+
+One thing deliberately not merged: `attribution._second_difference` and `book_risk._second_difference`
+look identical and are not. That one takes its inner difference on a separately chosen step — a
+decision made for gamma at R2.4 whose value is oracled — while this one differentiates on a single
+per-axis scale. Merging them would change a verified number to serve a resemblance (§6 asks for a
+shared *shape*, not a shared silhouette).
+
 ## [0.101.0] — 2026-12-05
 
 ### T99 · R3.1 — the scenario primitive, and a refusal contract settled before anything was built on it
