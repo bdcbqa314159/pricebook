@@ -37,6 +37,32 @@ from pricebook.foundation.time_measure import TimeMeasure
 from pricebook.foundation.perturbation import checked_shift
 
 
+class CurveNotBumpable(TypeError):
+    """This *market* cannot be bumped — distinct from a *factor* the model does not carry.
+
+    **Why a named exception rather than the bare `TypeError` this used to raise, and why not
+    `FactorNotApplicable` (R3.1).** The two conditions look alike and must not be merged:
+
+    * `risk.bumps.FactorNotApplicable` — the model has no such factor. A swap genuinely has no
+      volatility, so its contribution to a book's vega is **zero**, and `where_applicable` turns that
+      into the identity perturbation so the arithmetic says the right thing with no special case.
+    * `CurveNotBumpable` — the curve handle carries no zero-rate pillars, so there is no bumped market
+      to price against at all. **No contribution is computable**, and the only honest answer is a
+      refusal.
+
+    Raising `FactorNotApplicable` here would therefore be a silent-zero defect: `where_applicable`
+    catches it and returns the model unchanged, so a malformed market would report a confident `0`
+    sensitivity — the "number where a refusal belongs" shape that F-11.6 fixed one function over.
+    Measured before choosing, not assumed.
+
+    A subclass of `TypeError` so every pre-existing `pytest.raises(TypeError)` oracle stays green, and
+    a **sibling** of `FactorNotApplicable` rather than a parent or child, so neither `except` clause
+    can catch the other by accident. L5's `book_risk` converts it into a returned `PricingFailure` at
+    its own boundary, because a function advertising `| PricingFailure` makes §3.4's
+    failure-is-a-value promise and must keep it; the raise stays loud *here*, where a non-bumpable
+    handle reaching a bump primitive is a malformed market rather than an expected outcome.
+    """
+
 def bumped_equity_spot(
     market: MarketSnapshot, asset: EquityAsset, size: float
 ) -> MarketSnapshot:
@@ -100,7 +126,7 @@ def _shifted(curve: object, shift: float, key: object) -> DiscountCurve:
     others, and report a rho for a book it had only partly bumped.
     """
     if not isinstance(curve, DiscountCurve):
-        raise TypeError(
+        raise CurveNotBumpable(
             f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
             "shift in parallel — leaving it unshifted would report a rho from a partly-bumped market"
         )
@@ -156,7 +182,7 @@ def rolled_to(market: MarketSnapshot, valuation_date: date) -> MarketSnapshot:
 def _rolled_curve(curve: object, valuation_date: date, key: object = None) -> DiscountCurve:
     """The same curve re-expressed from `valuation_date`: `new.zero_rate(t) == old.zero_rate(t + Δ)`."""
     if not isinstance(curve, DiscountCurve):
-        raise TypeError(
+        raise CurveNotBumpable(
             f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
             "re-anchor — rolling it would leave the snapshot's date and its curves disagreeing"
         )
@@ -206,7 +232,7 @@ def bumped_pillar(market: MarketSnapshot, pillar: float, shift: float) -> Market
 def _shifted_pillar(curve: object, pillar: float, shift: float, key: object) -> DiscountCurve:
     """One pillar's rate moved; the times, the measure and every other rate untouched."""
     if not isinstance(curve, DiscountCurve):
-        raise TypeError(
+        raise CurveNotBumpable(
             f"the curve at {key} is a {type(curve).__name__}, which carries no zero-rate pillars to "
             "shift — leaving it alone would report a key-rate bucket from a partly-bumped market"
         )

@@ -43,6 +43,7 @@ from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.market.equity import EquityAsset
 from pricebook.products.pricing_request import PricingRequest
 from pricebook.risk.book_greeks import book_greek, bucketed_curve_greek, where_applicable
+from pricebook.risk.bumps import refusal_as_value
 from pricebook.risk.finite_difference import Bump
 from pricebook.risk.bumps import curve_bump, equity_spot_bump, valuation_date_bump, volatility_bump
 
@@ -74,7 +75,24 @@ def book_risk(request: PricingRequest) -> BookRisk | PricingFailure:
 
     One unpriceable trade fails the **whole** report — a risk report that silently omitted a position
     would be worse than no report (§3.4's reasoning, as the mark and the book greek already apply).
+
+    **The refusal contract this signature promises, honoured here (R3.1, ruled 0516).** A function
+    advertising `| PricingFailure` makes §3.4's failure-is-a-value promise, and until R3.1 this one
+    broke it: a non-bumpable curve handle let the L1 narrowing's exception propagate, so the type said
+    "a failure comes back" while the behaviour was a raise. R3 reprices books through this path, so the
+    boundary is settled before scenario work is built on it.
+
+    The conversion is **here and only here**, and it catches **only** `CurveNotBumpable` — never a bare
+    `TypeError`, which would swallow a malformed model and report it as a confident failure (the
+    catch-what-you-cannot-handle mistake, and the reason the bumps raise named subclasses at all). The
+    raise stays loud at L1, where a non-bumpable handle reaching a bump primitive is a malformed market
+    rather than an expected outcome; L5 is where it becomes an answer.
     """
+    return refusal_as_value("bumped, so it cannot be risked", lambda: _report(request))
+
+
+def _report(request: PricingRequest) -> BookRisk | PricingFailure:
+    """The report proper. Separated from `book_risk` so the refusal conversion wraps it once."""
     mark = value(request)
     if isinstance(mark, PricingFailure):
         return mark

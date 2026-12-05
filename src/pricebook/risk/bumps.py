@@ -24,14 +24,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import is_dataclass, replace
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from datetime import timedelta
 
-from pricebook.market.bump import bumped_equity_spot, bumped_zero_rates, rolled_to
+from pricebook.market.bump import CurveNotBumpable, bumped_equity_spot, bumped_zero_rates, rolled_to
 from pricebook.foundation.perturbation import checked_shift
+from pricebook.foundation.results import PricingFailure
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
+
+#: What `refusal_as_value` returns on the happy path — whatever its caller computes.
+_T = TypeVar("_T")
 
 
 class FactorNotApplicable(TypeError):
@@ -136,6 +140,30 @@ def valuation_date_bump(model: object, size: float) -> object:
     market = _market_of(model, "its valuation date")
     return _rebuilt(model, market=rolled_to(market, market.valuation_date + timedelta(days=days)))
 
+
+def refusal_as_value(what: str, compute: Callable[[], _T]) -> _T | PricingFailure:
+    """`compute()`, with a market that cannot be bumped coming back as a **value** (R3.1).
+
+    Two consumers share this shape — `book_risk` and `scenario_value`, both typed
+    `-> … | PricingFailure` — so §6's rule-of-two extracts it rather than leaving two copies of a
+    `try`/`except` whose narrowness is the whole point.
+
+    **It catches `CurveNotBumpable` and nothing else, and that narrowness needed an oracle rather
+    than a comment.** A bare `except TypeError` here would swallow a malformed *model* — a
+    programming error — and report it as a confident "could not be valued", which is the
+    catch-what-you-cannot-handle mistake. The mutation sweep found that widening it survived the whole
+    suite at both call sites, because nothing supplied a plain `TypeError` to tell the two apart; the
+    killer is a model that is not a frozen dataclass, which must still **raise**.
+
+    Single-homing also fixed a reachability problem the sweep exposed: `book_risk` computes the mark
+    before any bump, so a malformed model fails pricing there and never reaches a bump — meaning its
+    own copy of this `except` could not be discriminated by any input. One home, one killer, both
+    sites covered.
+    """
+    try:
+        return compute()
+    except CurveNotBumpable as refusal:
+        return PricingFailure(f"this book cannot be {what}: {refusal}")
 
 def _market_of(model: object, what: str) -> MarketSnapshot:
     market = getattr(model, "market", None)
