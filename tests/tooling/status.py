@@ -260,6 +260,46 @@ def survey(
     )
 
 
+#: Characters that betray transcribed source content. The public bibliography is generated rather
+#: than included precisely because `docs/references.md` carries equations WITH their source equation
+#: numbers (`3.19`, `3.20`, …) — internally that is the point of the register, but publishing it
+#: would republish copyrighted mathematics with an index back to the page it came from. The
+#: `locators` gate guards file NAMES; nothing guarded content until here.
+MATHS = "∫∑∏√σΣμλρτθκπ∂≈≤≥²³⁻ᵢₜ·×±"
+
+
+def bibliography(root: Path) -> str:
+    """The public bibliography: key, status, and the identity line — and nothing else.
+
+    Each block in the register is a key-and-status heading followed by the citation, and then by
+    material that must NOT be published: what the source was used for, oracle caveats, and per-chapter
+    tables whose cells contain transcribed formulas. So this takes the header and the prose up to the
+    first bullet, and `test_the_public_bibliography_LEAKS_NO_MATHS` asserts the result carries no
+    mathematical notation — the check is mechanical, because "I only took the citation line" is
+    exactly the kind of claim that is true until someone edits the register.
+    """
+    text = (root / "docs" / "references.md").read_text()
+    rows = []
+    for block in re.split(r"\n### ", text)[1:]:
+        head, _, body = block.partition("\n")
+        match = re.match(r"`([A-Z0-9-]+)`\s*—\s*`([a-z-]+)`", head.strip())
+        if match is None:
+            continue
+        key, status = match.groups()
+        citation = []
+        for line in body.splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("-", "*", "#", "|", "**")) or stripped == "---":
+                break
+            if stripped:
+                citation.append(stripped)
+        rows.append((key, status, " ".join(citation)))
+    lines = ["| source | status | reference |", "|---|---|---|"]
+    for key, status, citation in sorted(rows):
+        lines.append(f"| `{key}` | `{status}` | {citation} |")
+    return "\n".join(lines) + "\n"
+
+
 def badges(root: Path) -> dict[str, str]:
     """`{relative path: JSON text}` — the shields.io endpoint payloads for the counts that move.
 
@@ -348,6 +388,7 @@ def mechanical_rows(
     """
     inventory = survey(root, classes, greek_prefixes, risk_modules)
     lines = [
+        "<!-- --8<-- [start:glance] -->",
         "### Inventory — derived from the tree, regenerated and drift-gated",
         "",
     ]
@@ -424,6 +465,7 @@ def mechanical_rows(
             + ", ".join(f"`{name}`" for name in inventory.unclassified)
             + " — reported rather than dropped, so the table cannot look complete when it is not.",
         ]
+    lines.append("<!-- --8<-- [end:glance] -->")
     return lines
 
 
@@ -455,6 +497,8 @@ def main(argv: list[str]) -> int:
     current = page.read_text() if page.exists() else ""
     fresh = render(root / "src" / "pricebook", current, counts=verification_counts(root))
     payloads = badges(root)
+    # Written to `docs/`, which is NOT the published directory — the site INCLUDES it by path.
+    payloads["docs/bibliography_public.md"] = bibliography(root)
     if "--write" in argv:
         page.write_text(fresh)
         print(f"wrote {page.relative_to(root)}")

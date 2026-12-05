@@ -751,6 +751,23 @@ unconditionally only for the fraction.)*
   `69298e0` — 16 locators across `references.md`, `references.bib` and five other docs reduced to "held
   locally, gitignored"; two cosmetic residues — a vestigial "Locator:" label and a dangling "Held at" —
   are tidied in the same tranche.)*
+- **The public site is DEFAULT-DENY, and content-leak is a different axis from `locators` (tranche 98,
+  ruled 0528).** The published docs root is an **allow-list** (`site_src/`, MkDocs `docs_dir`, asserted
+  `!= "docs"` with no internal directory leaking into it): a page is public only because someone decided
+  it should be, so taking MkDocs' default — which publishes all ~100 internal specs/audits/handoffs and
+  *still builds green* — cannot happen silently. The boundary is **enforced in the deploy workflow,
+  fail-closed, before publishing** — not only as a suite test — because the Pages deploy is a separate
+  workflow from the merge gate, so the thing that actually exposes content must refuse to publish on a
+  boundary violation. And a **GENERATED** public page carries a **no-source-content** assertion: the
+  bibliography is generated from `references.md`'s identity lines only, and a test asserts the output
+  contains **no mathematical notation at all** (19 kinds dropped, premise asserted the other way — the
+  register must still be full of it). This is the leak `locators` cannot see: `references.md` carries
+  **transcribed equations with their source equation numbers**, so publishing it verbatim would
+  republish copyrighted mathematics *with an index back to the page* — a **content** leak where
+  `locators` guards **names**. A blanket "no notation in any published prose" gate is **declined** — the
+  Method page's methodology notation (`O(h²)`, `√N`, `price(product, model)`) is legitimate, so such a
+  gate needs an exemption list and is the §9 can't-fail shape; the defense is the allow-list (bright-line,
+  statically decidable) plus a per-generated-page no-content assertion, not a prose scanner.
 
 ---
 
@@ -843,6 +860,23 @@ unconditionally only for the fraction.)*
   repo. What may **not** be split this way is `tests` itself *by layer*, because then no single job sees
   the whole collection and the floor rule has nothing to stand on; the floor stays inside one `tests`
   job over the full `--collect-only` count.
+  **The PR tier and the `main` tier are a RULED CONTRACT, not drift (tranche 97, Bernardo, his section).**
+  Waiting on CI was costing more than developing, and no topology change holds a PR under ~5 min while
+  `test_timer_option.py` is ~70% of the `tests` job (318–540s ubuntu alone, ~1.7x run-to-run). So a **pull
+  request** runs the fast tier — ubuntu only, `verify.py tests --fast` (skips that one named heavy file,
+  tied to OI-9's first-passage exemption, and does **not** assert the floor), and no `slow` — ~2–3 min; a
+  **push to `main`** runs the full contract — both OS, every file, the floor, and `slow`. **No oracle is
+  lost, only moved: the full suite still gates `main`, so the PR tier is developer feedback and the merge
+  is the contract (§10).** The trade is explicit and accepted — a break in that one pricer, a timing
+  regression, or a Windows-only failure surfaces on `main`, not on the PR: pause, branch, fix. The skip is
+  **one named file tied to an existing ledger entry**, deliberately not a list — an exemption list is the
+  §9 can't-fail shape. **And the required status check must track the job names:** the job-split renamed
+  `verify (ubuntu-latest)` out of existence and `main` protection silently required a context that no
+  longer reported — the gates ran while the thing enforcing them required nothing, §9's can't-fail defect
+  committed against the *enforcement* layer. Fixed with a single `verify` aggregator job that `main`
+  protection requires, checking each gate job's result under `if: always()` so a *by-design* `slow` skip on
+  a PR still passes while a real failure does not. *(Found by Bernardo from the symptom — the enforcement
+  layer is as subject to the can't-fail rule as a gate is.)*
   **A timing gate's reading is only valid when measured in isolation** — running
   `slow` concurrently with the full suite or a type-checker reports contention, not run time (T19: a
   backgrounded gate under load read 690s against a true 1.75s, a 400× artefact). And its headroom is

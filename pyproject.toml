@@ -19,7 +19,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6", "ruff==0.15.20", "pre-commit"]
+dev = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6", "ruff==0.15.20", "pre-commit",
+       "pyyaml>=6", "mkdocs-material>=9", "mkdocstrings[python]>=1"]
 
 [tool.setuptools.dynamic]
 version = { attr = "pricebook.__version__" }

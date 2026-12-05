@@ -1,0 +1,104 @@
+# Publishes the site from `site_src/`. Separate from `verify` on purpose: a docs deploy must never be
+# a merge gate, and a gate must never wait on a deploy.
+#
+# **The IP boundary is `mkdocs.yml`'s `docs_dir`, not this file.** This workflow builds whatever the
+# config says to build; what keeps internal material off the public web is that `docs_dir` is
+# `site_src/` (an allow-list) rather than `docs/`, and that mkdocstrings has every docstring switch
+# off so the API page renders signatures only. Both are asserted by `tests/tooling/test_site.py`,
+# which runs in the `static` gate job — so the protection fails in CI, not here.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Only one deploy at a time, and never cancel one midway: a half-finished deploy would leave the
+# published site in a state that matches no commit.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install mkdocs-material "mkdocstrings[python]" pytest pyyaml
+      - run: pip install -e .
+
+      # **The boundary is enforced HERE, fail-closed, before anything is published** (ruled 0528).
+      # It is also a suite test — but the suite gates the MERGE, and on a pull request it runs in
+      # `--fast` mode, so the workflow that actually exposes content must refuse to publish on its
+      # own account rather than trust that something upstream checked. A deploy that cannot verify
+      # its own boundary does not deploy.
+      - name: publication boundary (allow-list, docstring switches, no generated-page content leak)
+        run: python -m pytest tests/tooling/test_site.py -q
+
+      # `--strict` so a broken include or a missing nav page fails the deploy rather than publishing
+      # a page with a hole in it.
+      - run: python -m mkdocs build --strict
+
+      # The post-build half: the checks above read the CONFIG, this one reads what was actually
+      # RENDERED. A config can be right while a page still carries something it should not — an
+      # include reaching the wrong file, a plugin default changing under a version bump — and by this
+      # point the bytes about to be published exist, so they are the thing to inspect.
+      - name: rendered output carries no source content
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          sys.path.insert(0, "tests/tooling")
+          from status import MATHS
+
+          site = pathlib.Path("site")
+          problems = []
+
+          # 1. the API reference renders signatures only: no docstring body reaches it, so no
+          #    transcribed formula can. Checked on the rendered text, not the config.
+          api = (site / "api" / "index.html").read_text()
+          visible = re.sub(r"<[^>]+>", " ", api)
+          # the page's own sentence explaining the policy is allowed to say the word; notation is not
+          leaked = sorted({c for c in visible if c in MATHS})
+          if leaked:
+              problems.append(f"api page carries notation: {''.join(leaked)}")
+
+          # 2. the generated bibliography, as PUBLISHED
+          bib = re.sub(r"<[^>]+>", " ", (site / "bibliography" / "index.html").read_text())
+          leaked = sorted({c for c in bib if c in MATHS})
+          if leaked:
+              problems.append(f"bibliography page carries notation: {''.join(leaked)}")
+
+          # 3. no internal directory reached the published tree
+          internal = {"tranches", "audit", "checkpoints", "handoffs", "papers", "proposals", "arcs"}
+          published = {p.name for p in site.rglob("*") if p.is_dir()}
+          if internal & published:
+              problems.append(f"internal directories published: {sorted(internal & published)}")
+
+          if problems:
+              print("::error::refusing to publish -", "; ".join(problems))
+              raise SystemExit(1)
+          print("boundary clear: api and bibliography carry no notation, no internal directory published")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

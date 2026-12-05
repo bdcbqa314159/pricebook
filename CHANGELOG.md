@@ -6,6 +6,56 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.100.0] — 2026-12-05
+
+### T98 · the public site — and the publication boundary is a default-deny, not a habit
+
+MkDocs Material at `site_src/`, deployed to Pages by its own workflow: Home, Log, Status,
+Bibliography, Method, Roadmap, and a signature-only API reference. The README's status link now
+points at the site.
+
+#### The one line that matters is `docs_dir`
+
+MkDocs defaults `docs_dir` to `docs/` — which here holds a hundred-odd internal artifacts: every
+tranche spec, every audit finding, the checkpoints, the handoffs, the paper extraction notes. Taking
+the default would have published all of it, unreviewed, and the build would have succeeded. So the
+site publishes `site_src/`, an **allow-list** where a page exists because somebody decided it should
+be public, and a test asserts both that `docs_dir` is not `docs` and that no internal directory has
+appeared inside the published one.
+
+#### The bibliography is generated, because the register cannot be published
+
+`docs/references.md` is a governance artifact and it carries **transcribed equations alongside their
+source equation numbers** — internally that is the whole point of the register, but publishing it
+would republish copyrighted mathematics with an index back to the page it came from. The `locators`
+gate guards file *names*; nothing guarded *content* until this tranche.
+
+So the public page is generated from the register's identity lines only — key, status, author, title,
+publisher — and a test asserts the result contains **no mathematical notation at all**, with the
+premise checked the other way too: the register must still be full of it, or the test proves nothing.
+Measured, the generator drops nineteen kinds of notation and keeps none.
+
+#### The API reference renders signatures and nothing else
+
+The docstrings here are a teaching text quoting formulas from held sources, so every
+`show_docstring_*` switch is pinned off and `show_source` with it. Verified on the rendered page —
+`price(instrument: object, model: object) -> PricingResult | PricingFailure`, `MarketSnapshot
+dataclass`, and no prose beneath any of them — and pinned by a test, because a single flag flipped
+to true would republish the bodies while the build still succeeded and the page still looked
+reasonable.
+
+#### Two things the gates caught in this tranche's own work
+
+The `debt` gate rejected a `# noqa: E402` I had written to make an import work after a `sys.path`
+insert. The fix was to delete both: `tests/tooling/conftest.py` already puts the root on the path,
+and **its docstring explains this exact trap** — "that insert would have to precede the import,
+tripping ruff's import-order rule and needing a lint suppression, which §7 forbids". I walked into
+the thing it was written to prevent, and the gate, not care, is what stopped it.
+
+And the `version` gate rejected a first stamp of `1.0.0rc1`. That would have claimed the 1.0 purpose
+— represent, value, **and risk** a position — which R3 through R5 have not delivered. A version is a
+claim, and that one was false.
+
 ## [0.99.0] — 2026-12-04
 
 ### T97 · the CI job-split — the lever was the job boundary, not the worker count
