@@ -86,6 +86,14 @@ REPRESENTATION_ROSTER: tuple[tuple[str, str], ...] = (
 #: remain, which is the opposite of a scoreboard's job. R1's roster was set the same way at T81 and
 #: T86 renamed one row (`MarkToMarket` → `MtMReport`) when the build chose differently: the practice
 #: is to follow the build and correct the row, not to rename the code to match a forecast.
+#: The scenario / P&L column (R3), detected by presence exactly as R1 and R2 are — so it fills
+#: itself as the arc proceeds and cannot be a hand-curated claim about what exists.
+SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
+    ("Scenario", "a composable FINITE market shock, not an infinitesimal one (R3.1)"),
+    ("scenario_value", "the book repriced under a shocked market — an exact identity (R3.1)"),
+    ("scenario_pnl", "the stress P&L: shocked minus base, the total R3.2 must attribute (R3.1)"),
+)
+
 GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("bumped_equity_spot", "the bump primitive: a perturbed factor is a new snapshot (R2.1)"),
     ("finite_difference_greek", "the generic FD greek over any priceable (R2.1)"),
@@ -170,6 +178,7 @@ class Inventory:
     representation: dict[str, bool] = field(default_factory=dict)
     #: greeks roster entry → whether that capability exists in the tree yet (R2).
     greeks: dict[str, bool] = field(default_factory=dict)
+    scenario: dict[str, bool] = field(default_factory=dict)
 
 
 def _modules(directory: Path) -> list[Path]:
@@ -236,10 +245,13 @@ def survey(
     #: classes are the right population for it; R2's is a set of *capabilities*, which are functions
     #: (`finite_difference_greek` is not a class and never will be). Merging the two sets would make
     #: a roster entry resolve against the wrong kind of thing and read as built when it is not.
+    # Top-level `def` **and** `class`: the R1 and R3 rosters name value types (`MtMReport`,
+    # `Scenario`) as well as functions, and a function-only pattern reported `Scenario` as missing
+    # while it sat in the tree — a detector that cannot see half of what it is asked about.
     declared_functions = {
         match.group(1)
         for text in sources
-        for match in re.finditer(r"^def (\w+)", text, re.M)
+        for match in re.finditer(r"^(?:def|class) (\w+)", text, re.M)
     }
     return Inventory(
         models=len(_modules(root / "models")),
@@ -257,6 +269,7 @@ def survey(
             for name, _ in REPRESENTATION_ROSTER + DEFERRED_REPRESENTATION
         },
         greeks={name: name in declared_functions for name, _ in GREEKS_ROSTER},
+        scenario={name: name in declared_functions for name, _ in SCENARIO_ROSTER},
     )
 
 
@@ -451,6 +464,19 @@ def mechanical_rows(
     ]
     for name, description in GREEKS_ROSTER:
         mark = "**yes**" if inventory.greeks.get(name) else "—"
+        lines.append(f"| `{name}` | {mark} | {description} |")
+    scenario_built = sum(inventory.scenario.get(name, False) for name, _ in SCENARIO_ROSTER)
+    lines += [
+        "",
+        f"**Scenario / P&L (R3) — {scenario_built} of {len(SCENARIO_ROSTER)} built.** The third "
+        "structural column; a scenario is a finite reprice, so its oracle is an identity rather than "
+        "a convergence rate.",
+        "",
+        "| Piece | Built | What it is |",
+        "|---|---|---|",
+    ]
+    for name, description in SCENARIO_ROSTER:
+        mark = "**yes**" if inventory.scenario.get(name) else "—"
         lines.append(f"| `{name}` | {mark} | {description} |")
     if inventory.unclassified_risk:
         lines += [
