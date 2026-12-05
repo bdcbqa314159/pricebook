@@ -45,10 +45,14 @@ oracle is an identity, not a tolerance.
   first: a non-bumpable handle is a *returned* `PricingFailure` (most likely the L1 narrowing raising
   `FactorNotApplicable`, which the risk layer converts uniformly), the L1 narrowing staying loud for a
   genuinely malformed market. The first R3 tranche does this before building on the path.
-- **R3.1 — the scenario primitive + a single scenario reprice.** A `Scenario` = a composable, **finite**
-  market transformation (reuse the R2.1 bump primitive and the R1 `Position`/`MtMReport`; a scenario is a
-  composite bump, not an infinitesimal one). `scenario_value(position, model, scenario)` and the scenario
-  P&L. Oracles: exact reprice (identity), composition order-independence, shocked-snapshot isolation.
+- **R3.1 — the scenario primitive + a single scenario reprice. DONE (T99, v0.101.0).** A `Scenario` = a
+  composable, **finite** market transformation, **L5** (it composes the *model* `Bump`s — vol is a model
+  field, not in the snapshot, so a scenario cannot be snapshot-only; ruled 0532). `scenario_value` + the
+  scenario P&L. Oracles: exact reprice (identity), composition order-independence (structural, so the
+  interaction joint≠sum is the one with teeth — a linearising engine fails it), shocked-snapshot isolation.
+  Opened by closing the `book_risk` refusal contract: a non-bumpable curve raises a **new** `CurveNotBumpable`
+  sibling of `FactorNotApplicable` (NOT `FactorNotApplicable` itself — `where_applicable` would have caught
+  it and returned a silent zero, F-11.6 one function over), single-homed conversion (`refusal_as_value`).
 - **R3.2 — P&L attribution (the explain).** Decompose a base→new-market P&L into greek terms + residual;
   the identity by construction, the **residual convergence rate** the real oracle (first-order O(Δ²),
   first+second-order O(Δ³), T25). This is where R2's greek set is proven to explain the move. Carry the

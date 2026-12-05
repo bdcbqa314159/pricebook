@@ -38,7 +38,8 @@ from pricebook.products.trade import Trade, TradeDirection
 from pricebook.risk.analytic_greeks import equity_option_delta, equity_option_vega
 from pricebook.risk.book_greeks import book_greek, bucketed_curve_greek
 from pricebook.risk.book_risk import BookRisk, book_risk
-from pricebook.risk.bumps import curve_bump, equity_spot_bump
+from pricebook.market.bump import CurveNotBumpable, bumped_zero_rates
+from pricebook.risk.bumps import FactorNotApplicable, curve_bump, equity_spot_bump
 
 VAL = date(2026, 1, 15)
 DC = DayCountConvention.ACT_365_FIXED
@@ -335,20 +336,29 @@ def test_THETA_is_NEGATIVE_and_PER_DAY_reconciled_against_the_ANALYTIC_theta():
     assert per_day * 365.0 == pytest.approx(analytic_per_year, rel=1e-5, abs=0.0)
 
 
-def test_a_NON_BUMPABLE_handle_makes_the_report_RAISE_and_not_return_a_failure_value_T94():
-    """Measured at T94, and **not** what I expected: the report RAISES here, it does not refuse.
+def test_a_NON_BUMPABLE_handle_is_a_RETURNED_failure_and_not_a_raise_R3_1():
+    """The refusal contract `book_risk`'s own type signature promises (R3.1, ruled 0516).
 
-    Written as F-11.6's second killer on the assumption that `book_risk` would propagate the new
-    `PricingFailure`. It does not get the chance: the parallel rho is computed first and the
-    curve-handle narrowing **raises** `TypeError` (deliberately, since T90 — silently leaving a
-    non-bumpable handle unshifted would report a rho from a partly-bumped market, and
-    `where_applicable` catches only `FactorNotApplicable` for exactly that reason). So F-11.6's
-    refusal is reachable from `bucketed_curve_greek` directly and not through the report.
+    This test previously pinned the opposite — that the report *raises* — because it did, and T94
+    recorded the real behaviour rather than the intended one. A function typed
+    `-> BookRisk | PricingFailure` makes §3.4's failure-is-a-value promise and must keep it; R3
+    reprices books through this path, so the boundary is settled before scenario work is built on it.
 
-    Pinned rather than quietly dropped, because it is a live and previously-unasserted behaviour: a
-    function typed `-> BookRisk | PricingFailure` raises on this input. Whether L5 should convert the
-    L1 narrowing's `TypeError` into a failure value is a design question, raised with Cowork at 0513
-    rather than settled here.
+    **Which exception the L1 narrowing raises is load-bearing, and the spec's preferred mechanism
+    would have been wrong.** Raising `FactorNotApplicable` — the catchable, typed condition — looks
+    right, but `where_applicable` catches exactly that and returns the model *unchanged*, so a
+    malformed market would contribute **zero** to the book's rho rather than refuse: the "number
+    where a refusal belongs" defect that F-11.6 just fixed one function over. The two conditions are
+    genuinely different and need different exceptions:
+
+    * `FactorNotApplicable` — this *trade's model* has no such factor (a swap has no volatility), so
+      its contribution is zero and the arithmetic says the right thing;
+    * `CurveNotBumpable` — this *market* cannot be bumped at all, so no contribution is computable
+      and the only honest answer is a refusal.
+
+    So the narrowing raises `CurveNotBumpable`, a sibling of `FactorNotApplicable` under `TypeError`
+    (which keeps every existing `pytest.raises(TypeError)` oracle green), `where_applicable` does
+    **not** catch it, and L5 converts it to a returned failure at its boundary.
     """
 
     class _StubHandle:
@@ -371,13 +381,21 @@ def test_a_NON_BUMPABLE_handle_makes_the_report_RAISE_and_not_return_a_failure_v
         assignment={EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL)},
         as_of=VAL,
     )
-    with pytest.raises(TypeError, match="pillars to shift in parallel"):
-        book_risk(request)
 
-    # and the bucketing function, reached directly, refuses as a VALUE — the two mechanisms differ
-    bucketed = bucketed_curve_greek(request, 1e-4)
-    assert isinstance(bucketed, PricingFailure), bucketed
-    assert "cannot be bucketed" in bucketed.reason
+    report = book_risk(request)
+    assert isinstance(report, PricingFailure), f"book_risk raised or returned a report: {report}"
+    # names WHICH condition refused, not merely that something did (§4's refusal-oracle clause)
+    assert "cannot be bumped" in report.reason, report.reason
+    assert "pillars" in report.reason, report.reason
+
+    # and the bumping primitive still refuses LOUDLY at L1 — a raise is right there, since a
+    # non-bumpable handle reaching a bump is a malformed market, not a missing factor
+    with pytest.raises(CurveNotBumpable, match="pillars to shift in parallel"):
+        bumped_zero_rates(market, 0.0001)
+    # the premise that keeps the two conditions separate: it is NOT the factor-absent condition,
+    # so `where_applicable` cannot swallow it into a confident zero
+    assert not isinstance(CurveNotBumpable("x"), FactorNotApplicable)
+    assert isinstance(CurveNotBumpable("x"), TypeError)
 
 
 def test_an_EMPTY_book_reports_ZERO_everywhere_and_not_a_failure():
@@ -407,3 +425,78 @@ def test_the_report_is_FROZEN_so_a_desk_cannot_edit_a_row_it_was_handed():
 
     with pytest.raises(FrozenInstanceError):
         setattr(report, "as_of", VAL + timedelta(days=1))
+
+
+def test_book_risk_CANNOT_see_a_malformed_model_at_a_bump_which_is_why_ONE_home_covers_both():
+    """Why this file carries no narrow-`except` killer of its own, recorded rather than left puzzling.
+
+    The obvious killer — a malformed model must still *raise* rather than be laundered into a failure
+    value — cannot be written here: `book_risk` computes the **mark first**, and a model that fails
+    `_rebuilt` also fails `price()`, so the mark returns a `PricingFailure` before any bump runs. The
+    malformed model never reaches the conversion, so no input discriminates a narrow `except` from a
+    wide one at this call site. The mutation sweep found exactly that: widening it survived.
+
+    The remedy was structural rather than another fixture — the conversion is **single-homed** in
+    `risk.bumps.refusal_as_value`, whose killer lives in `tests/L5/test_scenario.py` (where the bump
+    runs *before* pricing, so a plain `TypeError` does reach it). One home, one killer, both sites.
+    This test pins the premise that makes that argument true.
+    """
+
+    class _NotADataclass:
+        def __init__(self, market: MarketSnapshot) -> None:
+            self.market = market
+            self.volatility = VOL
+
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option()),)),
+        assignment={EuropeanEquityOption: _NotADataclass(_market())},
+        as_of=VAL,
+    )
+    # the mark refuses FIRST — so the bump, and therefore the conversion, is never reached
+    outcome = book_risk(request)
+    assert isinstance(outcome, PricingFailure), outcome
+    assert "cannot be bumped" not in outcome.reason, (
+        "the refusal came from the bump conversion after all — then this file DOES need its own "
+        "narrow-except killer, and the single-home argument above is wrong"
+    )
+
+
+def test_refusal_as_value_CONVERTS_one_condition_and_PROPAGATES_everything_else_R3_1():
+    """The single home's second killer, taken at the home itself rather than through a caller.
+
+    The first killer reaches `refusal_as_value` through `scenario_value` (`tests/L5/test_scenario.py`),
+    which made it a single-killer oracle — and §9 flags those, because deleting that one test reopens
+    the hole for *both* call sites at once now that the conversion is single-homed. This is the same
+    contract asserted directly: a different file and a different entry point, so neither deletion
+    silences it.
+
+    The contract is a discrimination, not a behaviour: **exactly one** condition becomes a value, and
+    every other exception goes straight through.
+    """
+    from pricebook.market.bump import CurveNotBumpable
+    from pricebook.risk.bumps import refusal_as_value
+
+    def cannot_bump() -> str:
+        raise CurveNotBumpable("the curve at USD carries no zero-rate pillars to shift")
+
+    converted = refusal_as_value("risked", cannot_bump)
+    assert isinstance(converted, PricingFailure), converted
+    assert "cannot be risked" in converted.reason
+
+    # a MALFORMED MODEL is a programming error and must stay loud — the exact widening the sweep
+    # found surviving, now pinned at the home
+    def malformed() -> str:
+        raise TypeError("X is not a frozen dataclass instance, so it cannot be rebuilt")
+
+    with pytest.raises(TypeError, match="not a frozen dataclass"):
+        refusal_as_value("risked", malformed)
+
+    # and nothing unrelated is swallowed either, in either direction
+    def unrelated() -> str:
+        raise ValueError("a curve shift must be finite")
+
+    with pytest.raises(ValueError):
+        refusal_as_value("risked", unrelated)
+
+    # the happy path returns the computed value untouched
+    assert refusal_as_value("risked", lambda: "the report") == "the report"

@@ -6,6 +6,64 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.101.0] — 2026-12-05
+
+### T99 · R3.1 — the scenario primitive, and a refusal contract settled before anything was built on it
+
+R3 opens. A scenario is a **finite** market shock and a reprice under it, which is why R3 is cheap to
+verify where R2 was not: a greek is a limit and needed convergence *rates*, while a scenario is simply
+a different market, so its oracle is an **identity** — the shocked value equals a reprice against an
+independently-built shocked market to floating-point noise, with no band at all. A tolerance there
+would be hiding something rather than accommodating something.
+
+#### The spec's preferred mechanism was wrong, and probing it first is why nothing silently returned zero
+
+R3.1 opens by closing `book_risk`'s refusal contract: it was typed `-> BookRisk | PricingFailure` and
+*raised* on a non-bumpable curve handle, so the type lied. The spec proposed the narrowing raise
+`FactorNotApplicable` — "the catchable, typed condition". Probed before building: `where_applicable`
+catches exactly that and returns the model **unchanged**, so a malformed market would have contributed
+a confident **zero** to the book's rho instead of refusing — the "number where a refusal belongs"
+defect F-11.6 had just fixed one function over.
+
+The two conditions are different and now have different exceptions. `FactorNotApplicable` means *this
+model has no such factor* — a swap has no volatility, its contribution is zero, and the arithmetic
+says the right thing. `CurveNotBumpable` means *this market cannot be bumped at all* — nothing is
+computable and the only honest answer is a refusal. It is a **sibling** under `TypeError`, not a
+parent or child, so neither `except` can catch the other by accident and every pre-existing
+`pytest.raises(TypeError)` oracle stays green.
+
+#### `Scenario` is L5, because volatility is not in the market
+
+The spec left the layer to Code. It cannot be L1: a vol shock is the most ordinary thing a desk
+stresses, and volatility is a *model* field — which is precisely what widened R2.2's `Bump` from a
+snapshot perturbation to a model one. A scenario built on snapshot bumps could not express "vol +10
+points", so it composes the model bumps the risk layer already owns and lives where they do.
+
+Order-independence is a property of the construction rather than a hope: each shock replaces a
+different field on a frozen object, so none reads what another wrote. It is asserted anyway, because
+the cheapest way to break it is a future shock that reads a field a previous one writes. What that
+does **not** mean is that the shocks fail to interact: a convex payoff's response to a vol shock
+depends on where the spot is, so the joint shock differs from the sum of the singles — and that
+difference is measured as a real quantity. **A scenario engine that linearised would pass
+order-independence and fail that test**, which is what gives the rest of them teeth.
+
+#### The sweep found a principle I had written in prose and never oracled
+
+Both refusal conversions catch `CurveNotBumpable` and nothing else, and both docstrings explained why
+a bare `except TypeError` would be wrong — swallowing a malformed model and reporting it as a
+confident failure. Widening either one **survived the whole suite**: nothing supplied a plain
+`TypeError` to tell the conditions apart. The discriminating input is a model that is not a frozen
+dataclass, which must still raise.
+
+It only works at one of the two sites, and that shaped the fix. `scenario_value` bumps *before*
+pricing, so the malformed model reaches the conversion; `book_risk` computes the **mark first**, and a
+model that fails `_rebuilt` also fails `price()`, so the mark refuses before any bump runs and **no
+input can discriminate narrow from wide there**. A first attempt at a killer for it asserted something
+false and failed. So rather than contort a fixture, the conversion is **single-homed** —
+`refusal_as_value`, two consumers sharing one shape — with the killer where the bump runs first, a
+second independent killer at the home itself, and a test in `book_risk`'s file pinning the premise
+that argument rests on, which fails loudly if the refusal ever does start arriving from the bump.
+
 ## [0.100.0] — 2026-12-05
 
 ### T98 · the public site — and the publication boundary is a default-deny, not a habit
