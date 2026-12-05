@@ -1,0 +1,74 @@
+# The public site. **`docs_dir` is `site_src/`, NOT `docs/`, and that is the load-bearing decision.**
+# `docs/` holds a hundred-odd internal artifacts — tranche specs, audit findings, checkpoints,
+# handoffs, paper notes — and pointing MkDocs at it would publish every one of them unreviewed. So the
+# site is an explicit ALLOW-LIST: a page exists here because someone decided it should be public.
+# Default-deny, in the same spirit as the `locators` gate.
+site_name: pricebook
+site_description: A pricing-and-risk analytics library where every number is verified against the book that defines it.
+site_url: https://bdcbqa314159.github.io/pricebook/
+repo_url: https://github.com/bdcbqa314159/pricebook
+repo_name: bdcbqa314159/pricebook
+docs_dir: site_src
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+
+nav:
+  - Home: index.md
+  - Log: log.md
+  - Status: status.md
+  - Bibliography: bibliography.md
+  - Method: method.md
+  - Roadmap: roadmap.md
+  - API reference: api.md
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  # Snippets let the Status and Bibliography pages INCLUDE the tracked, drift-gated sources rather
+  # than copy them — a copied status page is a status page that lies. `base_path` reaches the repo
+  # root on purpose, and `check_paths` makes a broken include fail the build instead of rendering an
+  # empty page.
+  - pymdownx.snippets:
+      base_path: ['.']
+      check_paths: true
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            # **Signatures only.** The docstrings in this tree are a teaching text and carry
+            # transcribed formulas from copyrighted sources; rendering their bodies on a public site
+            # would republish that content. Every `show_docstring_*` switch is off, so what reaches
+            # the page is the signature and nothing else. Asserted by a test, not trusted to this
+            # comment.
+            show_source: false
+            show_root_heading: true
+            show_signature_annotations: true
+            separate_signature: true
+            show_docstring_description: false
+            show_docstring_examples: false
+            show_docstring_attributes: false
+            show_docstring_parameters: false
+            show_docstring_raises: false
+            show_docstring_returns: false
+            show_docstring_other_parameters: false
+            show_docstring_warns: false
+            show_docstring_yields: false
+            members_order: source
+            filters: ["!^_"]

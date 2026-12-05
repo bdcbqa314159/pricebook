@@ -10,9 +10,10 @@
 > instrument's own test — so the page stays safe to render publicly.
 
 <!-- generated:start -->
+<!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3627** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
+- **Verification:** **3635** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
 - **Models:** 40
 - **Engines:** 51, dispatching **37** `(product, model)` pairs
 - **Products:** 26
@@ -63,6 +64,7 @@
 **Unclassified risk modules (6):** `analytic_greeks`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`
 
 **Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
+<!-- --8<-- [end:glance] -->
 <!-- generated:end -->
 
 <!-- curated:start -->

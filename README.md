@@ -16,7 +16,8 @@ defines it** — not by a test that re-runs the code, but by an oracle that prov
 for the asset classes a desk trades, ingesting any market provider through one representation contract. The
 point is to retire the expensive third-party black box, not to wrap it.
 
-**→ Live status and coverage: [`docs/STATUS.md`](docs/STATUS.md)** — generated from the tree and
+**→ [pricebook.github.io](https://bdcbqa314159.github.io/pricebook/)** — the status page, the
+bibliography, and how every number is verified. The status half is generated from the tree and
 drift-gated, so it cannot describe a library that no longer exists.
 
 ## What it is
