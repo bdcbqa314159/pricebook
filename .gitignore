@@ -43,3 +43,7 @@ docs/papers/*.epub
 # THAT it exists and where; the files themselves stay local, exactly as _stock/ and
 # .cowork/thread.md do.
 _substack/
+
+# MkDocs build output. The published site is built in CI from `site_src/`; the rendered copy is
+# never committed, so it cannot drift from the sources it was rendered from.
+/site/
