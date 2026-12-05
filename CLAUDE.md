@@ -843,6 +843,23 @@ unconditionally only for the fraction.)*
   repo. What may **not** be split this way is `tests` itself *by layer*, because then no single job sees
   the whole collection and the floor rule has nothing to stand on; the floor stays inside one `tests`
   job over the full `--collect-only` count.
+  **The PR tier and the `main` tier are a RULED CONTRACT, not drift (tranche 97, Bernardo, his section).**
+  Waiting on CI was costing more than developing, and no topology change holds a PR under ~5 min while
+  `test_timer_option.py` is ~70% of the `tests` job (318–540s ubuntu alone, ~1.7x run-to-run). So a **pull
+  request** runs the fast tier — ubuntu only, `verify.py tests --fast` (skips that one named heavy file,
+  tied to OI-9's first-passage exemption, and does **not** assert the floor), and no `slow` — ~2–3 min; a
+  **push to `main`** runs the full contract — both OS, every file, the floor, and `slow`. **No oracle is
+  lost, only moved: the full suite still gates `main`, so the PR tier is developer feedback and the merge
+  is the contract (§10).** The trade is explicit and accepted — a break in that one pricer, a timing
+  regression, or a Windows-only failure surfaces on `main`, not on the PR: pause, branch, fix. The skip is
+  **one named file tied to an existing ledger entry**, deliberately not a list — an exemption list is the
+  §9 can't-fail shape. **And the required status check must track the job names:** the job-split renamed
+  `verify (ubuntu-latest)` out of existence and `main` protection silently required a context that no
+  longer reported — the gates ran while the thing enforcing them required nothing, §9's can't-fail defect
+  committed against the *enforcement* layer. Fixed with a single `verify` aggregator job that `main`
+  protection requires, checking each gate job's result under `if: always()` so a *by-design* `slow` skip on
+  a PR still passes while a real failure does not. *(Found by Bernardo from the symptom — the enforcement
+  layer is as subject to the can't-fail rule as a gate is.)*
   **A timing gate's reading is only valid when measured in isolation** — running
   `slow` concurrently with the full suite or a type-checker reports contention, not run time (T19: a
   backgrounded gate under load read 690s against a true 1.75s, a 400× artefact). And its headroom is
