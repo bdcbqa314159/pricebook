@@ -42,12 +42,22 @@ proved, on a book realistic enough that the cross terms and the aggregation are 
    R2.3/R2.4 paired-path SE on its scenario P&L; the **rate** oracle (2) runs on an **analytic** sub-book
    (pure truncation, no sampling noise), and the suite **states** that the MC part's residual is resolvable
    only above its band — the band-resolution discipline, not an MC rate claim.
+   *(RULED 0542, finding 2: the analytic rate book and the MC band book are TWO fixtures, not one mixed
+   book — `assignment` is keyed by product type, so an analytic and an MC model cannot both price trades of
+   one type in one book, and oracle 5 never needed co-residence: (i) is oracle 2 on an analytic book, (ii)
+   is an MC book carrying the SE + the stated band. The co-residence clause in the degeneracy premises is
+   dropped. A per-trade model override is NOT pulled — one test fixture is rule-of-one; Code's tripwire test
+   is the re-open trigger when a genuine second MC model lands.)*
 
 ## Degeneracy premises (§4 / §9 — several live at once, this being the capstone)
-- **A GENUINELY mixed book** — ≥2 asset classes, **a two-underlying trade** (so cross-gamma is exercised,
-  not a vacuous zero), **≥1 analytic and ≥1 MC-priced** trade (so oracle 5 is real and the estimate-
-  population premise holds), and **trades with different exposures and signs** (so additivity (3) catches a
-  dropped/doubled trade — a uniform book hides it, the T92/T33b family).
+- **A GENUINELY mixed book** — ≥2 asset classes and **trades with different exposures and signs** (so
+  additivity (3) catches a dropped/doubled trade — a uniform book hides it, the T92/T33b family). *(RULED
+  0542: the original premise named a two-underlying trade for cross-gamma and ≥1 analytic + ≥1 MC in the
+  same book. Both are restated: the commodity cross-gamma term `spread_cross_gamma` (R2.5, commodity-spread
+  only) is **scenario-unreachable** — no commodity-spot bump exists — so the live cross term is the reachable
+  **spot×vol (vanna)** on the equity option, which proves the joint move; the commodity cross-gamma gap is
+  parked in `to_go_deeper` (finding 3). The analytic-and-MC-in-one-book premise is dropped per oracle 5
+  above — two fixtures, not co-residence, finding 2.)*
 - **A multi-factor shock set** — at least one scenario moving ≥2 interacting factors (spot×vol), so the
   cross terms in the explain are non-zero and oracle 2 tests them.
 - **Near-the-money convexity non-trivial** and **the shock range in the measured truncation regime** per

@@ -527,3 +527,32 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   formalise how the risk layer surfaces L1/L4 failures as values — the right place to settle the boundary
   once rather than piecemeal. Oracle-able today; not pulled now because it is narrow (all-stub/non-bumpable
   handle only), tested-and-documented, and R3 is about to own the contract it belongs to.
+
+- **A commodity-spot bump (and single-leg vol / correlation) — the scenario-reachability gap the R3.3
+  capstone surfaced (deferred 0542, T102).** The scenario bump surface is `equity_spot_bump`,
+  `volatility_bump`, `curve_bump`, `valuation_date_bump` (`risk/bumps.py`). Nothing moves a **commodity
+  spot**, a single leg's vol, or a correlation, so a `CommoditySpreadOption` responds to a scenario only
+  through the curve and the date, and `spread_cross_gamma` (R2.5, `analytic_greeks.py:369` — defined only
+  on the commodity spread, two commodity underlyings) is **unreachable by any scenario**. The capstone
+  still proved the R2→R3 loop via the reachable **spot×vol (vanna)** cross term on the equity option, so
+  this is a coverage gap, not a defect. A commodity-spot bump is a small L1 addition (new capability, not
+  composition, so out of the capstone's scope) and is genuine 1.0 capability — a commodity book cannot be
+  stress-tested in its own factor today. Oracle-able with R3.1's exact-reprice identity + R3.2's residual
+  rate; pulled when a **commodity / FX-cross spread desk** is the target — the same puller as the
+  Kirk-cross-gamma entry (0500), so the two land together. The premise it unlocks: the two-underlying
+  cross-gamma term in the explain, scenario-exercised rather than FD-only.
+
+- **Absent-asset refusal: a scenario naming an asset a trade's model never carries must be TOLERATED per
+  trade, not a bare `KeyError` (deferred 0542, T102 finding 4).** "This factor is absent" has two routes
+  and only one is tolerated: an absent **field** (`CommoditySpreadModel` has no `volatility`) raises
+  `FactorNotApplicable`, which `where_applicable`/`applied_to` tolerate **per model** and refuse **per
+  book**; an absent **asset** (shocking `ACME` where a model's snapshot has no equities) raises a plain
+  **`KeyError`** at the L1 narrowing, which **neither tolerates** — it propagates, so a mixed book cannot
+  survive a stress naming an asset one of its models has never heard of. The `KeyError` is right for a
+  single-trade greek (a genuinely malformed request, R2.1 pins it loud) and wrong for a mixed book.
+  **Ruling in principle (0542):** mirror R3.1's `CurveNotBumpable` decision — raise a **typed sibling** at
+  the L1 asset-narrowing (NOT overloading `FactorNotApplicable`, NOT a bare `KeyError`, NOT changing R2.1's
+  single-trade loudness); L5 book aggregation tolerates it **per trade** (zero contribution to that factor),
+  the single-trade greek path still surfaces it. A bare `except KeyError` at L5 would swallow real bugs,
+  which is why Code raised rather than took it. A small **L1/L5 contract tranche**, mechanism at build;
+  flagged for **re-audit #12** to place (small enough to slot before FX if the coverage map agrees).
