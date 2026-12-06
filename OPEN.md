@@ -48,13 +48,38 @@ forbids. There is no memoisable repetition (each call has distinct parameters), 
 splits the two slow tests apart (they sit in different sections already — the reductions and the fair
 variance's limits — so an honest split leaves them together).
 
-**Removal trigger — concrete, and it is an ORACLE question for Cowork, not a tuning knob.** Lower
-`_MAX_NONCENTRALITY` once the accuracy at the lower threshold is ruled. The constant's own note
-records the concentrated limit converging as `1/nc` — `4.3e-05` at `nc = 9.3e4`, so `1e8` sits near
-`4e-8`, which is *far* inside every band in the suite. The series cost scales as `√nc`, so moving the
-threshold to `1e6` would cut it **10×** at a quoted error near `4e-6`. Whether that is still inside
-the bands the 3/2 oracles assert is a numerical-accuracy ruling (§10 — Cowork decides the oracle), so
-it is raised rather than taken: the exemption holds until it is ruled.
+**Removal trigger — RULED, and now concrete: `_MAX_NONCENTRALITY` 1e8 → `1e7`, with a mandatory
+premise test (Cowork, 0540).** The first draft of this entry said "1e6, a 10× cut, far inside every
+band" — **wrong, and Cowork caught it**: the "far inside every band" figure in the constant's own note
+was measured at `nc = 1e8`, not at the threshold being proposed. The concentrated form's error is
+≈ `4/nc`, so lowering the threshold to `T` admits ≈ `4/T` on every node in `[T, 1e8)`.
+
+Measured, which oracles reach that range and at what band:
+
+| oracle | band | max nc over its nodes | nodes in [1e6, 1e8) |
+|---|---|---|---|
+| ladder↔transform [PARAMS] | 1e-7 | 1.71e5 | 0 |
+| ladder↔transform [case 2] | **1e-7** | **2.22e6** | **1** |
+| ladder↔transform [case 3] | 1e-7 | 2.37e4 | 0 |
+| logistic reduction, ε=1e-3 | 1e-5 | 2.73e10 | 267 |
+
+So `1e6` is **unsafe** — the 1e-7 oracle reaches 2.22e6, where `4e-6` is 40× outside its band. But the
+binding constraint is not *"the tight band must tolerate `4/T`"*; it is **two separate conditions**:
+**(i)** every oracle tighter than `4/T` stays on the series (`T >` its max nc), and **(ii)** every
+oracle that reaches `nc ≥ T` tolerates `4/T`. At **`T = 1e7`**: `4/T = 4e-7`; the only sub-`4e-7`
+oracle tops out at 2.22e6 `< 1e7`, so it never touches the concentrated path; the oracle that does
+reach `1e7` has a `1e-5` band and `4e-7 ≪ 1e-5`. **A 3.2× cut with a 4.5× margin.** `3e6` would buy
+5.8× on a 1.4× margin and was declined.
+
+**The premise test is the load-bearing half, not a nicety.** The safety rests on a *fixture's*
+parameters — the 1e-7 fixtures' max nc staying below `T` — rather than on a band, so it can vanish
+**silently** under a future parameter edit, quietly putting a 1e-7 oracle on the concentrated path.
+So the tranche must assert it: a test pinning every 1e-7-band fixture's max nc below `T`, failing
+loudly when a parameter change breaks it (§4 — assert the non-degeneracy rather than rely on it).
+Without that test the 3.2× is a trap.
+
+**Closes when:** its own small engine tranche lands (`1e8 → 1e7` + the premise test), queued after
+R3.3.
 
 ### OI-9 · `tests/L4/test_timer_option.py` is `slow-test-exempt` — OPEN (taken at tranche 79, 2026-11-24)
 
