@@ -6,6 +6,54 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.103.0] — 2026-12-06
+
+### T101 · two carried items closed, and the `slow` gate turns out to have found an engine cliff
+
+Housekeeping, except that one half of it stopped being housekeeping once measured.
+
+#### `test_three_halves.py` was not a slow test — the engine has a ~10,000× cliff
+
+The file sat 2% over the Windows ceiling, which is why it had been passing and then failed when T97
+moved `slow` onto its own cold VM. The obvious reading is "a heavy numerical file, ledger it". The
+measurement says otherwise: two tests carry 77% of the file, and in each one a **single parameter
+value** is essentially all the cost.
+
+| call | cost |
+|---|---|
+| `three_halves_fair_variance` at `ε = 1e-3` | **1435.5 ms** |
+| the same at `ε = 1e-4` | 0.1 ms |
+| the same at `ε = 1e-5` | 0.1 ms |
+| at horizon `1e-4` | **843.1 ms** |
+| at horizon `1e-6` | 0.1 ms |
+
+`expected_variance` takes a closed form once the reciprocal law's noncentrality passes
+`_MAX_NONCENTRALITY = 1e8`, and below it sums a Poisson series costing **O(√nc)** terms — so a node
+just under the threshold costs ~10⁴ terms, and the fair variance evaluates 400 nodes. As `ε → 0` or
+`t → 0` the noncentrality rises *through* the threshold, which is why the neighbours are free and the
+middle is not.
+
+**The expensive points cannot be dropped, and that is the part worth recording.** At `ε = 1e-4` and
+below, *every* node takes the concentrated branch — so `ε = 1e-3` is the only value in the whole
+reduction oracle that reaches the **series** branch. Removing it to save a second would blind that
+oracle to the code path it is most likely to be wrong in, which is precisely the
+trim-the-domain-to-beat-the-clock §9 forbids. No memoisable repetition exists (every call has
+distinct parameters), and no honest subject seam separates the two slow tests — they already sit in
+different sections.
+
+So: a **ledgered exemption** (OI-10) with a *concrete* removal trigger rather than a vague one.
+Lowering the threshold to `1e6` would cut the cost 10× at a quoted error near `4e-6` against `4e-8`
+today — but whether that still sits inside the bands the 3/2 oracles assert is a numerical-accuracy
+ruling, so it is raised for Cowork rather than taken. An honest exemption beats a gamed green; an
+honest exemption that names the fix beats a vague one.
+
+#### The repository's About sidebar
+
+Set now that the site is live: the description, the Pages URL as the homepage, and three topics the
+tree has earned since the last pass (`monte-carlo`, `volatility`, `variance-swaps`). The old
+description still advertised "a serialization contract for pricing requests" as the headline, which
+R1 delivered and R2/R3 have since made the smaller half of the story.
+
 ## [0.102.0] — 2026-12-05
 
 ### T100 · R3.2 — the explain, and the greeks are now proven to account for a real move
