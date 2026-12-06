@@ -92,6 +92,8 @@ SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
     ("Scenario", "a composable FINITE market shock, not an infinitesimal one (R3.1)"),
     ("scenario_value", "the book repriced under a shocked market — an exact identity (R3.1)"),
     ("scenario_pnl", "the stress P&L: shocked minus base, the total R3.2 must attribute (R3.1)"),
+    ("attribute", "the explain: the greeks' terms plus a residual, anchored by its RATE (R3.2)"),
+    ("Axis", "a factor, its finite shock, and the step to differentiate it with (R3.2)"),
 )
 
 GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
@@ -469,8 +471,9 @@ def mechanical_rows(
     lines += [
         "",
         f"**Scenario / P&L (R3) — {scenario_built} of {len(SCENARIO_ROSTER)} built.** The third "
-        "structural column; a scenario is a finite reprice, so its oracle is an identity rather than "
-        "a convergence rate.",
+        "structural column, and it uses both kinds of oracle: a scenario is a finite reprice, so its "
+        "anchor is an exact identity, while the explain's anchor is the RATE at which its residual "
+        "shrinks — the identity there telescopes and proves nothing on its own.",
         "",
         "| Piece | Built | What it is |",
         "|---|---|---|",
