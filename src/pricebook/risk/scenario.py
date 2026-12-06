@@ -46,7 +46,7 @@ from pricebook.engine.pricing_request import value
 from pricebook.foundation.money import Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.risk.bumps import refusal_as_value
+from pricebook.risk.bumps import FactorNotApplicable, refusal_as_value
 from pricebook.risk.finite_difference import Bump
 
 
@@ -71,14 +71,26 @@ class Scenario:
     def applied_to(self, model: object) -> object:
         """`model` with every shock applied in order — a new model, never a mutated one.
 
-        No `where_applicable` wrapper here, and that is deliberate. For a *greek* a factor absent from
-        a trade contributes zero and tolerating it is right; for a **stress** the caller asked for a
-        specific market and silently not applying part of it would report a scenario that was never
-        run. A shock a model cannot take is a caller error, and it should say so.
+        A shock this model does not carry leaves it **unchanged**, which is `where_applicable`'s
+        tolerance and is correct for the same reason: *this model has no such factor* means its
+        response is zero, not that the stress is malformed.
+
+        **This reverses R3.1's original reasoning, and the capstone is what corrected it (R3.3).** The
+        first version refused, arguing that silently skipping part of a shock would report a scenario
+        that was never run. That conflated two cases. A stress naming a factor **nothing in the book
+        carries** is indeed a caller error — "vol +4pts" on a book of pure swaps describes a market the
+        book cannot be in — and `shocked_request` still refuses it. But a stress naming a factor **some
+        trades carry** is the ordinary mixed-book case: shocking equity vol on a book holding an equity
+        option and a commodity spread must move the first and leave the second alone. Refusing there
+        makes a stress report impossible for any book with more than one asset class, which is the
+        whole point of R3.3 — and it is exactly the distinction `book_greek` has drawn since R2.4.
         """
         shocked = model
         for bump, size in self.shocks:
-            shocked = bump(shocked, size)
+            try:
+                shocked = bump(shocked, size)
+            except FactorNotApplicable:
+                continue
         return shocked
 
 
@@ -93,6 +105,20 @@ def shocked_request(request: PricingRequest, scenario: Scenario) -> PricingReque
         product_type: scenario.applied_to(model)
         for product_type, model in request.assignment.items()
     }
+    # **The protection `applied_to`'s tolerance would otherwise lose.** Per model, a factor it does not
+    # carry is legitimately skipped; across the WHOLE book, a shock nothing accepted means the stress
+    # describes a market this book cannot be in — "vol +4pts" on a book of pure swaps — and reporting
+    # a P&L of zero for it would be the "number where a refusal belongs" defect. So the tolerance is
+    # per-model and the refusal is per-book, which is the only split that serves a mixed position.
+    if scenario.shocks and all(
+        shocked is request.assignment[product_type]
+        for product_type, shocked in assignment.items()
+    ):
+        raise FactorNotApplicable(
+            "no model in this book carries any factor this scenario shocks, so the stress describes "
+            "a market the book cannot be in — a P&L of zero for it would be a number where a refusal "
+            "belongs"
+        )
     return replace(request, assignment=assignment)
 
 

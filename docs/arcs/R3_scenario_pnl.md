@@ -61,10 +61,19 @@ oracle is an identity, not a tolerance.
   the step is never derived from the shock (a chord-delta would collapse the residual). This is where R2's
   greek set is proven to explain the move. Carry the
   unexplained residual as a named, reported quantity (never silently folded away).
-- **R3.3 — the capstone: a mixed book's scenario + explain report.** The "risk a book under stress" demo —
-  a `Position` across factors, a named shock set, the scenario P&L and the attributed explain per factor
-  with the residual, built on R2.4's `book_risk` and the R1 report shape. The R2.5-shape one column over;
-  the 1.0 "risk a position" line's scenario/P&L box ticked.
+- **R3.3 — the capstone: a mixed book's scenario + explain report. DONE (T102, v0.104.0).** The "risk a
+  book under stress" demo — a `Position` across asset classes, a named shock set, the scenario P&L and the
+  attributed explain per factor with the residual, built on R2.4's `book_risk` and the R1 report shape. The
+  1.0 "risk a position" line's scenario/P&L box ticked. The capstone **corrected R3.1**: `Scenario.applied_to`
+  tolerates a factor a model cannot take **per model** and refuses only when **no trade in the book** accepts
+  it (the `book_greek` split since R2.4) — the R3.1 blanket refusal made mixed-book stress impossible, which
+  is R3.3's whole subject; reverting dies to 9 tests. The R2→R3 loop closed **at book level**: the mixed
+  book's residual falls at the second-order rate with cross terms live (via the reachable **spot×vol/vanna**
+  interaction). Two gaps surfaced and parked (`to_go_deeper`, ruled 0542, for re-audit #12 to place): a
+  **commodity-spot bump** (the R2.5 commodity cross-gamma is scenario-unreachable — no commodity-spot/leg-vol
+  bump exists; new L1 capability, out of a composition capstone's scope); and an **absent-asset typed refusal**
+  (shocking an asset a trade's model never carries raises a bare `KeyError` that neither tolerates — must
+  become a `CurveNotBumpable`-style typed sibling, tolerated per-trade at L5, loud at the single-trade path).
 
 ## Deferred / out of scope (→ `to_go_deeper`, later R-track)
 - **A named scenario LIBRARY** (historical stress windows, regulatory stress sets) — §6/pull: do not build
@@ -75,6 +84,10 @@ oracle is an identity, not a tolerance.
   many, validated by convergence/backtesting — the §4 extension R5 rules on.
 - **Cross-/second-order scenario interaction beyond what the explain needs** — pulled by a product, not
   listed.
+- **A commodity-spot/leg-vol/correlation bump + absent-asset typed refusal** — the two T102 capstone gaps,
+  parked in `to_go_deeper` (0542); re-audit #12 places them (the typed refusal is small enough to slot
+  before FX if the coverage map agrees; the commodity-spot bump rides with the commodity/FX-cross spread
+  desk puller, the Kirk-cross-gamma entry from 0500).
 
 ## After R3
 Re-audit #12 at the arc close is the track switch again — the swing is due to the literature track, and

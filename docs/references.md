@@ -494,6 +494,44 @@ derivation-step rule, available three tranches running.
 
 ---
 
+### `CLARK-2011-FX` — `in-hand`
+
+Clark, I. J., *Foreign Exchange Option Pricing: A Practitioner's Guide*, Wiley Finance, 2011.
+ISBN 978-0-470-68368-2. Held locally (gitignored — copyrighted; only this record is tracked). The FX
+companion to `CLARK-2014` (same author, same series, same practitioner structure), so the conventions
+and the derivation style carry over — the recurring value noted for `CLARK-2014` (derives rather than
+quotes, earlier steps as independent §4 checks) is expected to hold here too.
+
+**The FX-arc primary source.** Ch 2 is Black–Scholes in FX form (Garman–Kohlhagen — Black with a
+domestic and a foreign rate); **ch 3, "Deltas and Market Conventions", is the arc's heart** — the law
+of many deltas (pips/percentage, spot/forward, premium-adjusted), the FX delta conventions, market
+volatility surfaces, and the smile strangle / risk-reversal construction with its from-market algorithm.
+This is the delta-quoted-smile content that distinguishes FX from the equity/commodity smile we already
+built, and the first non-equity analytic greek set the coverage map (re-audit #12) flags as the thinnest
+side of 1.0.
+
+**Status `in-hand`** (held, title/copyright + ch 2–3 TOC confirmed from the source 2026-12-06); flips to
+`worked-from` at the first FX tranche that cites it. The exotic zoo (barriers, first-/second-generation
+exotics) is `to_go_deeper`, pulled by interest.
+
+### `WYSTUP-2006-FX` — `in-hand`
+
+Wystup, U., *FX Options and Structured Products*, Wiley Finance, 2006. ISBN 978-0-470-01145-4. Held
+locally (gitignored — copyrighted; only this record is tracked).
+
+**The FX-arc second source** — strongest on market conventions and the structured-products zoo. Ch 1
+(FX Options) covers the greeks, strike-in-terms-of-delta, volatility-in-terms-of-delta, and the
+**volatility smile conventions** — an independent rendering of the same delta/smile machinery
+`CLARK-2011-FX` ch 3 carries, so the two are a §4 cross-source pair for the load-bearing convention
+formulas (confirm they render the *same* object before treating one as the other's check — the T17
+different-order-approximation hazard). Chs 2–5 (structured products, practical pricing, hedge
+accounting, FX markets) are `to_go_deeper`, pulled by interest.
+
+**Status `in-hand`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06); flips to
+`worked-from` at the first FX tranche that cites it.
+
+---
+
 ### `PAGES-2018` — `in-hand`
 
 Pagès, G., *Numerical Probability: An Introduction with Applications to Finance*, Springer Universitext, 2018.

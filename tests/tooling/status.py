@@ -94,6 +94,7 @@ SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
     ("scenario_pnl", "the stress P&L: shocked minus base, the total R3.2 must attribute (R3.1)"),
     ("attribute", "the explain: the greeks' terms plus a residual, anchored by its RATE (R3.2)"),
     ("Axis", "a factor, its finite shock, and the step to differentiate it with (R3.2)"),
+    ("scenario_report", "a mixed book under a named stress set — R3's capstone (R3.3)"),
 )
 
 GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
@@ -381,7 +382,15 @@ def verification_counts(root: Path) -> tuple[int, int, int]:
     # `ruff` and `pyright` are standalone CI steps, not `verify.py` subcommands (§9 says so), so the
     # count is of the subcommands the charter lists minus those two.
     gates = len(set(re.findall(r"`([a-z_]+)`", charter.group(1))) - {"ruff", "pyright"})
-    audits = len(re.findall(r"^\| #\d+ \(", (root / "docs" / "audit_log.md").read_text(), re.M))
+    # **`complete`, not merely present** — and the distinction is a public claim, not pedantry.
+    # The first version counted every `| #N (` row, so when a row was opened for a re-audit whose
+    # *scope* was set but whose sweep had not run (`#12 (**scope set** …)`, findings `pending`), the
+    # badge immediately told every visitor that twelve whole-tree re-audits had been performed. Eleven
+    # had. A count on a public page has to mean what a reader will take it to mean, which is the §4
+    # floor rule applied to a number we publish rather than to an oracle.
+    audits = len(
+        re.findall(r"^\| #\d+ \(\*\*complete\*\*", (root / "docs" / "audit_log.md").read_text(), re.M)
+    )
     return int(floor.group(1)), gates, audits
 
 
