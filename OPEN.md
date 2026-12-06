@@ -13,6 +13,49 @@ exists in `src/` or `tests/` (verified at v0.6.0).
 
 ## Other open items
 
+### OI-10 · `tests/L4/test_three_halves.py` is `slow-test-exempt` — OPEN (taken at tranche 101, 2026-12-06)
+
+**The exemption.** The file carries `# slow-test-exempt:` with its reason. Measured **3.14s locally
+against ~10.2s on the Windows runner**, where the ceiling is 10.0s — a 2% miss, which is why it had
+been passing and then started failing when T97 moved `slow` to its own cold VM (the warm-cache fix
+brought it back under, but a 2% margin is not a margin).
+
+**The cost is a PERFORMANCE CLIFF in the engine, not a slow test — and that is the finding.** Two
+tests carry 77% of the file, and in each one a *single* parameter value is essentially all of it:
+
+| call | cost |
+|---|---|
+| `three_halves_fair_variance` at `ε = 1e-3` | **1435.5 ms** |
+| the same at `ε = 1e-4` | 0.1 ms |
+| the same at `ε = 1e-5` | 0.1 ms |
+| `three_halves_fair_variance` at horizon `1e-4` | **843.1 ms** |
+| the same at horizon `1e-6` | 0.1 ms |
+
+A **~10,000× step between neighbouring parameter values.** The mechanism: `expected_variance`
+switches to a closed form once the reciprocal law's noncentrality exceeds `_MAX_NONCENTRALITY = 1e8`,
+and below that threshold it sums a Poisson-weighted series costing **O(√nc)** terms — so a node
+landing just under the threshold costs ~10⁴ terms, and the fair variance evaluates 400 nodes. As
+`ε → 0` or `t → 0` the noncentrality rises *through* the threshold, so the neighbours are free and the
+middle is not.
+
+**Why the test cannot be reduced instead (§9's lossless-first, honoured and exhausted).** Dropping the
+`ε = 1e-3` point would trim the oracle's domain, and specifically the *most* load-bearing part of it:
+at `ε = 1e-4` and below, **every** quadrature node takes the concentrated closed form, so those points
+exercise only that branch. `ε = 1e-3` is the only value in the reduction oracle that reaches the
+**series** branch at all. Removing it would make the reduction oracle blind to the code path it is
+most likely to be wrong in — the §9 "trimming the oracle's domain to beat the clock" this section
+forbids. There is no memoisable repetition (each call has distinct parameters), and no subject seam
+splits the two slow tests apart (they sit in different sections already — the reductions and the fair
+variance's limits — so an honest split leaves them together).
+
+**Removal trigger — concrete, and it is an ORACLE question for Cowork, not a tuning knob.** Lower
+`_MAX_NONCENTRALITY` once the accuracy at the lower threshold is ruled. The constant's own note
+records the concentrated limit converging as `1/nc` — `4.3e-05` at `nc = 9.3e4`, so `1e8` sits near
+`4e-8`, which is *far* inside every band in the suite. The series cost scales as `√nc`, so moving the
+threshold to `1e6` would cut it **10×** at a quoted error near `4e-6`. Whether that is still inside
+the bands the 3/2 oracles assert is a numerical-accuracy ruling (§10 — Cowork decides the oracle), so
+it is raised rather than taken: the exemption holds until it is ruled.
+
 ### OI-9 · `tests/L4/test_timer_option.py` is `slow-test-exempt` — OPEN (taken at tranche 79, 2026-11-24)
 
 **The exemption.** The file carries `# slow-test-exempt:` with its reason. Measured **142.7s locally**

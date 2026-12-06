@@ -26,6 +26,18 @@ book's §4.2.2 generalisation uses `+q` for the same coefficient, which is why e
 reads `[q + ε² − pY]` with a positive `q = κ`. Asserted below rather than assumed.
 """
 
+# slow-test-exempt: a ~10,000x PERFORMANCE CLIFF in the engine, not a slow test (OI-10, tranche
+# 101). `expected_variance` switches to a closed form above `_MAX_NONCENTRALITY = 1e8` and below it
+# sums a Poisson series costing O(sqrt(nc)) terms, so a node just under the threshold costs ~1e4
+# terms and the fair variance evaluates 400 nodes. Measured: `epsilon = 1e-3` takes 1435ms while
+# 1e-4 and 1e-5 take 0.1ms each, and horizon 1e-4 takes 843ms against 0.1ms at 1e-6 — the neighbours
+# are free because the noncentrality rises THROUGH the threshold. The expensive points cannot be
+# dropped: at 1e-4 and below every node takes the concentrated branch, so `epsilon = 1e-3` is the
+# only value in the reduction oracle that reaches the SERIES branch at all, and removing it would
+# blind the oracle to the path most likely to be wrong. Removal trigger: lower the threshold once its
+# accuracy is ruled (an oracle question, §10) — the constant's own note puts the error near 4e-8 at
+# 1e8 and 4e-6 at 1e6, for a 10x cost cut.
+
 import math
 from datetime import date, timedelta
 
