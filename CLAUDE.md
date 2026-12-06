@@ -262,7 +262,21 @@ not an oracle. Ruled principles:
   not this one's. *(T67: G2++'s bond variance divides by `α³` after an `O(α³)` bracket — a `0/0` three times
   over where Vasicek's was once — so at `α=1e-3`, sound for Vasicek, it is already 1.7e-8 wrong and 1.9e-6 at
   `3e-4`; inheriting T66's `1e-3` boundary would have measured arithmetic. "State the regime" is empty if the
-  regime is copied rather than measured for the model at hand.)*
+  regime is copied rather than measured for the model at hand.)* **And a convergence-RATE oracle on
+  FD-derived inputs has a lower regime bound that RISES with the expansion order it tests — because each
+  order explained removes the cushion that was hiding the input's own error (tranche 100, ruled 0536).** A
+  P&L explain's **first-order** residual converges at O(Δ²) all the way down, because the greek's FD error
+  is smaller than the convexity it is failing to explain and stays hidden; the **second-order** residual
+  converges at O(Δ³) only while `shock ≫ FD-step`, because once the convexity is accounted for there is
+  nothing left for the greek's own error to hide behind, so it surfaces as the shock approaches the step —
+  and below it the rate collapses and the residual **changes sign** (measured: ratio 8→1015→−0.02 as the
+  spot shock falls 2→0.5→0.25 at step 0.5). So a second-order rate oracle needs `shock ≫ step` and a
+  first-order one does not; the lower bound is a function of the *order*, not just the model (the T66/T67
+  rule, sharpened). The trap it defends is the satisfied-clause one (F-5.3): a second-order rate tested
+  below the step reads "rate verified" while measuring FD noise, not truncation. Assert the degradation
+  (sign flip included) so the regime is stated, not assumed; first instance, but general to any
+  expansion-order oracle on FD inputs and a live bending-invitation (the tempting small shock goes green),
+  so clause-worthy now.
 - **Self-consistency telescopes.** A par-reprice-to-zero is satisfied by construction when
   construction and pricing share a convention — *even a wrong one*. Keep it as a consistency guard;
   the correctness anchor is a non-telescoping check of the structure itself (a pointwise identity,

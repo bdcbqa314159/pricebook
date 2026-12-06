@@ -53,9 +53,13 @@ oracle is an identity, not a tolerance.
   Opened by closing the `book_risk` refusal contract: a non-bumpable curve raises a **new** `CurveNotBumpable`
   sibling of `FactorNotApplicable` (NOT `FactorNotApplicable` itself — `where_applicable` would have caught
   it and returned a silent zero, F-11.6 one function over), single-homed conversion (`refusal_as_value`).
-- **R3.2 — P&L attribution (the explain).** Decompose a base→new-market P&L into greek terms + residual;
-  the identity by construction, the **residual convergence rate** the real oracle (first-order O(Δ²),
-  first+second-order O(Δ³), T25). This is where R2's greek set is proven to explain the move. Carry the
+- **R3.2 — P&L attribution (the explain). DONE (T100, v0.102.0).** Decompose a base→new-market P&L into
+  greek terms + residual; the identity by construction, the **residual convergence rate** the real oracle —
+  measured **first-order O(Δ²) throughout, first+second-order O(Δ³) only while `shock ≫ FD-step`** (below
+  it the rate collapses and the residual changes sign: the expansion-order regime-bound clause, §4). A
+  dropped/mis-scaled greek breaks the rate (the R2↔R3 cross-check). `Axis` bundles factor+shock+step (§6);
+  the step is never derived from the shock (a chord-delta would collapse the residual). This is where R2's
+  greek set is proven to explain the move. Carry the
   unexplained residual as a named, reported quantity (never silently folded away).
 - **R3.3 — the capstone: a mixed book's scenario + explain report.** The "risk a book under stress" demo —
   a `Position` across factors, a named shock set, the scenario P&L and the attributed explain per factor
