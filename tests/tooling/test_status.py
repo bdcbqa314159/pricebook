@@ -285,13 +285,17 @@ def test_the_three_VERIFICATION_COUNTS_are_PARSED_from_the_artifacts_that_own_th
         "| re-audit | at version |\n"
         "| #1 (**complete**) | v0.27.0 |\n"
         "| #2 (**complete**) | v0.35.0 |\n"
-        "| #3 (**open**) | v0.40.0 |\n"
+        "| #3 (**scope set**) | v0.40.0 |\n"
         "some prose mentioning #4 which is not a row\n"
     )
     tests, gates, audits = verification_counts(tmp_path)
     assert tests == 4242
     assert gates == 4  # acyclic, layers, slow, tests — ruff and pyright excluded
-    assert audits == 3  # the three table ROWS, not the prose mention
+    # **`complete` rows only.** The first version counted every `| #N (` row, so the moment a
+    # re-audit's SCOPE was opened ahead of its sweep the public badge claimed one more whole-tree
+    # re-audit than had happened. A published count must mean what a reader takes it to mean, so the
+    # fixture plants a `scope set` row and it must NOT be counted.
+    assert audits == 2  # the two COMPLETE rows — the open one and the prose mention excluded
 
 
 def test_the_verification_counts_REFUSE_rather_than_guess_when_an_owner_changes_shape(tmp_path):
