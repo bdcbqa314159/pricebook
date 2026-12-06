@@ -6,6 +6,65 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.104.0] — 2026-12-06
+
+### T102 · R3.3 — the mixed-book stress capstone, and R3 closes
+
+A `Position` across two asset classes, a named stress set, and for each stress the P&L and the
+greek-attributed explain. **The module is three lines of composition, and that is the result rather
+than a shortcut**: R3.1 built the reprice, R3.2 the explain, R2.4 made both book-level, so if a stress
+report had needed new pricing or a new greek then one of those three was incomplete. The deliverable
+is the verification.
+
+#### The capstone found a design flaw in the arc's own first tranche
+
+`Scenario.applied_to` **refused** any shock a model could not take. R3.1 argued that silently skipping
+part of a stress "would report a scenario that was never run" — and that conflated two cases:
+
+- a stress naming a factor **nothing in the book carries** *is* a caller error. "Vol +4pts" on a book
+  of pure swaps describes a market the book cannot be in, and a P&L of zero for it would be a number
+  where a refusal belongs.
+- a stress naming a factor **some trades carry** is the ordinary mixed-book case. Shocking equity vol
+  on a book holding an equity option and a commodity spread must move the first and leave the second
+  alone.
+
+Refusing in the second case makes a stress report impossible for any book with more than one asset
+class — which is the whole point of R3.3. So the tolerance is now **per model** and the refusal is
+**per book**, which is the distinction `book_greek` has drawn since R2.4. Both halves are pinned,
+because keeping only the tolerance would restore the silent zero.
+
+#### Two of the spec's premises are unsatisfiable, and they are recorded as tests
+
+Neither was dropped quietly; each lives in the test that would have carried it, and each fails loudly
+if the limitation is lifted — so the oracle the spec intended gets written then rather than forgotten.
+
+**A book cannot hold both an analytic and an MC-priced trade.** `assignment` is keyed by product
+*type*, and `EquityBlackMonteCarloModel` is the only registered MC model — pricing the very
+`EuropeanEquityOption` the analytic model prices. One type cannot map to two models. So the MC-band
+premise cannot be exercised on a mixed book, and the capability is there while the *mixture* is not.
+
+**A commodity leg cannot be shocked in its own factor.** The bump surface is `equity_spot_bump`,
+`volatility_bump`, `curve_bump`, `valuation_date_bump` — nothing moves a commodity spot, a single
+leg's vol, or a correlation. So the spread responds only to the curve and the valuation date, and its
+own two-underlying cross-gamma cannot be exercised by any scenario.
+
+#### The inert trade is the sharpest additivity fixture available
+
+That second limitation turned out to help. A book whose commodity trade must contribute **exactly
+zero** to two of three axes and something real to the third catches a dropped or doubled trade that a
+uniformly-exposed book hides — and with a short equity position beside a long one, no mutation can
+hide in a sum of like-signed terms either.
+
+#### What the capstone actually proves
+
+The mixed book's residual still falls at the second-order rate with the cross terms live, so the
+**whole position's** greek set accounts for a joint move across asset classes — not one trade's under
+one factor. The shock sequence honours T100's expansion-order clause (`shock ≫ step`) and is not
+re-tested below the step, where a rate reads "verified" off finite-difference noise.
+
+**R3 closes.** Representation, the full greek set, scenario and P&L — the 1.0 scorecard's "risk a
+position" row is now built rather than planned.
+
 ## [0.103.0] — 2026-12-06
 
 ### T101 · two carried items closed, and the `slow` gate turns out to have found an engine cliff
