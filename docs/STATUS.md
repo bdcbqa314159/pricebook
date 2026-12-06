@@ -13,7 +13,7 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3655** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
+- **Verification:** **3664** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **11** whole-tree re-audits
 - **Models:** 40
 - **Engines:** 51, dispatching **37** `(product, model)` pairs
 - **Products:** 26
@@ -61,7 +61,7 @@
 | `equity_option_vanna` | **yes** | vanna and volga — the vol second order (R2.5) |
 | `book_risk` | **yes** | the risk-a-book report: mark, every greek row, the buckets (R2.5) |
 
-**Scenario / P&L (R3) — 5 of 5 built.** The third structural column, and it uses both kinds of oracle: a scenario is a finite reprice, so its anchor is an exact identity, while the explain's anchor is the RATE at which its residual shrinks — the identity there telescopes and proves nothing on its own.
+**Scenario / P&L (R3) — 6 of 6 built.** The third structural column, and it uses both kinds of oracle: a scenario is a finite reprice, so its anchor is an exact identity, while the explain's anchor is the RATE at which its residual shrinks — the identity there telescopes and proves nothing on its own.
 
 | Piece | Built | What it is |
 |---|---|---|
@@ -70,8 +70,9 @@
 | `scenario_pnl` | **yes** | the stress P&L: shocked minus base, the total R3.2 must attribute (R3.1) |
 | `attribute` | **yes** | the explain: the greeks' terms plus a residual, anchored by its RATE (R3.2) |
 | `Axis` | **yes** | a factor, its finite shock, and the step to differentiate it with (R3.2) |
+| `scenario_report` | **yes** | a mixed book under a named stress set — R3's capstone (R3.3) |
 
-**Unclassified risk modules (8):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`
+**Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
 
 **Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- --8<-- [end:glance] -->

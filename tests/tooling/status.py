@@ -94,6 +94,7 @@ SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
     ("scenario_pnl", "the stress P&L: shocked minus base, the total R3.2 must attribute (R3.1)"),
     ("attribute", "the explain: the greeks' terms plus a residual, anchored by its RATE (R3.2)"),
     ("Axis", "a factor, its finite shock, and the step to differentiate it with (R3.2)"),
+    ("scenario_report", "a mixed book under a named stress set — R3's capstone (R3.3)"),
 )
 
 GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
