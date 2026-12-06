@@ -267,3 +267,129 @@ def test_a_MALFORMED_MODEL_still_RAISES_and_is_not_laundered_into_a_failure_valu
     with pytest.raises(TypeError) as caught:
         _rebuilt(_NotADataclass(_market()), volatility=0.3)
     assert not isinstance(caught.value, CurveNotBumpable)
+
+
+def test_a_shock_NO_model_carries_is_REFUSED_while_one_SOME_carry_applies_R3_3():
+    """The per-model/per-book split R3.3 forced, pinned in both directions.
+
+    R3.1 refused any shock a model could not take, arguing that skipping part of a stress reports a
+    scenario that was never run. The capstone showed that breaks every mixed book: shocking equity vol
+    on a book holding a commodity spread must move the equity model and leave the spread alone.
+
+    So the tolerance is **per model** and the refusal is **per book** — and both halves need pinning,
+    because keeping only the tolerance would let a stress naming a factor nothing in the book carries
+    report a confident P&L of zero.
+    """
+    from pricebook.models.commodity_spread import CommoditySpreadModel
+    from pricebook.products.commodity_spread import CommoditySpreadOption, SpreadLegs
+    from pricebook.market.commodity import CommodityAsset, CommodityUnderlying
+    from pricebook.products.commodity_option import CommodityOptionKind
+    from pricebook.risk.bumps import FactorNotApplicable, volatility_bump
+
+    wti, brent = CommodityAsset("WTI"), CommodityAsset("BRENT")
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: DiscountCurve(TM, PILLARS, RATES)}),
+        equities={ACME: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+        commodities={wti: CommodityUnderlying(wti, 82.0, 0.012),
+                     brent: CommodityUnderlying(brent, 76.5, 0.028)},
+    )
+    spread = CommoditySpreadOption(
+        legs=SpreadLegs(long=wti, short=brent), strike=5.0, expiry=EXPIRY,
+        notional=Money(500_000.0, USD), kind=CommodityOptionKind.CALL,
+    )
+
+    # SOME models carry a volatility -> the stress applies to those and skips the rest
+    mixed = PricingRequest(
+        position=Position(currency=USD, trades=(_long(_option()), _long(spread))),
+        assignment={
+            EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL),
+            CommoditySpreadOption: CommoditySpreadModel(
+                market=market, vol_long=0.34, vol_short=0.26, correlation=0.45
+            ),
+        },
+        as_of=VAL,
+    )
+    moved = scenario_pnl(mixed, Scenario().then(volatility_bump, 0.04))
+    assert not isinstance(moved, PricingFailure), moved
+    assert moved.amount != 0.0, "the equity leg carries a vol, so the stress must move the book"
+
+    # NO model carries it -> refused, because a zero P&L would be a number where a refusal belongs
+    spread_only = PricingRequest(
+        position=Position(currency=USD, trades=(_long(spread),)),
+        assignment={
+            CommoditySpreadOption: CommoditySpreadModel(
+                market=market, vol_long=0.34, vol_short=0.26, correlation=0.45
+            )
+        },
+        as_of=VAL,
+    )
+    with pytest.raises(FactorNotApplicable, match="no model in this book carries"):
+        scenario_pnl(spread_only, Scenario().then(volatility_bump, 0.04))
+
+
+def test_an_ABSENT_ASSET_raises_a_DIFFERENT_exception_than_an_absent_FIELD_FINDING():
+    """**A third finding**: "this factor is absent" has two exception types and only one is tolerated.
+
+    Written while trying to give the per-book refusal a second killer through a different factor, and
+    the attempt failed — which is the finding. The two routes to "this model does not carry that
+    factor" do not agree:
+
+    * an absent **field** — a `CommoditySpreadModel` has no `volatility` — raises
+      `FactorNotApplicable`, which `where_applicable` and `Scenario.applied_to` tolerate per model and
+      the per-book guard then refuses if *nothing* accepted;
+    * an absent **asset** — shocking `ACME` spot on a snapshot with no equities — raises a plain
+      `KeyError`, which neither tolerates. It propagates straight out, so the per-book refusal never
+      sees it and a mixed book cannot survive a stress naming an asset one of its models has never
+      heard of.
+
+    The `KeyError` is *right* for a single-trade greek (asking for ACME delta from a market without
+    ACME is a caller error) and wrong for a mixed book, where it is the same per-model/per-book
+    distinction R3.3 just drew for the field case. Making it `FactorNotApplicable` would unify them —
+    but that changes L1 behaviour an existing R2.1 oracle pins deliberately, so it is **raised, not
+    taken** (thread 0541). This test pins the behaviour as it actually is, and fails if it is unified,
+    at which point the per-book refusal gains the second killer this was meant to be.
+
+    It is also why the per-book refusal stays a single-killer oracle: the only other route to "nothing
+    accepted" does not reach it.
+    """
+    from pricebook.market.commodity import CommodityAsset, CommodityUnderlying
+    from pricebook.models.commodity_spread import CommoditySpreadModel
+    from pricebook.products.commodity_option import CommodityOptionKind
+    from pricebook.products.commodity_spread import CommoditySpreadOption, SpreadLegs
+    from pricebook.risk.bumps import FactorNotApplicable
+
+    wti, brent = CommodityAsset("WTI"), CommodityAsset("BRENT")
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: DiscountCurve(TM, PILLARS, RATES)}),
+        commodities={wti: CommodityUnderlying(wti, 82.0, 0.012),
+                     brent: CommodityUnderlying(brent, 76.5, 0.028)},
+    )
+    spread = CommoditySpreadOption(
+        legs=SpreadLegs(long=wti, short=brent), strike=5.0, expiry=EXPIRY,
+        notional=Money(500_000.0, USD), kind=CommodityOptionKind.CALL,
+    )
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(spread),)),
+        assignment={
+            CommoditySpreadOption: CommoditySpreadModel(
+                market=market, vol_long=0.34, vol_short=0.26, correlation=0.45
+            )
+        },
+        as_of=VAL,
+    )
+
+    # the absent FIELD route: tolerated per model, refused per book
+    with pytest.raises(FactorNotApplicable, match="no model in this book carries"):
+        scenario_pnl(request, Scenario().then(volatility_bump, 0.04))
+
+    # the absent ASSET route: a plain KeyError, which neither tolerates
+    with pytest.raises(KeyError, match="cannot bump ACME"):
+        scenario_pnl(request, Scenario().then(equity_spot_bump(ACME), -8.0))
+
+    # the premise: a factor the book DOES carry works on the very same request, so neither refusal is
+    # about the book being unshockable in general
+    moved = scenario_pnl(request, Scenario().then(curve_bump, 0.0050))
+    assert not isinstance(moved, PricingFailure), moved
+    assert moved.amount != 0.0
