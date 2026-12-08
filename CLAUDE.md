@@ -54,7 +54,7 @@ The **re-audit is the track switch** (§9): it already assesses the whole tree a
 also picks the next track — default a swing (literature ⇄ structural), free to repeat a track when the
 coverage map says one side is starving. The structural track's plan and order are in
 `docs/arcs/` (R1 representation & MtM → R2 greeks → R3 scenario/P&L → R4 lifecycle/XVA-on-position →
-R5 time-series; FX is the literature arc after R1, the test the representation is currency-general). A
+R5 time-series; FX is the literature arc after R3, the test the representation is currency-general). A
 **live status page** (`docs/STATUS.md`, tooling-emitted — the `mutation_sweep.py` instrument pattern,
 regenerated at each re-audit) is the scoreboard the structural track fills column by column.
 
@@ -878,7 +878,8 @@ unconditionally only for the fraction.)*
   Waiting on CI was costing more than developing, and no topology change holds a PR under ~5 min while
   `test_timer_option.py` is ~70% of the `tests` job (318–540s ubuntu alone, ~1.7x run-to-run). So a **pull
   request** runs the fast tier — ubuntu only, `verify.py tests --fast` (skips that one named heavy file,
-  tied to OI-9's first-passage exemption, and does **not** assert the floor), and no `slow` — ~2–3 min; a
+  tied to OI-9's first-passage exemption, and does **not** assert the floor), and no `slow` — ~109s measured
+  (re-audit #12); a
   **push to `main`** runs the full contract — both OS, every file, the floor, and `slow`. **No oracle is
   lost, only moved: the full suite still gates `main`, so the PR tier is developer feedback and the merge
   is the contract (§10).** The trade is explicit and accepted — a break in that one pricer, a timing
@@ -962,7 +963,18 @@ unconditionally only for the fraction.)*
   the bytecode cache per mutant. This is the dangerous direction — a false *"killed"*, which hides a hole
   exactly as a false green does. *(T46: a first sweep read 26/27 killed; clearing caches per mutant flipped
   three verdicts (M25–M27, survived→killed) to applied 27/27, killed 26, survived 1 — the applied count was
-  correct throughout and could not have caught it.)* **And the sweep is now a COMMITTED INSTRUMENT —
+  correct throughout and could not have caught it.)* **And when the mutation set is itself GENERATED, the
+  guard moves one level further out: a generated set asserts `generated == enumerated` before its verdict
+  is read.** The applied-count guard (above) sees only mutants that were *produced*; it is blind to a
+  mutant the generator silently *failed to produce*, so a generator that under-enumerates reports a clean
+  sweep over fewer sites than exist and the missing sites read as "swept" — re-audit #4's clean-sheet shape,
+  in the generator rather than the runner. The defence is a known enumeration to compare against: list the
+  sites independently (the tree walk the generator claims to cover) and assert the generated set equals it
+  before trusting any kill. *(F-12.9, re-audit #12: the invariant-6 generator's trailing-colon filter
+  dropped every *comprehension* guard — 8 of 36 sites, and exactly the credit/swap premium-schedule guards
+  where the tenth degenerate-fixture shape bit all three times; a "36/36 killed" would have been a clean
+  sheet over 28. Caught by generated-vs-enumerated, not by the applied count. Wired into the instrument, so
+  it is code not memory.)* **And the sweep is now a COMMITTED INSTRUMENT —
   `tests/tooling/mutation_sweep.py` — so these clauses are code rather than things to remember.** Five
   re-audits of ad-hoc scripts rewritten from scratch made it the one part of the method with no provenance,
   and it re-introduced the same tooling bugs twice; the engine encodes positional addressing (identical

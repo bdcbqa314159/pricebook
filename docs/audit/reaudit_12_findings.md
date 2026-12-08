@@ -418,3 +418,51 @@ tranche (small; it is the one real robustness gap R3's own subject surfaced, and
 the coverage map agrees). The **OI-10 optimization** (`_MAX_NONCENTRALITY` 1e8→1e7 + the premise test)
 is a separate small engine tranche already queued, closing the OI-10 exemption. Findings + rulings land
 in this file; the audit_log row is updated when the sweep completes.
+
+---
+
+## (5) COWORK RULINGS — the nine findings dispositioned (0546, 2026-12-08)
+
+Re-derived from the committed (1)+(2) section during the sweep, ruled at the 0545 handoff. **Nine
+findings, zero shipped mispricing, the IP boundary intact.** Two remediation tranches + `to_go_deeper` +
+three charter edits.
+
+**T103 — the scenario failure-as-value contract (src L1/L5 + tests; the one with teeth).** Spec
+`docs/tranches/103_scenario_failure_contract.md`. Folds three findings that are one hole:
+- **F-12.6** — the vacuous `all()` over zero models that raises where `scenario_value` promises a value.
+  Fix: refuse only when models existed and none accepted, **return not raise**, defer the empty-assignment
+  case to `value()`'s diagnosis.
+- **F-12.7** — the uncovered base-refusal early-return shielding the absent-asset `KeyError`. Fix + covering
+  test.
+- **T102 finding 4** — the absent-asset **typed sibling** at the L1 narrowing (the `CurveNotBumpable`
+  pattern), tolerated per-trade, refused/returned per-book, loud at the single-trade path.
+
+**T104 — the test/tooling + cleanup remediation.** Spec `docs/tranches/104_reaudit12_remediation.md`.
+- **F-12.3 + F-12.4** — the IP guard: derive the `show_docstring_*` set from the installed handler, assert
+  all false (second killer + closed domain in one). Latent not live.
+- **F-12.1 / F-12.2** — single-home `applied_to`'s tolerance onto `where_applicable`; de-duplicate the
+  byte-identical `_shifted`. §6 cleanup; refusals stay separate (T100 both-directions).
+- **F-12.5** — extract the factor+differentiation-scale partial so `_second_difference` cannot hardcode
+  `_SPOT_BUMP`. Not `Axis` (§6).
+- **F-12.8** — **two-line remedy**: refuse an absent `--layer` tier. The `tests/L2` restructure is
+  **declined → `to_go_deeper`** (products covered incidentally; a dedicated tier is
+  completeness-for-its-own-sake until a pull wants it).
+- **F-12.9** — the §9 charter clause (generated == enumerated before verdict) + the instrument fix in
+  `mutation_sweep.py`.
+
+**Charter edits (made 0546; §1/§9 are Bernardo's — his to ratify on merge):**
+1. **§9 new clause (F-12.9)** — a *generated* mutation set asserts `generated == enumerated` before its
+   verdict is read (the applied-count guard one level out, in the generator).
+2. **§9 staleness** — PR-tier "~2-3 min" → "~109s measured (re-audit #12)".
+3. **§1 staleness** — "FX is the literature arc after R1" → "after R3".
+   F-12.4's "reads only what the config contains" is the satisfied-clause family (F-5.3) — an instance,
+   remedied in T104, **no new clause**.
+
+**`to_go_deeper` addition:** a dedicated `tests/L2` tier for the 27 product modules (F-12.8's declined
+restructure) — pulled only if a product-layer gap ever wants a per-tier run; products are covered from
+L4/L0 today.
+
+**Order:** T103 → T104 (re-audit #12 **closes** on T104's merge) → the queued OI-10 tranche → **FX**. The
+`to_go_deeper` entries from T102 (the commodity-spot bump; the absent-asset typed refusal) — the latter is
+now **consumed by T103**; strike it from `to_go_deeper` at the T103 handoff. Passes (3) and (4) above stand
+as written at scope time, with the two §1/§9 staleness nits now actioned.
