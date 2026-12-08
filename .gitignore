@@ -47,3 +47,8 @@ _substack/
 # MkDocs build output. The published site is built in CI from `site_src/`; the rendered copy is
 # never committed, so it cannot drift from the sources it was rendered from.
 /site/
+
+# The re-audit working copy (§9): a read-only snapshot of `main` the sweep runs against, so a
+# stranded mutation can never reach the real tree and the review is not run from the branch that
+# built the code. Regenerated per re-audit; never committed.
+/analysis/
