@@ -63,6 +63,34 @@ class CurveNotBumpable(TypeError):
     handle reaching a bump primitive is a malformed market rather than an expected outcome.
     """
 
+class AssetNotInMarket(KeyError):
+    """The snapshot carries no data for this asset — a THIRD absence, distinct from the other two.
+
+    **Why a third exception rather than reusing either (T103, re-audit #12's F-12.7).** Three things
+    can be absent when a factor is perturbed, and collapsing any two of them loses a distinction the
+    risk layer needs:
+
+    * `risk.bumps.FactorNotApplicable` — the *model* has no such **field**. A swap has no volatility,
+      so its vega contribution is zero and `where_applicable` makes the arithmetic say so.
+    * `CurveNotBumpable` — the *market* carries a curve handle with no pillars to shift. Nothing is
+      computable, so the only honest answer is a refusal.
+    * `AssetNotInMarket` — the *market* has no data for this **asset**. For a single trade that is a
+      malformed request and must stay loud (R2.1 pins it); for a **book**, a trade whose model never
+      heard of the shocked asset has genuinely zero exposure to it, exactly like the absent-field case,
+      so the book tolerates it per trade and only refuses when nothing accepts.
+
+    The capstone found this by failing: the base path *returned* a `PricingFailure` while the shocked
+    path *raised* `KeyError`, and `scenario_pnl`'s base early-return was the only thing shielding
+    callers from the raise — uncovered by any test, which is why re-audit #12's mutation of that early
+    return survived.
+
+    **A subclass of `KeyError`** — not of `TypeError` like its two siblings — because that is what the
+    absent-asset site already raised, so every pre-existing `pytest.raises(KeyError)` oracle stays
+    green and R2.1's loudness is unchanged. It is a *sibling* of the other two, never a parent or
+    child: no `except` clause for one may catch another by accident, which is the property that keeps
+    the three absences separable at the risk layer.
+    """
+
 def bumped_equity_spot(
     market: MarketSnapshot, asset: EquityAsset, size: float
 ) -> MarketSnapshot:
@@ -80,7 +108,7 @@ def bumped_equity_spot(
     checked_shift(size, "a bump size")
     underlying = market.equities.get(asset)
     if underlying is None:
-        raise KeyError(
+        raise AssetNotInMarket(
             f"cannot bump {asset.ticker}: the snapshot carries no equity data for it, and bumping "
             "an absent factor would report a zero sensitivity rather than an error"
         )

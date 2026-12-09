@@ -46,6 +46,7 @@ from pricebook.engine.pricing_request import value
 from pricebook.foundation.money import Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.products.pricing_request import PricingRequest
+from pricebook.market.bump import AssetNotInMarket
 from pricebook.risk.bumps import FactorNotApplicable, refusal_as_value
 from pricebook.risk.finite_difference import Bump
 
@@ -89,7 +90,7 @@ class Scenario:
         for bump, size in self.shocks:
             try:
                 shocked = bump(shocked, size)
-            except FactorNotApplicable:
+            except (FactorNotApplicable, AssetNotInMarket):
                 continue
         return shocked
 
@@ -110,7 +111,13 @@ def shocked_request(request: PricingRequest, scenario: Scenario) -> PricingReque
     # describes a market this book cannot be in — "vol +4pts" on a book of pure swaps — and reporting
     # a P&L of zero for it would be the "number where a refusal belongs" defect. So the tolerance is
     # per-model and the refusal is per-book, which is the only split that serves a mixed position.
-    if scenario.shocks and all(
+    # `assignment` must be non-empty as well as unanimous: `all()` over **zero** models is vacuously
+    # true, so a book with nothing assigned used to refuse here with "nothing carries this factor" —
+    # pre-empting `value()`'s correct diagnosis, *"the pricing configuration assigns no model to
+    # {type}"*, which is the error the caller actually has to fix (F-12.6, re-audit #12). An empty
+    # assignment is not a book that ignores the stress; it is a book that cannot be priced at all, and
+    # that is the engine's refusal to make, not the scenario layer's.
+    if scenario.shocks and assignment and all(
         shocked is request.assignment[product_type]
         for product_type, shocked in assignment.items()
     ):
@@ -132,9 +139,22 @@ def scenario_value(
     raise. Only `CurveNotBumpable` is caught — never a bare `TypeError`, which would swallow a
     malformed model and report it as a confident failure.
     """
-    return refusal_as_value(
-        "shocked as asked", lambda: value(shocked_request(request, scenario))
-    )
+    # **Both** typed refusals this layer can produce become values here, and nothing else. The
+    # per-book `FactorNotApplicable` is raised by `shocked_request` (it cannot return — it builds a
+    # request, not a result), so the conversion is this function's job: §3.4's promise is made by the
+    # signature, and the signature is here. A bare `except Exception` would swallow a malformed model,
+    # which is the catch-what-you-cannot-handle mistake the three typed siblings exist to avoid.
+    def shocked_value() -> PricingResult | PricingFailure:
+        try:
+            return value(shocked_request(request, scenario))
+        except FactorNotApplicable as refusal:
+            # Nothing in the book responded. If the book cannot be priced at all, the caller needs
+            # THAT diagnosis — the base valuation's — rather than a statement about the stress: an
+            # unpriceable book is not a book that ignores the shock (F-12.7's base/shocked agreement).
+            base = value(request)
+            return base if isinstance(base, PricingFailure) else PricingFailure(str(refusal))
+
+    return refusal_as_value("shocked as asked", shocked_value)
 
 
 def scenario_pnl(request: PricingRequest, scenario: Scenario) -> Money | PricingFailure:
