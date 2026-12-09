@@ -6,6 +6,62 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.105.0] — 2026-12-09
+
+### T103 · the scenario failure-as-value contract — three findings that were one hole
+
+Re-audit #12's first remediation tranche, and the only one touching `src/` behaviour. `scenario_value`
+and `scenario_pnl` are typed `-> … | PricingFailure`, which under §3.4 is a promise: a market or
+configuration the layer cannot shock comes back as a **value**, never a raise. R3.1 made that promise
+good for the non-bumpable curve; the R3.3 capstone surfaced two shapes where it was broken, and the
+re-audit proved the second a real uncovered hole rather than an equivalent mutant.
+
+#### A guard that fired on nothing at all
+
+The per-book refusal was `all(shocked is original for ...)` — **vacuously true over zero models**. So a
+book with no model assigned was told *"nothing in this book carries any factor this scenario shocks"*,
+pre-empting the diagnosis the caller actually needs: *"the pricing configuration assigns no model to
+`EuropeanEquityOption`"*. And it **raised**, out of a function whose signature promises a returned
+failure. The guard written at T102 to protect that contract was breaking it.
+
+#### A third kind of absence, which wanted its own type
+
+Three things can be missing when a factor is perturbed, and collapsing any two loses a distinction the
+risk layer needs: the *model* has no such **field** (`FactorNotApplicable` — a swap has no volatility,
+so its vega contribution is zero), the *market* has a curve with no pillars (`CurveNotBumpable` —
+nothing is computable, refuse), and now the *market* has no data for this **asset**
+(`AssetNotInMarket`). A `KeyError` subclass, because that is what the site already raised, so R2.1's
+deliberate single-trade loudness and every existing `pytest.raises(KeyError)` oracle are untouched. A
+**sibling** of the other two, never a parent or child: no `except` may catch another by accident.
+
+#### Fixing the first half exposed the second
+
+Once `applied_to` tolerated the absent asset per model, the per-book refusal began firing for that
+book — correct by its own logic, but raising, and describing the stress when the real problem was that
+the book could not be priced at all. So the refusal now crosses the boundary as a **value**, and defers
+to the base valuation's diagnosis when there is one. The base and shocked paths must agree, and their
+disagreement was the original bug.
+
+#### The two fixes are redundant at the boundary, which is why one of them was unoracled
+
+Reverting the vacuous-`all()` guard **survived the whole suite**. Not a thin test — a genuinely
+unobservable change: the deferral catches the refusal and produces the identical failure, so the outer
+behaviour is right by two independent routes and nothing reached through `scenario_value` can tell them
+apart.
+
+§4 wants equivalence proved rather than assumed, and it is not equivalent one level down: with the
+guard, `shocked_request` **returns a request** for an empty assignment; without it, it **raises**. A
+test on that inner contract kills the mutation. It matters because the deferral is what masks it —
+a later tranche narrowing that convenience would silently restore the defect with nothing complaining.
+The guard is load-bearing; only its visibility was not.
+
+#### Two tripwires fired, exactly as written
+
+T102 recorded both unsatisfiable premises as tests asserting the *broken* behaviour, each saying it
+would fail when the limitation was lifted. Both failed here. They are now closure tests asserting the
+fixed behaviour — which is worth more than the notes they replaced, because a note goes stale in
+silence.
+
 ## [0.104.0] — 2026-12-06
 
 ### T102 · R3.3 — the mixed-book stress capstone, and R3 closes
