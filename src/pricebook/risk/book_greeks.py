@@ -48,6 +48,8 @@ Provenance:
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import math
 from typing import cast
 
@@ -56,7 +58,7 @@ from pricebook.engine.pricing_request import resolve_models
 from pricebook.engine.trade import trade_value
 from pricebook.foundation.mc_estimator import MonteCarloEstimate, estimate
 from pricebook.foundation.results import PricingFailure
-from pricebook.market.bump import bumped_pillar
+from pricebook.market.bump import AssetNotInMarket, bumped_pillar
 from pricebook.market.curve import DiscountCurve
 from pricebook.market.equity import EquityAsset
 from pricebook.models.equity_black_mc import EquityBlackMonteCarloModel
@@ -223,6 +225,21 @@ def _pillar_bump(pillar: float) -> Bump:
     return bump
 
 
+def shifted_request(request: PricingRequest, bump: Bump, size: float) -> PricingRequest:
+    """`request` with every assigned model bumped, tolerating a factor a model does not carry.
+
+    **One home, extracted at its second consumer** (§6 rule-of-two). `book_risk` and `attribution`
+    each carried a byte-identical private copy — same signature, same three lines — which is the
+    F-11.1/F-11.2 shape: a duplicated helper drifts the moment one copy is fixed and the other is
+    not. Found by re-audit #12's duplication pass (F-12.2), AST-compared rather than eyeballed.
+
+    It belongs here rather than in either consumer because `where_applicable` is the thing it is
+    built from, and both consumers already import that.
+    """
+    tolerant = where_applicable(bump)
+    assignment = {key: tolerant(model, size) for key, model in request.assignment.items()}
+    return replace(request, assignment=assignment)
+
 def where_applicable(bump: Bump) -> Bump:
     """`bump`, but a factor the model does not carry leaves it **unchanged** instead of raising.
 
@@ -231,15 +248,34 @@ def where_applicable(bump: Bump) -> Bump:
     unbumped model is exactly `0` with no special case anywhere. That is why this is the identity
     rather than a skip: the arithmetic already says the right thing.
 
-    It catches `FactorNotApplicable` and **nothing else**. A bare `except TypeError` would swallow a
-    malformed model and report a confident zero sensitivity for it, which is the
-    catch-what-you-cannot-handle mistake — and the reason the bumps raise a named subclass at all.
+    It catches the two **absence** conditions and nothing else. A bare `except TypeError` would
+    swallow a malformed model and report a confident zero sensitivity for it, which is the
+    catch-what-you-cannot-handle mistake — and the reason the bumps raise named subclasses at all.
+
+    **Both absences, because they mean the same thing to a book** (T104, widened from
+    `FactorNotApplicable` alone):
+
+    * `FactorNotApplicable` — the *model* has no such **field**. A swap has no volatility.
+    * `AssetNotInMarket` — the *market* has no data for this **asset**. A book of WIDGET options has
+      no exposure to an ACME shock.
+
+    Either way the trade's contribution to that factor is **zero**, and the central difference of an
+    unbumped model gives exactly that with no special case. What is *not* caught is
+    `CurveNotBumpable`: there, nothing is computable at all, so the honest answer is a refusal rather
+    than a zero — which is the distinction the three sibling types exist to preserve.
+
+    **Widening this fixed a live gap in `book_greek`, not just a duplication.** Re-audit #12's F-12.1
+    asked only that `Scenario.applied_to`'s copy of this tolerance be single-homed here. Routing it
+    through revealed that this function caught one absence and the copy caught two — and that
+    `book_greek` therefore **raised** on a book whose market lacks the shocked asset, where T103 had
+    just taught the scenario layer to return zero. Same defect, one layer over, found by the cleanup
+    rather than by the sweep.
     """
 
     def tolerant(model: object, size: float) -> object:
         try:
             return bump(model, size)
-        except FactorNotApplicable:
+        except (FactorNotApplicable, AssetNotInMarket):
             return model
 
     return tolerant

@@ -46,7 +46,7 @@ from pricebook.engine.pricing_request import value
 from pricebook.foundation.money import Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.market.bump import AssetNotInMarket
+from pricebook.risk.book_greeks import where_applicable
 from pricebook.risk.bumps import FactorNotApplicable, refusal_as_value
 from pricebook.risk.finite_difference import Bump
 
@@ -88,10 +88,7 @@ class Scenario:
         """
         shocked = model
         for bump, size in self.shocks:
-            try:
-                shocked = bump(shocked, size)
-            except (FactorNotApplicable, AssetNotInMarket):
-                continue
+            shocked = where_applicable(bump)(shocked, size)
         return shocked
 
 

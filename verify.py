@@ -171,6 +171,17 @@ def discover_test_dirs(max_layer: int | None) -> list[str]:
     Layer dirs come first so the lowest layer fails fast; everything else follows in name order.
     """
     if max_layer is not None:
+        # **An absent tier is an error, not a silent pass** (F-12.8, re-audit #12). The filter above
+        # used to drop a missing `tests/LN` quietly, so `--layer 2` ran L0 and L1, printed
+        # "555 passed", and read as a successful layer-2 run — over a tier that cannot run at all,
+        # since there is no `tests/L2`. That is this file's own "filter with no floor" shape: the
+        # absence has to be remembered, and it was not. Refusing costs two lines and cannot be
+        # mistaken for a green.
+        if not (TESTS / f"L{max_layer}").is_dir():
+            print(f"FAIL tests --layer {max_layer}: there is no tests/L{max_layer}, so this tier "
+                  f"cannot be run and a pass over the tiers below it would read as one. The layers "
+                  f"present are {sorted(d.name for d in TESTS.glob('L*') if d.is_dir())}")
+            return []
         return [str(TESTS / f"L{n}") for n in range(max_layer + 1) if (TESTS / f"L{n}").is_dir()]
     layered = sorted(
         (d for d in TESTS.glob("L*") if d.is_dir()),
@@ -359,7 +370,7 @@ STOCK = ROOT / "_stock"
 #: while the other 1,708 tests in the layer cost twelve seconds between them.
 HEAVY_TESTS = ("tests/L4/test_timer_option.py",)
 
-TEST_FLOOR = 3675
+TEST_FLOOR = 3678
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",

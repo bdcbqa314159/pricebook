@@ -34,12 +34,12 @@ Provenance:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from pricebook.foundation.money import Currency
 from pricebook.foundation.results import PricingFailure
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.risk.book_greeks import book_greek, where_applicable
+from pricebook.risk.book_greeks import book_greek, shifted_request
 from pricebook.risk.finite_difference import Bump
 from pricebook.risk.scenario import Scenario, scenario_pnl
 
@@ -162,10 +162,10 @@ def _second_difference(request: PricingRequest, axis: Axis) -> float | PricingFa
     one scale and a vol derivative taken with a spot-sized step is meaningless. Merging them would
     change a verified number to serve a resemblance.
     """
-    up = book_greek(_shifted(request, axis.bump, axis.step), axis.bump, axis.step)
+    up = book_greek(shifted_request(request, axis.bump, axis.step), axis.bump, axis.step)
     if isinstance(up, PricingFailure):
         return up
-    down = book_greek(_shifted(request, axis.bump, -axis.step), axis.bump, axis.step)
+    down = book_greek(shifted_request(request, axis.bump, -axis.step), axis.bump, axis.step)
     if isinstance(down, PricingFailure):
         return down
     return (up - down) / (2.0 * axis.step)
@@ -179,17 +179,11 @@ def _cross_difference(request: PricingRequest, a: Axis, b: Axis) -> float | Pric
     it reuses an oracled number instead of composing a new stencil whose regime would need its own
     measurement.
     """
-    up = book_greek(_shifted(request, b.bump, b.step), a.bump, a.step)
+    up = book_greek(shifted_request(request, b.bump, b.step), a.bump, a.step)
     if isinstance(up, PricingFailure):
         return up
-    down = book_greek(_shifted(request, b.bump, -b.step), a.bump, a.step)
+    down = book_greek(shifted_request(request, b.bump, -b.step), a.bump, a.step)
     if isinstance(down, PricingFailure):
         return down
     return (up - down) / (2.0 * b.step)
 
-
-def _shifted(request: PricingRequest, bump: Bump, size: float) -> PricingRequest:
-    """The request with every assigned model bumped, tolerating a factor a model does not carry."""
-    tolerant = where_applicable(bump)
-    assignment = {key: tolerant(model, size) for key, model in request.assignment.items()}
-    return replace(request, assignment=assignment)
