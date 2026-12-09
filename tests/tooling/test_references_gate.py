@@ -114,3 +114,25 @@ class TestTheTestsGateDiscoversEveryTestDir:
     def test_an_explicit_layer_run_stays_a_LOCAL_TIER_filter(self) -> None:
         """`--layer N` is deliberately narrow; only the un-truncated run is floored."""
         assert [Path(d).name for d in discover_test_dirs(0)] == ["L0"]
+
+    def test_an_ABSENT_tier_is_REFUSED_rather_than_reporting_a_pass_T104(self) -> None:
+        """F-12.8: a tier that cannot run must not print a success line (re-audit #12).
+
+        There is no `tests/L2` — the products layer's contract is exercised incidentally from L4 and
+        L0, which Cowork ruled adequate (creating a dedicated tier was declined to `to_go_deeper` as
+        completeness for its own sake). The defect was not the coverage but the **honesty**:
+        `--layer 2` dropped the missing directory silently, ran L0 and L1, and printed *"555 passed"*,
+        which reads as a successful layer-2 run.
+
+        That is this file's own "filter with no floor" shape one flag over — the absence had to be
+        remembered, and it was not. So an absent tier returns nothing and says why, which no caller
+        can mistake for a green.
+        """
+        assert not (Path(__file__).resolve().parents[1] / "L2").is_dir(), (
+            "tests/L2 now exists, so this test's premise is gone — if a products tier was created, "
+            "assert the refusal against a different absent layer instead of deleting the check"
+        )
+        assert discover_test_dirs(2) == [], "an absent tier must yield no dirs, not the tiers below it"
+
+        # and a tier that DOES exist is unaffected — the refusal is about absence, not about narrowing
+        assert [Path(d).name for d in discover_test_dirs(1)] == ["L0", "L1"]
