@@ -324,35 +324,30 @@ def test_a_shock_NO_model_carries_is_REFUSED_while_one_SOME_carry_applies_R3_3()
         },
         as_of=VAL,
     )
-    with pytest.raises(FactorNotApplicable, match="no model in this book carries"):
-        scenario_pnl(spread_only, Scenario().then(volatility_bump, 0.04))
+    # T103 closed this: the per-book refusal is now a **returned** `PricingFailure`, because
+    # `scenario_pnl` is typed `| PricingFailure` and §3.4 makes that a promise. The refusal itself is
+    # unchanged — a stress nothing in the book responds to is still refused rather than reported as a
+    # zero P&L; only the mechanism crossed from raise to value.
+    refused = scenario_pnl(spread_only, Scenario().then(volatility_bump, 0.04))
+    assert isinstance(refused, PricingFailure), refused
 
 
-def test_an_ABSENT_ASSET_raises_a_DIFFERENT_exception_than_an_absent_FIELD_FINDING():
-    """**A third finding**: "this factor is absent" has two exception types and only one is tolerated.
+def test_the_two_ABSENCE_ROUTES_now_AGREE_which_T102_recorded_and_T103_fixed():
+    """What was T102's finding 4, now its closure — and the tripwire fired exactly as intended.
 
-    Written while trying to give the per-book refusal a second killer through a different factor, and
-    the attempt failed — which is the finding. The two routes to "this model does not carry that
-    factor" do not agree:
+    T102 recorded that "this factor is absent" had **two** exception types and only one was tolerated:
+    an absent *field* raised `FactorNotApplicable` (tolerated per model, refused per book) while an
+    absent *asset* raised a bare `KeyError` that neither tolerated, so a mixed book could not survive a
+    stress naming an asset one of its models had never heard of. That test asserted the *broken*
+    behaviour and said it would fail when the limitation was lifted. **It did** — which is why this one
+    asserts the fixed behaviour instead, and why writing the tripwire was worth more than a note.
 
-    * an absent **field** — a `CommoditySpreadModel` has no `volatility` — raises
-      `FactorNotApplicable`, which `where_applicable` and `Scenario.applied_to` tolerate per model and
-      the per-book guard then refuses if *nothing* accepted;
-    * an absent **asset** — shocking `ACME` spot on a snapshot with no equities — raises a plain
-      `KeyError`, which neither tolerates. It propagates straight out, so the per-book refusal never
-      sees it and a mixed book cannot survive a stress naming an asset one of its models has never
-      heard of.
-
-    The `KeyError` is *right* for a single-trade greek (asking for ACME delta from a market without
-    ACME is a caller error) and wrong for a mixed book, where it is the same per-model/per-book
-    distinction R3.3 just drew for the field case. Making it `FactorNotApplicable` would unify them —
-    but that changes L1 behaviour an existing R2.1 oracle pins deliberately, so it is **raised, not
-    taken** (thread 0541). This test pins the behaviour as it actually is, and fails if it is unified,
-    at which point the per-book refusal gains the second killer this was meant to be.
-
-    It is also why the per-book refusal stays a single-killer oracle: the only other route to "nothing
-    accepted" does not reach it.
+    T103 gave the absent asset its own typed sibling, `AssetNotInMarket` — a `KeyError` subclass, so
+    R2.1's single-trade loudness and every existing `pytest.raises(KeyError)` oracle are untouched —
+    and `applied_to` tolerates it per model exactly as it does the absent field. Both routes now reach
+    the same per-book decision, and that decision is a **returned** failure.
     """
+    from pricebook.market.bump import AssetNotInMarket, bumped_equity_spot
     from pricebook.market.commodity import CommodityAsset, CommodityUnderlying
     from pricebook.models.commodity_spread import CommoditySpreadModel
     from pricebook.products.commodity_option import CommodityOptionKind
@@ -380,16 +375,23 @@ def test_an_ABSENT_ASSET_raises_a_DIFFERENT_exception_than_an_absent_FIELD_FINDI
         as_of=VAL,
     )
 
-    # the absent FIELD route: tolerated per model, refused per book
-    with pytest.raises(FactorNotApplicable, match="no model in this book carries"):
-        scenario_pnl(request, Scenario().then(volatility_bump, 0.04))
+    # the absent FIELD route and the absent ASSET route now reach the same boundary decision
+    for scenario in (Scenario().then(volatility_bump, 0.04),
+                     Scenario().then(equity_spot_bump(ACME), -8.0)):
+        refused = scenario_pnl(request, scenario)
+        assert isinstance(refused, PricingFailure), refused
 
-    # the absent ASSET route: a plain KeyError, which neither tolerates
-    with pytest.raises(KeyError, match="cannot bump ACME"):
-        scenario_pnl(request, Scenario().then(equity_spot_bump(ACME), -8.0))
+    # the three absences remain SEPARABLE types, which is what keeps them distinguishable at L5
+    assert issubclass(AssetNotInMarket, KeyError)
+    assert not issubclass(AssetNotInMarket, FactorNotApplicable)
+    assert not issubclass(FactorNotApplicable, AssetNotInMarket)
 
-    # the premise: a factor the book DOES carry works on the very same request, so neither refusal is
-    # about the book being unshockable in general
+    # and the single-trade path is still LOUD — only the book boundary tolerates (R2.1)
+    with pytest.raises(AssetNotInMarket, match="cannot bump ACME"):
+        bumped_equity_spot(market, ACME, -8.0)
+
+    # the premise: a factor the book DOES carry still works, so neither refusal is about the book
+    # being unshockable in general
     moved = scenario_pnl(request, Scenario().then(curve_bump, 0.0050))
     assert not isinstance(moved, PricingFailure), moved
     assert moved.amount != 0.0
