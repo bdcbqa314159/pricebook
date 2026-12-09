@@ -42,6 +42,17 @@ home now catches both, `CurveNotBumpable` still refuses (nothing is computable t
 be a number where a refusal belongs), and the gap has its own oracle. **Found by the cleanup, not by
 the sweep** — which is an argument for doing the cleanup rather than deferring it as cosmetic.
 
+#### And the guard needed the gate to be able to run it
+
+The first push failed CI: the derived-domain test imports the handler to enumerate its switches, and
+the handler was installed only in the Pages deploy — so a **copyright guard depended on a docs-only
+dependency**, passing locally and in the deploy while erroring in the merge gate.
+
+Skipping when the handler is absent was the tempting fix and the wrong one: a silently skipped
+copyright guard is precisely the can't-fail shape §9 forbids, and it would have left the boundary
+checked only *after* publication, where a leak is already public. So `mkdocstrings[python]` is
+installed in the two jobs that run tests — and not in `static`, which runs none.
+
 #### A pairing that had already mis-paired once
 
 `book_risk` paired a bump with its step by hand from five parallel constants, and `_second_difference`
