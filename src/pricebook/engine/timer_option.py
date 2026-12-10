@@ -110,40 +110,78 @@ def simulate_timer_first_passage(
     # caller, and the drift the lognormal law (eq 6.13) carries is `(r-q)t - (1/2)int V`. The
     # `(r-q)` part is restored by the caller through `dividend_forward`, which is where the tree
     # defines that quantity (C17) -- this function simulates the driftless martingale part.
+    # **Compaction: the loop carries only the LIVE paths** (OI-9's removal trigger, tranche 106).
+    #
+    # A first-passage simulation is wide at the start and narrow at the end — paths leave as they
+    # reach the budget and never return. Advancing the full array regardless meant the tail of the
+    # run was mostly dead width: **measured 74.2% of the path-steps were spent on paths that had
+    # already finished** (2.42M needed against 9.41M paid, at 12k paths and 150 steps/horizon).
+    #
+    # `alive` holds the indices still running, and every state array is indexed by position *within*
+    # that subset. Results are scattered back to original path positions on the way out, so the
+    # returned arrays are in the caller's order and nothing downstream knows this happened.
+    #
+    # **The draws are per live path, which changes the random stream and so the numbers.** It must:
+    # drawing `config.paths` normals and using a prefix would keep the old stream but also keep the
+    # cost, since the draw is a large share of the work. The stream is an implementation detail of
+    # the estimator — the oracles are a Black-Scholes reduction, a parity identity, a perturbation
+    # comparison and SE-banded claims, none of which name a path — but the *committed reference
+    # values* in the suite are seed-dependent, so they are re-derived in this tranche with the
+    # reduction oracles proving the new values right rather than merely different.
+    alive = np.arange(config.paths)
+    live_log_spots = log_spots
+    live_variances = variances
+    live_clocks = clocks
+
     for index in range(_MAX_HORIZONS * steps):
-        live = np.isnan(hitting)
-        if not live.any():
+        if alive.size == 0:
             break
-        first = np.array(standard_normals(source.uniforms(config.paths)))
-        second = np.array(standard_normals(source.uniforms(config.paths)))
+        # Box-Muller consumes uniforms in PAIRS, so the draw is rounded up to an even count and the
+        # surplus value is discarded. Not wasteful in any way that matters — it is at most one normal
+        # per step — and it keeps the primitive's pair invariant rather than relaxing it for a
+        # caller's convenience, which would weaken a guard that exists to catch a half-consumed pair.
+        count = int(alive.size)
+        draw = count + (count % 2)
+        first = np.array(standard_normals(source.uniforms(draw)))[:count]
+        second = np.array(standard_normals(source.uniforms(draw)))[:count]
         correlated = params.rho * first + orthogonal * second
 
         # Full truncation, as `simulate_heston_spots` does: `v` is carried SIGNED and every read is
         # floored, so the drift still pulls a negative state back toward `theta`.
-        used = np.maximum(variances, 0.0)
+        used = np.maximum(live_variances, 0.0)
         root_v = np.sqrt(used)
-        advanced = clocks + used * step
+        advanced = live_clocks + used * step
 
         # The budget is reached inside this step wherever `advanced` crosses it. The crossing
         # fraction is exact because the clock is piecewise linear in the step.
-        crossing = live & (advanced >= budget)
+        crossing = advanced >= budget
         fraction = np.where(
-            crossing, (budget - clocks) / np.where(advanced > clocks, advanced - clocks, 1.0), 0.0
+            crossing, (budget - live_clocks) / np.where(advanced > live_clocks, advanced - live_clocks, 1.0), 0.0
         )
-        hitting = np.where(crossing, (index + fraction) * step, hitting)
 
         # The spot advances by the FRACTION of the step on a crossing path and the whole step
-        # otherwise; a crossing path then stops moving, since `live` excludes it next round.
-        taken = np.where(crossing, fraction, 1.0) * np.where(live, 1.0, 0.0)
-        log_spots = log_spots + taken * (-0.5 * used * step) + np.sqrt(taken) * root_v * root_step * first
-        clocks = np.where(live, advanced, clocks)
-        variances = np.where(
-            live,
-            variances
-            + params.kappa * (params.theta - used) * step
-            + params.sigma_v * root_v * root_step * correlated,
-            variances,
+        # otherwise; a crossing path then leaves `alive`, so it stops moving.
+        taken = np.where(crossing, fraction, 1.0)
+        live_log_spots = (
+            live_log_spots + taken * (-0.5 * used * step)
+            + np.sqrt(taken) * root_v * root_step * first
         )
+        live_clocks = advanced
+        live_variances = (
+            live_variances
+            + params.kappa * (params.theta - used) * step
+            + params.sigma_v * root_v * root_step * correlated
+        )
+
+        if crossing.any():
+            finished = alive[crossing]
+            hitting[finished] = (index + fraction[crossing]) * step
+            log_spots[finished] = live_log_spots[crossing]
+            keep = ~crossing
+            alive = alive[keep]
+            live_log_spots = live_log_spots[keep]
+            live_variances = live_variances[keep]
+            live_clocks = live_clocks[keep]
 
     unreached = int(np.count_nonzero(np.isnan(hitting)))
     if unreached:
