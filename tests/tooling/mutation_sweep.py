@@ -59,7 +59,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -164,7 +164,7 @@ class SweepResult:
         if self.killers is None:
             raise ValueError(
                 "this sweep did not count killers, so it cannot say whether any oracle is a "
-                "single point of failure — re-run with count_killers=True. Returning an empty "
+                "single point of failure — re-run with verdict=Verdict(count_killers=True). Returning an empty "
                 "tuple here would report 'none found' where the truth is 'nobody looked'"
             )
         return tuple(
@@ -182,7 +182,7 @@ class SweepResult:
         """
         if self.killers is None:
             raise ValueError(
-                "this sweep did not count killers — re-run with count_killers=True"
+                "this sweep did not count killers — re-run with verdict=Verdict(count_killers=True)"
             )
         return tuple((label, len(failing)) for label, failing in self.killers.items())
 
@@ -366,12 +366,32 @@ def _apply(mutation: Mutation) -> str | None:
     return original
 
 
+@dataclass(frozen=True)
+class Verdict:
+    """How the verdict is to be read — the two knobs that are about *reading*, not *running*.
+
+    Bundled because a sixth argument to `sweep` is over §7's limit, and the charter is explicit that
+    over the limit is **un-bundled vocabulary** rather than a reason to raise it or suppress the
+    rule. These two belong together on their own terms: `count_killers` decides whether the run can
+    report *how many* tests caught each mutant (it must not short-circuit, so it costs real time),
+    and `enumerated` is the generated-set completeness check. Both are claims about the verdict's
+    trustworthiness; neither affects what is mutated.
+    """
+
+    #: Count every killer rather than stopping at the first. Slower, and the only way to find a
+    #: single-killer oracle.
+    count_killers: bool = False
+    #: For a **generated** mutation set: the number of sites enumerated independently. A mismatch
+    #: refuses before any verdict is read (§9, F-12.9). `None` for a hand-listed set.
+    enumerated: int | None = None
+
+
 def sweep(
     mutations: Sequence[Mutation],
     tests: Sequence[str],
     root: Path,
     timeout: float = 3600.0,
-    count_killers: bool = False,
+    verdict: Verdict | None = None,
 ) -> SweepResult:
     """Apply each mutation in turn, run `tests`, and score the verdict.
 
@@ -388,6 +408,28 @@ def sweep(
         raise ValueError(
             "a sweep needs at least one mutation: an empty set reports 'applied 0/0, survived 0' "
             "and would be trivially clean, which is the can't-fail shape §9 forbids"
+        )
+    # **`generated == enumerated`, for a GENERATED set** (§9's clause from F-12.9, re-audit #12).
+    # The applied-count guard below sees only mutants that were *produced*; it is blind to one the
+    # generator silently failed to produce. At re-audit #12 a trailing-colon filter dropped every
+    # comprehension guard — 8 of 36 sites, and exactly the premium-schedule guards where the tenth
+    # degenerate-fixture shape had bitten all three times — so "28/28 killed, 0 survived" would have
+    # been reported as a complete proactive sweep over 78% of the population. Caught only by
+    # comparing the generator's count against an independent enumeration.
+    #
+    # So a caller that *generates* its set passes the count it enumerated independently, and a
+    # mismatch refuses before any verdict is read. A hand-listed set omits it: there is no second
+    # enumeration to disagree with, and inventing one would be ceremony.
+    reading = verdict if verdict is not None else Verdict()
+    enumerated = reading.enumerated
+    count_killers = reading.count_killers
+    if enumerated is not None and len(mutations) != enumerated:
+        raise ValueError(
+            f"the generator produced {len(mutations)} mutations but {enumerated} sites were "
+            f"enumerated independently: {enumerated - len(mutations)} site(s) were silently skipped, "
+            "so any verdict would be a clean sheet over a subset. Fix the generator before reading "
+            "a result — the applied-count guard cannot see this, because the missing mutants were "
+            "never produced to apply."
         )
 
     baseline_digest = _tree_digest(root)

@@ -61,7 +61,19 @@ plugins:
             show_root_heading: true
             show_signature_annotations: true
             separate_signature: true
+            # **Every switch the installed handler offers, derived not listed** (F-12.4,
+            # re-audit #12). The first nine were the ones a reader thinks of; the last six were at
+            # their defaults while the test claimed "every switch off", which is the satisfied-clause
+            # trap on a copyright boundary. `tests/tooling/test_site.py` now enumerates them from the
+            # handler's own source, so an upgrade that adds a switch fails there rather than quietly
+            # publishing docstring bodies.
             show_docstring_description: false
+            show_docstring_classes: false
+            show_docstring_functions: false
+            show_docstring_modules: false
+            show_docstring_receives: false
+            show_docstring_type_aliases: false
+            show_docstring_type_parameters: false
             show_docstring_examples: false
             show_docstring_attributes: false
             show_docstring_parameters: false

@@ -51,7 +51,7 @@ from pricebook.foundation.schedule import CouponSchedule
 from pricebook.foundation.tenor import Tenor
 from pricebook.foundation.time_measure import TimeMeasure
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
-from pricebook.market.bump import bumped_pillar, bumped_zero_rates
+from pricebook.market.bump import CurveNotBumpable, bumped_pillar, bumped_zero_rates
 from pricebook.market.curve_set import ProjectionKey
 from pricebook.market.equity import EquityAsset, EquityUnderlying
 from pricebook.models.black_mc import MonteCarloConfig
@@ -803,3 +803,73 @@ def test_the_book_MC_greek_REFUSES_a_book_whose_trades_are_NOT_ALL_MC_priced():
     outcome = paired_book_mc_greek(request, ACME, BUMP)
     assert isinstance(outcome, PricingFailure)
     assert "not priced by Monte-Carlo" in outcome.reason, outcome.reason
+
+
+def test_book_greek_reports_ZERO_for_an_asset_the_market_DOES_NOT_CARRY_T104():
+    """A live gap the F-12.1 *cleanup* uncovered — not a duplication, a defect (T104).
+
+    Re-audit #12's F-12.1 asked only that `Scenario.applied_to`'s private copy of
+    `where_applicable`'s tolerance be single-homed. Routing it through revealed the two were not the
+    same: this function caught **one** absence (`FactorNotApplicable`) and the copy caught **two**
+    (T103 had added `AssetNotInMarket`). So `book_greek` **raised** on a book whose market lacks the
+    shocked asset, where the scenario layer had just learned to report zero.
+
+    Both absences mean the same thing to a book — *this trade has no exposure to that factor* — so the
+    contribution is zero and the central difference of an unbumped model gives exactly that. What is
+    still **not** tolerated is `CurveNotBumpable`, where nothing is computable at all and a zero would
+    be a number where a refusal belongs.
+    """
+    widget = EquityAsset("WIDGET")
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet({DISCOUNT: DiscountCurve(TM, PILLARS, RATES)},
+                        projections={ProjectionKey(USD, SIX_MONTH): DiscountCurve(TM, PILLARS, RATES)}),
+        equities={widget: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+    )
+    option = EuropeanEquityOption(
+        asset=widget, strike=STRIKE, expiry=EXPIRY,
+        notional=Money(1_000_000.0, USD), kind=EquityOptionKind.CALL,
+    )
+    request = PricingRequest(
+        position=Position(currency=USD, trades=(_long(option),)),
+        assignment={EuropeanEquityOption: EquityBlackModel(market=market, volatility=VOL)},
+        as_of=VAL,
+    )
+
+    # the absent asset: zero exposure, reported as zero rather than raised
+    absent = book_greek(request, equity_spot_bump(ACME), 0.5)
+    assert absent == 0.0, absent
+
+    # the premise, so the zero is the tolerance speaking and not a dead book: the asset it DOES
+    # carry gives a real delta through the same call
+    present = book_greek(request, equity_spot_bump(widget), 0.5)
+    assert present > 1_000.0, present
+
+    # and a curve that cannot be bumped at all is still REFUSED, not zeroed — the distinction the
+    # three sibling absence types exist to preserve
+    class _StubHandle:
+        def __init__(self) -> None:
+            self.time_measure = TimeMeasure(VAL, DC)
+
+        def df(self, d: date) -> float:
+            return 1.0
+
+        def df_at(self, t: float) -> float:
+            return 1.0
+
+    unbumpable = PricingRequest(
+        position=Position(currency=USD, trades=(_long(option),)),
+        assignment={
+            EuropeanEquityOption: EquityBlackModel(
+                market=MarketSnapshot(
+                    valuation_date=VAL,
+                    curves=CurveSet({DISCOUNT: _StubHandle()}),
+                    equities={widget: EquityUnderlying(spot=SPOT, repo_rate=REPO)},
+                ),
+                volatility=VOL,
+            )
+        },
+        as_of=VAL,
+    )
+    with pytest.raises(CurveNotBumpable, match="pillars to shift in parallel"):
+        book_greek(unbumpable, curve_bump, 1e-4)

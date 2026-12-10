@@ -35,7 +35,7 @@ from pathlib import Path
 
 import pytest
 
-from mutation_sweep import Mutation, SweepResult, _apply, sweep
+from mutation_sweep import Mutation, SweepResult, Verdict, _apply, sweep
 
 TOOLING = Path(__file__).resolve().parent
 FIXTURES = TOOLING / "fixtures"
@@ -246,3 +246,36 @@ class TestTheToolRefusesWhatItCannotScore:
                 )
         finally:
             SUBJECT.write_text(original, encoding="utf-8")
+
+
+def test_a_GENERATED_set_that_UNDER_ENUMERATES_is_REFUSED_before_any_verdict(tmp_path):
+    """§9's generated-vs-enumerated clause, as the instrument's own known-answer case (F-12.9).
+
+    The applied-count guard sees only mutants that were **produced**; it is structurally blind to one
+    the generator silently failed to produce. At re-audit #12 a trailing-colon filter dropped every
+    comprehension guard — 8 of 36 sites, and precisely the premium-schedule guards where the tenth
+    degenerate-fixture shape had bitten all three times — so a run reporting "28 applied / 28 killed /
+    0 survived" would have been read as a **complete** proactive sweep over 78% of the population.
+    Nothing in the instrument could have caught it; only comparing the generator's count against an
+    independent enumeration did.
+
+    So a caller that *generates* its set declares what it enumerated, and a mismatch refuses **before
+    the baseline runs** — early, because the point is that no verdict should exist to be misread.
+    """
+    source = tmp_path / "subject.py"
+    source.write_text("VALUE = 1\n")
+
+    one = [Mutation(path=source, line=1, old="VALUE = 1", new="VALUE = 2", label="m1")]
+
+    # the generator claims three sites, produced one: refused, and the message says how many are missing
+    with pytest.raises(ValueError, match="2 site\\(s\\) were silently skipped"):
+        sweep(one, ["tests/L0"], root=tmp_path, verdict=Verdict(enumerated=3))
+
+    # over-enumeration is refused too — a generator that produced MORE than it enumerated is equally
+    # out of step with itself, and which direction is wrong is not the instrument's to guess
+    with pytest.raises(ValueError, match="enumerated independently"):
+        sweep(one, ["tests/L0"], root=tmp_path, verdict=Verdict(enumerated=0))
+
+    # and a HAND-LISTED set omits the declaration: there is no second enumeration to disagree with,
+    # so requiring one would be ceremony rather than a guard
+    assert Verdict().enumerated is None

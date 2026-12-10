@@ -34,7 +34,7 @@ Provenance:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from typing import Mapping
 
@@ -42,7 +42,11 @@ from pricebook.engine.pricing_request import value
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.market.equity import EquityAsset
 from pricebook.products.pricing_request import PricingRequest
-from pricebook.risk.book_greeks import book_greek, bucketed_curve_greek, where_applicable
+from pricebook.risk.book_greeks import (
+    book_greek,
+    bucketed_curve_greek,
+    shifted_request,
+)
 from pricebook.risk.bumps import refusal_as_value
 from pricebook.risk.finite_difference import Bump
 from pricebook.risk.bumps import curve_bump, equity_spot_bump, valuation_date_bump, volatility_bump
@@ -104,7 +108,7 @@ def _report(request: PricingRequest) -> BookRisk | PricingFailure:
         if isinstance(delta, PricingFailure):
             return delta
         greeks[f"spot:{asset.ticker}"] = delta
-        gamma = _second_difference(request, bump, _GAMMA_BUMP)
+        gamma = _second_difference(request, Factor(bump, _SPOT_BUMP), _GAMMA_BUMP)
         if isinstance(gamma, PricingFailure):
             return gamma
         greeks[f"gamma:{asset.ticker}"] = gamma
@@ -125,34 +129,48 @@ def _report(request: PricingRequest) -> BookRisk | PricingFailure:
     return BookRisk(mark=mark, greeks=greeks, buckets=buckets, as_of=request.as_of)
 
 
+@dataclass(frozen=True)
+class Factor:
+    """A perturbation with **its own** differentiation scale — the pair, never two loose values.
+
+    **Why this exists (F-12.5, re-audit #12).** This module paired a bump with a step **by hand** at
+    every call site, from five parallel constants, and nothing made a mis-pairing visible — so one had
+    already happened: `_second_difference` took any `bump` it was handed and hardcoded `_SPOT_BUMP` as
+    its *inner* step. Correct only because gamma is its sole consumer and the spot step suits it; a
+    vol or curve second difference routed through it would have differentiated a volatility on a
+    *price*-sized step. Travelling together, the two cannot come apart.
+
+    **Not `Axis`** (R3.2's `(bump, shock, step)`), deliberately. A book greek has no *shock* — it is a
+    derivative, not a finite move — and §6 forbids carrying a field nothing reads. The shared shape is
+    the factor-with-its-scale; the shock belongs to the attribution and stays there.
+    """
+
+    bump: Bump
+    #: The central-difference step, measured for *this* factor's units and regime.
+    step: float
+
+
 def _second_difference(
-    request: PricingRequest, bump: Bump, size: float
+    request: PricingRequest, factor: Factor, outer: float
 ) -> float | PricingFailure:
     """`[Δ(+h) − Δ(−h)]/2h` — gamma as a difference of the book's deltas.
 
     A second derivative taken as the difference of two first differences rather than as a three-point
     stencil on the price: the book's delta is already a verified quantity (R2.4), so differencing it
     reuses an oracled number instead of composing a new stencil whose own regime would need measuring.
+
+    The inner step now comes from the `factor` rather than from a module constant, which is what makes
+    the mis-pairing F-12.5 found **unexpressible**: whatever factor is differenced, it is differenced
+    on its own scale.
     """
-    up = book_greek(_shifted(request, bump, size), bump, _SPOT_BUMP)
+    up = book_greek(shifted_request(request, factor.bump, outer), factor.bump, factor.step)
     if isinstance(up, PricingFailure):
         return up
-    down = book_greek(_shifted(request, bump, -size), bump, _SPOT_BUMP)
+    down = book_greek(shifted_request(request, factor.bump, -outer), factor.bump, factor.step)
     if isinstance(down, PricingFailure):
         return down
-    return (up - down) / (2.0 * size)
+    return (up - down) / (2.0 * outer)
 
-
-def _shifted(request: PricingRequest, bump: Bump, size: float) -> PricingRequest:
-    """The same request with every assigned model bumped — so the inner delta is taken off a shifted
-    book rather than the base one.
-
-    `where_applicable`, so a factor absent from one trade's model leaves that model alone rather than
-    raising: the same tolerance the book greek itself needs, for the same reason.
-    """
-    tolerant = where_applicable(bump)
-    assignment = {key: tolerant(model, size) for key, model in request.assignment.items()}
-    return replace(request, assignment=assignment)
 
 
 def _equity_assets(request: PricingRequest) -> tuple[EquityAsset, ...]:

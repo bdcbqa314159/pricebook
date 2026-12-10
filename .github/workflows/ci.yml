@@ -98,7 +98,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install pytest pytest-xdist pyyaml ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
+      # `mkdocstrings[python]` is here because the IP guard in `tests/tooling/test_site.py`
+      # enumerates every `show_docstring_*` the **installed** handler offers and asserts each is
+      # pinned false (F-12.4). A guard that cannot run in the merge gate is the can't-fail shape
+      # §9 forbids — it would have passed only in the Pages deploy, where a leak is already public.
+      # Skipping it when the handler is absent was the alternative and is worse: a silently skipped
+      # copyright guard is exactly what a ledgered exemption exists to prevent.
+      - run: pip install pytest pytest-xdist pyyaml "mkdocstrings[python]" ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
       - run: pip install -e .
       # `--fast` on a PULL REQUEST only: skips the one named heavy file and refuses the floor
       # (a partial collection cannot be held to it, and the gate SAYS so rather than computing it
@@ -135,7 +141,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install pytest pytest-xdist pyyaml ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
+      # `mkdocstrings[python]` is here because the IP guard in `tests/tooling/test_site.py`
+      # enumerates every `show_docstring_*` the **installed** handler offers and asserts each is
+      # pinned false (F-12.4). A guard that cannot run in the merge gate is the can't-fail shape
+      # §9 forbids — it would have passed only in the Pages deploy, where a leak is already public.
+      # Skipping it when the handler is absent was the alternative and is worse: a silently skipped
+      # copyright guard is exactly what a ledgered exemption exists to prevent.
+      - run: pip install pytest pytest-xdist pyyaml "mkdocstrings[python]" ruff==0.15.20 hypothesis numpy==2.4.3 scipy==1.17.1
       - run: pip install -e .
       # Warm the import caches BEFORE timing anything, and this is a correctness fix rather than a
       # speed one. `verify.py slow` spawns a fresh pytest per file, so every file pays its own

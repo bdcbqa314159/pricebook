@@ -6,6 +6,83 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.106.0] — 2026-12-09
+
+### T104 · re-audit #12's remediation — and the cleanup found a defect the sweep had not
+
+The second remediation tranche: six findings, none of which changes a priced number. **Re-audit #12
+closes with this.**
+
+#### The copyright guard was complete about the wrong population
+
+`test_site.py` collected `{k: v for k, v in options.items() if k.startswith("show_docstring")}` — only
+the switches `mkdocs.yml` *already contained* — so it pinned **9 of the installed handler's 15** and
+read as "every docstring switch is off". Six sat at their defaults, and a handler upgrade adding a
+switch was unexamined **by construction**. Its own docstring claimed otherwise: *"if mkdocstrings adds
+a new way to show docstring content, this test is where the omission shows."* It did not.
+
+That is the satisfied-clause trap (F-5.3) on the one guard whose failure is **legal rather than
+numerical**. The required set is now derived from the handler's own source, every switch it offers must
+be present and false, and all 15 are pinned — which is also the second killer the sweep found missing,
+since a mutation adding an unpinned default now fails here rather than passing unseen. The deployed
+page carried no notation throughout, so this was hardening and not a live leak.
+
+#### A duplication cleanup turned out to be a live defect in R2.4
+
+F-12.1 asked only that `Scenario.applied_to`'s private copy of `where_applicable`'s tolerance be
+single-homed. Routing it through revealed the two were **not the same function**: `where_applicable`
+caught one absence (`FactorNotApplicable`) and the copy caught two, because T103 had just added
+`AssetNotInMarket`.
+
+So `book_greek` **raised** on a book whose market lacks the shocked asset — a book of WIDGET options
+asked for ACME delta — where the scenario layer had learned the day before to report zero. Both
+absences mean the same thing to a book: *this trade has no exposure to that factor*, so the
+contribution is zero and the central difference of an unbumped model says exactly that. The single
+home now catches both, `CurveNotBumpable` still refuses (nothing is computable there, so a zero would
+be a number where a refusal belongs), and the gap has its own oracle. **Found by the cleanup, not by
+the sweep** — which is an argument for doing the cleanup rather than deferring it as cosmetic.
+
+#### And the guard needed the gate to be able to run it
+
+The first push failed CI: the derived-domain test imports the handler to enumerate its switches, and
+the handler was installed only in the Pages deploy — so a **copyright guard depended on a docs-only
+dependency**, passing locally and in the deploy while erroring in the merge gate.
+
+Skipping when the handler is absent was the tempting fix and the wrong one: a silently skipped
+copyright guard is precisely the can't-fail shape §9 forbids, and it would have left the boundary
+checked only *after* publication, where a leak is already public. So `mkdocstrings[python]` is
+installed in the two jobs that run tests — and not in `static`, which runs none.
+
+#### A pairing that had already mis-paired once
+
+`book_risk` paired a bump with its step by hand from five parallel constants, and `_second_difference`
+took any bump it was handed while hardcoding `_SPOT_BUMP` as its *inner* step — correct only because
+gamma is its sole consumer. A vol or curve second difference routed through it would have
+differentiated a volatility on a price-sized step. `Factor` now carries the two together, which makes
+the mis-pairing **unexpressible**. Not `Axis`: a book greek has no *shock*, and §6 forbids carrying a
+field nothing reads.
+
+#### A developer tool that reported success over a tier it could not run
+
+`verify.py tests --layer 2` dropped the missing `tests/L2` silently, ran L0 and L1, and printed
+*"555 passed"*. The merge gate was never affected — CI always uses the full discovery — so this was an
+honesty defect, and it is this file's own "filter with no floor" shape one flag over. An absent tier
+now refuses and names the layers that do exist.
+
+#### The guard that catches a guard that was never built
+
+Re-audit #12's own invariant-6 sweep silently covered **28 of 36 sites**: a trailing-colon filter
+dropped every comprehension guard, which happened to be exactly the credit and swap premium-schedule
+filters where the tenth degenerate-fixture shape had bitten all three times. "28/28 killed, 0
+survived" would have been reported as a complete proactive sweep over 78% of the population, and the
+applied-count guard was structurally blind to it — those mutants were never *produced* to apply.
+
+So §9's new clause is wired into the instrument: a **generated** mutation set declares what it
+enumerated independently, and a mismatch refuses before the baseline even runs. Bundled with
+`count_killers` into a `Verdict` value object, because a sixth argument is over §7's limit and the
+charter is explicit that over the limit is un-bundled vocabulary rather than grounds to suppress the
+rule.
+
 ## [0.105.0] — 2026-12-09
 
 ### T103 · the scenario failure-as-value contract — three findings that were one hole

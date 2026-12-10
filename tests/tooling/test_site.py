@@ -12,6 +12,7 @@ The `locators` gate guards file *names*; nothing guarded *content* until this fi
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -43,19 +44,57 @@ def test_EVERY_nav_page_exists_so_a_strict_build_cannot_be_the_only_guard():
         assert (ROOT / CONFIG["docs_dir"] / target).is_file(), f"nav names a missing page: {target}"
 
 
-def test_the_API_reference_renders_SIGNATURES_ONLY_with_every_docstring_switch_OFF():
-    """The IP guard, asserted rather than commented.
+def handler_docstring_switches() -> set[str]:
+    """Every `show_docstring_*` option the **installed** handler offers.
 
-    The docstrings are a teaching text quoting formulas from copyrighted sources. Rendering any part
-    of a docstring body on a public site republishes that content, and a single `show_docstring_*`
-    flipped to true would do it quietly — the build would still succeed and the page would still look
-    reasonable. So every switch is pinned off here, including ones that do not exist yet in spirit:
-    if mkdocstrings adds a new way to show docstring content, this test is where the omission shows.
+    Read from the handler's own source rather than from a list maintained here, because a list
+    maintained here is a list that goes stale on the next upgrade — and the thing it guards is a
+    copyright boundary, so going stale is not a cosmetic failure.
+    """
+    import importlib.util
+
+    spec = importlib.util.find_spec("mkdocstrings_handlers.python")
+    assert spec is not None and spec.submodule_search_locations, "the python handler is not installed"
+    offered: set[str] = set()
+    for source in Path(spec.submodule_search_locations[0]).rglob("*.py"):
+        try:
+            offered |= set(re.findall(r"show_docstring_[a-z_]+", source.read_text()))
+        except (UnicodeDecodeError, OSError):
+            continue
+    assert offered, "no show_docstring_* options found in the handler — the scan is broken, not clean"
+    return offered
+
+
+def test_the_API_reference_renders_SIGNATURES_ONLY_with_every_docstring_switch_OFF():
+    """The IP guard, and its DOMAIN is now derived rather than assumed (F-12.4, re-audit #12).
+
+    The docstrings are a teaching text quoting formulas from copyrighted sources, so rendering any
+    part of a docstring body republishes that content — and a single `show_docstring_*` flipped to
+    true would do it quietly, with the build green and the page looking reasonable.
+
+    **The previous version asserted the wrong set, while its own docstring claimed otherwise.** It
+    collected `{k: v for k, v in options.items() if k.startswith("show_docstring")}` — only the
+    switches the config *already contained* — so it pinned 9 of the installed handler's 15 and read as
+    "every switch is off". Six sat at their defaults (`classes`, `functions`, `modules`, `receives`,
+    `type_aliases`, `type_parameters`), and a handler upgrade adding a switch was unexamined **by
+    construction**. That is the satisfied-clause trap (F-5.3) on the one guard whose failure is legal
+    rather than numerical: the claim was complete about the wrong population.
+
+    So the required set comes from the handler itself. Every switch it offers must be pinned, and
+    pinned false — which also makes this the second killer the sweep found missing, since a mutation
+    that *adds* an unpinned default now fails here instead of passing unseen.
     """
     options = CONFIG["plugins"][1]["mkdocstrings"]["handlers"]["python"]["options"]
-    docstring_switches = {k: v for k, v in options.items() if k.startswith("show_docstring")}
-    assert docstring_switches, "no show_docstring_* options are pinned at all"
-    assert all(v is False for v in docstring_switches.values()), docstring_switches
+    offered = handler_docstring_switches()
+
+    unpinned = sorted(offered - set(options))
+    assert not unpinned, (
+        f"the installed handler offers {len(offered)} docstring switches and mkdocs.yml pins "
+        f"{len(offered) - len(unpinned)}; these sit at their DEFAULTS and could render docstring "
+        f"bodies on the public site: {unpinned}"
+    )
+    wrong = {k: options[k] for k in offered if options[k] is not False}
+    assert not wrong, f"these docstring switches are not pinned false: {wrong}"
     assert options["show_source"] is False, "rendering source would publish the docstrings verbatim"
 
 

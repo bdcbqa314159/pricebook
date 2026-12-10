@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from mutation_sweep import Mutation, SweepResult, sweep
+from mutation_sweep import Mutation, SweepResult, Verdict, sweep
 
 def _planted_tree(tmp_path: Path) -> tuple[Path, Path]:
     """A two-file tree with a known hole: one module, one test, and a sum the test pins once.
@@ -101,7 +101,7 @@ def counted_sweep(tmp_path_factory: pytest.TempPathFactory) -> SweepResult:
         ],
         tests=(str(tests),),
         root=tmp_path,
-        count_killers=True,
+        verdict=Verdict(count_killers=True),
     )
 
 
@@ -154,7 +154,7 @@ def test_a_mutation_dying_to_SEVERAL_tests_is_NOT_a_single_killer(tmp_path: Path
         [Mutation(module, 2, "a + b", "a - b", "the sum")],
         tests=(str(tests),),
         root=tmp_path,
-        count_killers=True,
+        verdict=Verdict(count_killers=True),
     )
     assert result.killer_counts() == (("the sum", 2),)
     assert result.single_killers() == ()
