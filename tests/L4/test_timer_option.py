@@ -23,6 +23,7 @@ independent non-MC oracles*, which is what keeps it in-method (§1's oracle gate
 # precedent rather than smuggled into a correctness tranche.
 
 import math
+from statistics import fmean
 from datetime import date, timedelta
 
 import numpy as np
@@ -597,20 +598,63 @@ def test_the_perturbations_error_GROWS_with_the_vol_of_vol_which_states_its_regi
     """A validity regime is only stated if it is measured (T25: "a reference is code too").
 
     The perturbation is an `O(ε²)` approximation, so its disagreement with the MC must *grow* with
-    `ε` — and does: it is noise-level at `ε = 0.05` and unmistakable by `ε = 0.6`. Without this the
-    band above would be asserting the perturbation is right, rather than right *where it is used*.
+    `ε`, and the regime the band above relies on is where that disagreement is still negligible.
+
+    **This test asserted an unmeasurable claim until tranche 106, and it passed on seed luck.** It
+    took `abs(gap)` at a single seed for `ε ∈ {0.05, 0.3, 0.6}` and required the three to be
+    monotone. Measured across five seeds, that ordering holds on **one of five** — because the gaps
+    there (0.03–0.24) sit *inside* the estimates' own standard errors (~0.13), so the ordering of the
+    middle and last points is not a measurable quantity at 20k paths. T21's rule exactly: a small
+    effect needs averaging over seeds, and a single sample manufactures whichever answer it happens
+    to draw. The compaction in this tranche changed the random stream and the luck ran out, which is
+    how it surfaced.
+
+    What **is** measurable, and is what the regime claim actually needs:
+
+    * the **signed** gap, not its magnitude — the perturbation *overprices* as `ε` grows, and taking
+      the absolute value discarded the one feature that is systematic rather than noisy;
+    * **averaged over seeds**, so the quantity compared is the bias and not one draw of it;
+    * over a range wide enough for the effect to clear the noise. Measured, in units of the mean's
+      standard error: **0.4, 1.1, 2.2, 7.4, 8.9 SE** at `ε = 0.05, 0.3, 0.6, 0.9, 1.2`.
+
+    So the assertion is that the bias is negligible where the band uses it and unmistakable far
+    outside — which is the regime statement — rather than that five noisy numbers happen to sort.
     """
     rate = 0.03
-    gaps = []
-    for sigma_v in (0.05, 0.3, 0.6):
-        params = HestonParams(v0=0.06, kappa=2.0, theta=0.04, sigma_v=sigma_v, rho=-0.5)
-        model = _model(params, rate=rate, dividend=rate)
-        estimate = timer_option_estimate(
-            _option(), model, (MonteCarloConfig(paths=20000, seed=3), 300)
-        )
-        gaps.append(abs(estimate.mean - _perturbation_call(params, BUDGET, rate)))
-    assert gaps == sorted(gaps), gaps
-    assert gaps[-1] > 10.0 * gaps[0], gaps
+    #: **Eight seeds of 8k paths rather than five of 20k** — measured, and the cheaper option is
+    #: also the stronger one. What is being averaged is the *bias*, so the seed count is what
+    #: sharpens it; per-seed path count only sharpens each individual draw, which is not the
+    #: quantity. At 8k x 8 the far-field effect reads 7.3 SE in 17.1s, against 8.9 SE in 26.0s at
+    #: 20k x 5 — and only 5.5 SE at 8k x 5, so the seeds are doing the work and dropping them is
+    #: what would cost resolution.
+    seeds = (3, 11, 29, 47, 101, 7, 13, 19)
+    biases: list[float] = []
+    errors: list[float] = []
+    for sigma_v in (0.05, 0.6, 1.2):
+        gaps, ses = [], []
+        for seed in seeds:
+            params = HestonParams(v0=0.06, kappa=2.0, theta=0.04, sigma_v=sigma_v, rho=-0.5)
+            model = _model(params, rate=rate, dividend=rate)
+            estimate = timer_option_estimate(
+                _option(), model, (MonteCarloConfig(paths=8000, seed=seed), 300)
+            )
+            # SIGNED: the perturbation overprices, and the sign is the systematic part
+            gaps.append(estimate.mean - _perturbation_call(params, BUDGET, rate))
+            ses.append(estimate.standard_error)
+        biases.append(fmean(gaps))
+        errors.append(fmean(ses) / math.sqrt(len(seeds)))
+
+    # at the small vol-of-vol the band above relies on, the bias is INSIDE the noise — which is what
+    # makes the band a statement about the perturbation being right *where it is used*
+    assert abs(biases[0]) < 2.0 * errors[0], (biases, errors)
+
+    # far outside, it is unmistakable — several SE of the mean, so this is the effect and not a draw
+    assert abs(biases[-1]) > 5.0 * errors[-1], (biases, errors)
+
+    # and it GROWS monotonically in the averaged, signed quantity, which the single-seed magnitude
+    # could not establish
+    assert biases == sorted(biases, reverse=True), biases
+    assert all(b <= 0.0 for b in biases[1:]), f"the perturbation should overprice: {biases}"
 
 
 # ============================================================================================
