@@ -6,6 +6,55 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.107.0] — 2026-12-10
+
+### T105 · the accuracy threshold, and OI-10 closes
+
+`expected_variance` switches from a Poisson series to a concentrated closed form once the reciprocal
+law's noncentrality passes a threshold. The series costs `O(√nc)` terms, so a node landing just below
+the threshold costs ~10⁴ terms — and the fair variance evaluates 400 nodes. That cliff is what made
+`test_three_halves.py` sit 2% over the `slow` ceiling and earn a ledgered exemption at T101.
+
+**Threshold `1e8` → `1e7`. The file now runs 1.1s against the 10.0s ceiling, and the exemption is
+gone.**
+
+#### The number that justified the old threshold could not justify a new one
+
+The constant's note recorded the concentrated limit converging as `1/nc` and concluded it was *"far
+inside every band here"* — measured **at 1e8**. The first draft of OI-10's removal trigger cited that
+to propose `1e6`, which it cannot: the error is ≈ `4/nc`, so a threshold `T` admits ≈ `4/T`, and
+`4e-6` is 40× outside the tightest oracle's `1e-7` band.
+
+#### Two conditions, about two different oracles
+
+A single tolerance cannot answer this, because the oracles at risk are not the same ones:
+
+  **(i)** every oracle whose band is *tighter* than `4/T` must stay entirely on the **series** — its
+  max noncentrality below `T` — so its band is never exposed to the concentrated error at all;
+  **(ii)** every oracle that *does* reach `nc ≥ T` must tolerate `4/T`.
+
+Measured: the `rel=1e-7` ladder-vs-transform anchor's three parametrisations top out at **2.22e6**, so
+`1e7` keeps it wholly on the series with a **4.5× margin**; the `rel=1e-5` logistic reduction is the
+one that reaches the concentrated path, and `4e-7` sits 25× inside it. `3e6` bought more speed on a
+1.4× margin and was declined.
+
+#### The premise test is the durable half, and it is asserted to bite
+
+Condition (i) is a property of those *fixtures' parameters* rather than of a band, so it can vanish
+**silently**: an innocuous edit — a smaller vol-of-vol — pushes a fixture past the threshold and puts
+a `1e-7` oracle onto the concentrated form with nothing complaining. So every tight-band fixture's max
+noncentrality is asserted below the threshold, **and** a drifted fixture is asserted to breach it
+(case 2's `ε` from 0.3 to 0.1 takes it from 2.22e6 to 2.0e7). A test comparing a small property to a
+large constant can pass for being vacuous rather than for being true, so the bite is checked too.
+
+#### A measurement of mine that was wrong, and how it was caught
+
+Verifying the close, an ad-hoc check read the tight oracle as **outside** its band at the new
+threshold — 5.6e-07 and 1.2e-06 against 1e-7 — while the test itself passed. The test was right: my
+check used a 1e-5 difference step instead of the test's 1e-6 and divided by the horizon spuriously.
+Re-measured properly: **4.19e-09, 6.80e-10, 7.98e-08**, all comfortably inside. §4's *"a reference is
+code too"* demonstrated on the closing measurement rather than in the code under test.
+
 ## [0.106.0] — 2026-12-09
 
 ### T104 · re-audit #12's remediation — and the cleanup found a defect the sweep had not

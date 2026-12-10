@@ -26,17 +26,6 @@ book's §4.2.2 generalisation uses `+q` for the same coefficient, which is why e
 reads `[q + ε² − pY]` with a positive `q = κ`. Asserted below rather than assumed.
 """
 
-# slow-test-exempt: a ~10,000x PERFORMANCE CLIFF in the engine, not a slow test (OI-10, tranche
-# 101). `expected_variance` switches to a closed form above `_MAX_NONCENTRALITY = 1e8` and below it
-# sums a Poisson series costing O(sqrt(nc)) terms, so a node just under the threshold costs ~1e4
-# terms and the fair variance evaluates 400 nodes. Measured: `epsilon = 1e-3` takes 1435ms while
-# 1e-4 and 1e-5 take 0.1ms each, and horizon 1e-4 takes 843ms against 0.1ms at 1e-6 — the neighbours
-# are free because the noncentrality rises THROUGH the threshold. The expensive points cannot be
-# dropped: at 1e-4 and below every node takes the concentrated branch, so `epsilon = 1e-3` is the
-# only value in the reduction oracle that reaches the SERIES branch at all, and removing it would
-# blind the oracle to the path most likely to be wrong. Removal trigger: lower the threshold once its
-# accuracy is ruled (an oracle question, §10) — the constant's own note puts the error near 4e-8 at
-# 1e8 and 4e-6 at 1e6, for a 10x cost cut.
 
 import math
 from datetime import date, timedelta
@@ -46,6 +35,8 @@ import pytest
 
 from pricebook.engine import price
 from pricebook.engine.three_halves import (
+    _MAX_NONCENTRALITY,
+    _NODES,
     expected_variance,
     reciprocal_cir_law,
     three_halves_fair_variance,
@@ -370,3 +361,94 @@ def test_a_MATURED_swap_is_PV_zero_invariant_6_and_the_fixture_is_IN_THE_MONEY()
 def test_a_MISSING_discount_curve_is_a_PricingFailure():
     bare = ThreeHalvesModel(MarketSnapshot(valuation_date=VAL, curves=CurveSet({})), PARAMS)
     assert isinstance(price(VarianceSwap(ACME, EXPIRY, 0.05, N), bare), PricingFailure)
+
+
+# ============================================================================================
+# 6. The accuracy-threshold premise (OI-10, tranche 105).
+# ============================================================================================
+
+def _max_noncentrality(params: ThreeHalvesParams, years: float) -> float:
+    """The largest noncentrality the fair-variance quadrature evaluates for these parameters.
+
+    Derived here from the law rather than read back from the engine, so it is an independent
+    computation of the thing the engine's branch condition tests (§4 independence).
+    """
+    speed, _level, _dof = reciprocal_cir_law(params)
+    sigma_squared = params.epsilon * params.epsilon
+    step = years / _NODES
+    return max(
+        4.0 * speed * math.exp(-speed * t) / (sigma_squared * (1.0 - math.exp(-speed * t)) * params.v0)
+        for t in ((index + 0.5) * step for index in range(_NODES))
+    )
+
+
+def test_every_TIGHT_BAND_fixture_stays_OFF_the_concentrated_path():
+    """**The premise `_MAX_NONCENTRALITY = 1e7` rests on, and it is a FIXTURE property, not a band.**
+
+    Above the threshold `expected_variance` takes the concentrated closed form, whose error is
+    ≈ `4/nc` — so lowering the threshold to `T` admits ≈ `4/T` on every node in `[T, 1e8)`. Two
+    conditions make a `T` safe, and they are different claims:
+
+    * **(i)** every oracle whose band is *tighter* than `4/T` must stay entirely on the **series**,
+      i.e. its max noncentrality must be below `T` — its band is then never exposed at all;
+    * **(ii)** every oracle that *does* reach `nc ≥ T` must tolerate `4/T`.
+
+    At `T = 1e7`, `4/T = 4e-7`. The only oracle tighter than that is the ladder-vs-transform
+    cross-route anchor at `rel=1e-7`, and its three parametrisations top out at 2.22e6 — below `T`,
+    so condition (i) holds with a 4.5× margin. The oracle that *does* reach the concentrated path is
+    the logistic reduction at `rel=1e-5`, and `4e-7` is 25× inside that, so (ii) holds.
+
+    **Why this test is the load-bearing half of the threshold change** (OI-10, ruled 0540): condition
+    (i) is a property of *these fixtures' parameters*, not of the band. A later edit to any of them —
+    innocuous-looking, like a smaller vol-of-vol — can push one over `T` and silently put a 1e-7
+    oracle onto the concentrated form, weakening it with nothing complaining. Measured: dropping case
+    2's `ε` from 0.3 to 0.1 takes its max nc from 2.22e6 to 2.0e7, straight past the threshold. So the
+    premise is asserted rather than relied upon (§4).
+    """
+    tight_band_fixtures = [
+        ("PARAMS", PARAMS, YEARS),
+        ("case 2", ThreeHalvesParams(0.02, 1.2, 0.05, 0.3), 0.8),
+        ("case 3", ThreeHalvesParams(0.15, 3.0, 0.04, 0.6), 2.5),
+    ]
+    #: Must match `test_the_LADDER_agrees_with_the_TRANSFORM_two_routes_one_number`'s parametrisation
+    #: and band — if that test gains a case, this list must gain it too, which the count below pins.
+    assert len(tight_band_fixtures) == 3, "the 1e-7 oracle's parametrisation changed; update both"
+
+    for name, params, years in tight_band_fixtures:
+        largest = _max_noncentrality(params, years)
+        assert largest < _MAX_NONCENTRALITY, (
+            f"{name} reaches nc={largest:.3e}, at or above the threshold {_MAX_NONCENTRALITY:.0e} — "
+            f"so the rel=1e-7 ladder-vs-transform oracle would evaluate the CONCENTRATED closed "
+            f"form, whose error there is ~{4.0 / largest:.1e}, far outside its band. Either restore "
+            f"the fixture's parameters or raise _MAX_NONCENTRALITY above {largest:.3e}."
+        )
+
+    # and the OTHER condition: the oracle that DOES reach the concentrated path tolerates the error
+    # it admits there. The logistic reduction's band is rel=1e-5 and the admitted error is 4/T.
+    admitted = 4.0 / _MAX_NONCENTRALITY
+    assert admitted < 1e-5 / 10.0, (
+        f"the concentrated form admits ~{admitted:.1e} at this threshold, which is not comfortably "
+        "inside the rel=1e-5 reduction oracle's band"
+    )
+
+
+def test_the_premise_test_BITES_when_a_fixture_drifts_over_the_threshold():
+    """The premise test asserted to work rather than assumed to (§4: prove the guard).
+
+    A test that reads a property and compares it to a constant can pass because the property is
+    always small, not because the comparison is meaningful. So the drift it exists to catch is
+    exercised: a vol-of-vol three times smaller than case 2's takes that fixture *past* the
+    threshold, which is exactly the silent weakening the test must refuse.
+    """
+    drifted = ThreeHalvesParams(0.02, 1.2, 0.05, 0.1)
+    largest = _max_noncentrality(drifted, 0.8)
+    assert largest > _MAX_NONCENTRALITY, (
+        "the drift fixture no longer breaches the threshold, so the premise test above could be "
+        f"passing vacuously: nc={largest:.3e} vs threshold {_MAX_NONCENTRALITY:.0e}"
+    )
+    # and the margin the real fixture has, measured rather than assumed comfortable
+    actual = _max_noncentrality(ThreeHalvesParams(0.02, 1.2, 0.05, 0.3), 0.8)
+    assert 3.0 < _MAX_NONCENTRALITY / actual < 10.0, (
+        f"case 2's margin to the threshold is {_MAX_NONCENTRALITY / actual:.1f}x — the ruling chose "
+        "1e7 for a ~4.5x margin, so a large change here means the threshold wants re-deriving"
+    )

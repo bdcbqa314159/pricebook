@@ -13,73 +13,41 @@ exists in `src/` or `tests/` (verified at v0.6.0).
 
 ## Other open items
 
-### OI-10 · `tests/L4/test_three_halves.py` is `slow-test-exempt` — OPEN (taken at tranche 101, 2026-12-06)
+### OI-10 · `tests/L4/test_three_halves.py` is `slow-test-exempt` — **CLOSED** (taken tranche 101, closed tranche 105, 2026-12-10)
 
-**The exemption.** The file carries `# slow-test-exempt:` with its reason. Measured **3.14s locally
-against ~10.2s on the Windows runner**, where the ceiling is 10.0s — a 2% miss, which is why it had
-been passing and then started failing when T97 moved `slow` to its own cold VM (the warm-cache fix
-brought it back under, but a 2% margin is not a margin).
+**Closed by lowering `_MAX_NONCENTRALITY` from `1e8` to `1e7`**, which was the ruled removal trigger
+(0540). The file now runs **1.1s against the 10.0s ceiling** (was 3.1s locally and ~10.2s on the
+Windows runner, a 2% margin), the exemption marker is gone, and `slow` passes without it.
 
-**The cost is a PERFORMANCE CLIFF in the engine, not a slow test — and that is the finding.** Two
-tests carry 77% of the file, and in each one a *single* parameter value is essentially all of it:
+**What the entry got wrong first, kept here because it is the lesson.** Its first draft proposed
+`1e6` for a 10× cut and cited the constant's own note — *"far inside every band"* — as the
+justification. That figure was measured **at 1e8**, not at the threshold being proposed, so it said
+nothing about the one in question. The concentrated form's error is ≈ `4/nc`, so a threshold `T`
+admits ≈ `4/T`, and `1e6` would have admitted `4e-6` where the tightest oracle's band is `1e-7`.
 
-| call | cost |
-|---|---|
-| `three_halves_fair_variance` at `ε = 1e-3` | **1435.5 ms** |
-| the same at `ε = 1e-4` | 0.1 ms |
-| the same at `ε = 1e-5` | 0.1 ms |
-| `three_halves_fair_variance` at horizon `1e-4` | **843.1 ms** |
-| the same at horizon `1e-6` | 0.1 ms |
+**The two conditions that actually decide a threshold** (and they are claims about *different*
+oracles, which is why one number cannot answer both):
 
-A **~10,000× step between neighbouring parameter values.** The mechanism: `expected_variance`
-switches to a closed form once the reciprocal law's noncentrality exceeds `_MAX_NONCENTRALITY = 1e8`,
-and below that threshold it sums a Poisson-weighted series costing **O(√nc)** terms — so a node
-landing just under the threshold costs ~10⁴ terms, and the fair variance evaluates 400 nodes. As
-`ε → 0` or `t → 0` the noncentrality rises *through* the threshold, so the neighbours are free and the
-middle is not.
+  (i) every oracle whose band is **tighter** than `4/T` must stay entirely on the series — its max
+      noncentrality below `T` — so its band is never exposed to the concentrated error at all;
+ (ii) every oracle that **does** reach `nc ≥ T` must tolerate `4/T`.
 
-**Why the test cannot be reduced instead (§9's lossless-first, honoured and exhausted).** Dropping the
-`ε = 1e-3` point would trim the oracle's domain, and specifically the *most* load-bearing part of it:
-at `ε = 1e-4` and below, **every** quadrature node takes the concentrated closed form, so those points
-exercise only that branch. `ε = 1e-3` is the only value in the reduction oracle that reaches the
-**series** branch at all. Removing it would make the reduction oracle blind to the code path it is
-most likely to be wrong in — the §9 "trimming the oracle's domain to beat the clock" this section
-forbids. There is no memoisable repetition (each call has distinct parameters), and no subject seam
-splits the two slow tests apart (they sit in different sections already — the reductions and the fair
-variance's limits — so an honest split leaves them together).
+Measured: the `rel=1e-7` ladder-vs-transform anchor's three parametrisations top out at **2.22e6**, so
+`T = 1e7` keeps it wholly on the series with a **4.5× margin** (i); the `rel=1e-5` logistic reduction
+is the one that reaches the concentrated path, and `4e-7` sits 25× inside its band (ii). `3e6` bought
+more speed on a 1.4× margin and was declined.
 
-**Removal trigger — RULED, and now concrete: `_MAX_NONCENTRALITY` 1e8 → `1e7`, with a mandatory
-premise test (Cowork, 0540).** The first draft of this entry said "1e6, a 10× cut, far inside every
-band" — **wrong, and Cowork caught it**: the "far inside every band" figure in the constant's own note
-was measured at `nc = 1e8`, not at the threshold being proposed. The concentrated form's error is
-≈ `4/nc`, so lowering the threshold to `T` admits ≈ `4/T` on every node in `[T, 1e8)`.
+**The premise test is what makes it durable, and it is asserted to bite.** Condition (i) is a property
+of those *fixtures' parameters*, not of a band — a later edit can push one past `T` and silently put a
+`1e-7` oracle onto the concentrated form with nothing complaining. So the tranche asserts every
+tight-band fixture's max noncentrality is below the threshold, **and** asserts that a drifted fixture
+(case 2's `ε` from 0.3 to 0.1, which takes it to 2.0e7) breaches it — because a test comparing a
+small property to a large constant can pass for being vacuous rather than for being true.
 
-Measured, which oracles reach that range and at what band:
-
-| oracle | band | max nc over its nodes | nodes in [1e6, 1e8) |
-|---|---|---|---|
-| ladder↔transform [PARAMS] | 1e-7 | 1.71e5 | 0 |
-| ladder↔transform [case 2] | **1e-7** | **2.22e6** | **1** |
-| ladder↔transform [case 3] | 1e-7 | 2.37e4 | 0 |
-| logistic reduction, ε=1e-3 | 1e-5 | 2.73e10 | 267 |
-
-So `1e6` is **unsafe** — the 1e-7 oracle reaches 2.22e6, where `4e-6` is 40× outside its band. But the
-binding constraint is not *"the tight band must tolerate `4/T`"*; it is **two separate conditions**:
-**(i)** every oracle tighter than `4/T` stays on the series (`T >` its max nc), and **(ii)** every
-oracle that reaches `nc ≥ T` tolerates `4/T`. At **`T = 1e7`**: `4/T = 4e-7`; the only sub-`4e-7`
-oracle tops out at 2.22e6 `< 1e7`, so it never touches the concentrated path; the oracle that does
-reach `1e7` has a `1e-5` band and `4e-7 ≪ 1e-5`. **A 3.2× cut with a 4.5× margin.** `3e6` would buy
-5.8× on a 1.4× margin and was declined.
-
-**The premise test is the load-bearing half, not a nicety.** The safety rests on a *fixture's*
-parameters — the 1e-7 fixtures' max nc staying below `T` — rather than on a band, so it can vanish
-**silently** under a future parameter edit, quietly putting a 1e-7 oracle on the concentrated path.
-So the tranche must assert it: a test pinning every 1e-7-band fixture's max nc below `T`, failing
-loudly when a parameter change breaks it (§4 — assert the non-degeneracy rather than rely on it).
-Without that test the 3.2× is a trap.
-
-**Closes when:** its own small engine tranche lands (`1e8 → 1e7` + the premise test), queued after
-R3.3.
+*(Verified at close: the tight oracle agrees at 4.19e-09, 6.80e-10 and 7.98e-08 against its 1e-7 band.
+An earlier ad-hoc check of mine read these as outside the band; that was my own finite-difference
+error — the wrong step and a spurious division — not the engine's. §4's "a reference is code too",
+demonstrated on the closing measurement itself.)*
 
 ### OI-9 · `tests/L4/test_timer_option.py` is `slow-test-exempt` — OPEN (taken at tranche 79, 2026-11-24)
 

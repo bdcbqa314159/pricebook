@@ -71,7 +71,24 @@ from pricebook.products.variance_swap import VarianceSwap
 #: `ε → 0` because the whole process collapses to the logistic ODE. The limit converges as `1/nc`:
 #: 2.5e-02 at nc=77, 1.4e-03 at 2.8e3, 1.4e-04 at 2.8e4, 4.3e-05 at 9.3e4 — so 1e8 puts it near
 #: 4e-8, far inside every band here, while the ladder it replaces would cost O(sqrt(nc)) terms.
-_MAX_NONCENTRALITY = 1.0e8
+#:
+#: **Lowered 1e8 → `1e7` at tranche 105 (OI-10, ruled 0540).** The figures above were measured **at
+#: 1e8**, so they could not justify a lower threshold: the error is ≈ `4/nc`, so a threshold `T`
+#: admits ≈ `4/T`. Two conditions make a `T` safe, and they are claims about *different* oracles:
+#:
+#:   (i) every oracle whose band is TIGHTER than `4/T` must stay entirely on the **series** — its
+#:       max noncentrality below `T` — so its band is never exposed to the concentrated error;
+#:  (ii) every oracle that DOES reach `nc ≥ T` must tolerate `4/T`.
+#:
+#: At `1e7`: `4/T = 4e-7`. The only tighter oracle is the ladder-vs-transform cross-route anchor
+#: (`rel=1e-7`), whose three parametrisations top out at **2.22e6** — below `T`, so (i) holds with a
+#: 4.5× margin. The oracle that reaches the concentrated path is the logistic reduction (`rel=1e-5`),
+#: and `4e-7` sits 25× inside it, so (ii) holds. `3e6` bought more speed on a 1.4× margin: declined.
+#:
+#: **Condition (i) is a property of those FIXTURES' parameters, not of a band**, so it can vanish
+#: silently under a later edit — putting a `1e-7` oracle onto the concentrated form with nothing
+#: complaining. `tests/L4/test_three_halves.py` asserts it, and asserts that the assertion bites.
+_MAX_NONCENTRALITY = 1.0e7
 
 #: Midpoint nodes for `∫₀^T E[V_t] dt`. `E[V_t]` is smooth and monotone in `t`, so the midpoint rule
 #: converges at second order; 400 holds the two routes' agreement at ~8e-10, two orders tighter than
