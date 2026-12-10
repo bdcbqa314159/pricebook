@@ -370,7 +370,7 @@ STOCK = ROOT / "_stock"
 #: while the other 1,708 tests in the layer cost twelve seconds between them.
 HEAVY_TESTS = ("tests/L4/test_timer_option.py",)
 
-TEST_FLOOR = 3678
+TEST_FLOOR = 3680
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
