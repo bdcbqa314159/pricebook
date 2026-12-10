@@ -86,12 +86,33 @@ band, which weakens resolution rather than preserving it. A **subject-seam split
 versus the option's value) was considered and declined because both halves would still exceed the
 ceiling, so it would be §9's named over-splitting-to-fit-a-clock without avoiding the exemption.
 
-**Removal trigger (named, and real).** **Live-path compaction in `simulate_timer_first_passage`.** The
-loop advances the full path array every step even once most paths have reached the budget, so the tail
-of the run is mostly dead width; compacting to the live subset is a genuine production speedup, not a
-test trick. Per **OI-5's precedent** it is raised as **its own unit** rather than smuggled into a
-correctness tranche. The exemption also retires naturally if §6.2.2's closed form lands, since the MC
-then becomes a cross-check rather than the price.
+**Removal trigger — EXECUTED at tranche 106, and it was not enough. The exemption STAYS, and the
+arithmetic says it always would have.** Live-path compaction is done: the loop now carries only the
+live subset, measured **74.2% dead width** before (2.42M path-steps needed against 9.41M paid) and
+**3.42× faster** on the simulation after, against a 3.88× ideal. The *file* went **142.7s → 83.2s**
+(1.72×, less than 3.42× because its remaining cost is spread across tests that do other work too),
+and **the whole suite went 207s → 135s, a 35% cut**, since this file was ~70% of the `tests` job.
+
+But 83.2s is still **8× over the 10.0s ceiling**, and that was arithmetically certain from the start:
+even the ideal 3.88× applied to 142.7s lands at 37s. The trigger was named as the real optimisation to
+do — which it was, and it is a genuine production speedup rather than a test trick — not as a thing
+that would retire the exemption. Recorded plainly so the next reader does not re-derive the
+disappointment: **the only route to removal is §6.2.2's closed form**, after which the MC becomes a
+cross-check rather than the price.
+
+**What the stream change exposed, which is worth more than the speed-up.** Compaction draws normals
+per *live* path, so the random stream moved. Every correctness pin survived untouched — the
+`ρ=0`/zero-carry Black–Scholes reduction, put-call parity, the exponential-martingale carry identity,
+the `1/√N` SE convergence, the `σ_v²` hitting-time rate — which is what those oracles are for. One
+test failed, and it was **passing on seed luck**: it took `abs(gap)` at a single seed over
+`ε ∈ {0.05, 0.3, 0.6}` and required the three to sort. Measured across five seeds, that ordering holds
+on **one of five**, because the gaps (0.03–0.24) sit *inside* the estimates' own standard errors
+(~0.13). T21's rule precisely — a small effect needs averaging over seeds, and one sample manufactures
+whichever answer it draws. Restated measurably: the **signed** bias (the perturbation *overprices*, and
+the absolute value discarded the only systematic feature), **averaged over 8 seeds**, reading **0.5 SE**
+at `ε=0.05` and **7.3 SE** at `ε=1.2`. And 8 seeds × 8k paths beat 5 × 20k on both axes — 17.1s against
+26.0s, 7.3 SE against 8.9 — because what is averaged is the *bias*, so seed count is the lever and
+per-seed paths are not.
 
 ### OI-8 · The two VIX test files are `slow-test-exempt` — OPEN (taken at tranche 76, 2026-11-22)
 

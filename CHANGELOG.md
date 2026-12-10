@@ -6,6 +6,53 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.108.0] — 2026-12-10
+
+### T106 · live-path compaction — the suite is 35% faster, and a test was passing on luck
+
+OI-9's named removal trigger, executed. `simulate_timer_first_passage` advanced the full path array
+every step even after most paths had reached the variance budget, so the tail of the run was mostly
+dead width: **measured 74.2%** — 2.42M path-steps needed against 9.41M paid. The loop now carries
+only the live subset and scatters results back by index, so nothing downstream knows.
+
+| | before | after |
+|---|---|---|
+| the simulation | — | **3.42×** faster (3.88× ideal) |
+| `test_timer_option.py` | 142.7s | **83.2s** |
+| **the whole suite** | **207s** | **135s** |
+
+That last row is the one that matters: the file was ~70% of the `tests` job.
+
+#### The exemption stays, and the arithmetic says it always would have
+
+83.2s is still **8× over the 10s ceiling**. Even the ideal 3.88× applied to 142.7s lands at 37s, so
+compaction was never going to retire OI-9 — the trigger was named as the real optimisation to do, and
+it is a genuine production speedup rather than a test trick, but the only route to removal is §6.2.2's
+closed form, after which the MC becomes a cross-check rather than the price. Recorded in the ledger
+plainly so the next reader does not re-derive the disappointment.
+
+#### A test was passing on seed luck, and the stream change is what revealed it
+
+Compaction draws normals per *live* path, so the random stream moved. **Every correctness pin survived
+untouched** — the `ρ=0`/zero-carry Black–Scholes reduction, put-call parity, the exponential-martingale
+carry identity, the `1/√N` SE convergence, the `σ_v²` hitting-time rate. That is what those oracles are
+for, and it is the evidence the compaction is sound rather than merely green.
+
+One test failed, and it deserved to. It took `abs(gap)` between the MC and the perturbation at a
+**single seed** over `ε ∈ {0.05, 0.3, 0.6}` and required the three to sort. Measured across five seeds,
+that ordering holds on **one of five** — because those gaps (0.03–0.24) sit *inside* the estimates' own
+standard errors (~0.13). The ordering of the middle and last points was never a measurable quantity at
+that path count; it was a coin flip the old seed happened to win. T21's rule exactly: a small effect
+needs averaging, and one sample manufactures whichever answer it draws.
+
+Restated in a form that can be measured: the **signed** bias — the perturbation *overprices*, and
+taking the absolute value discarded the only systematic feature there was — **averaged over 8 seeds**,
+reading **0.5 SE** at `ε = 0.05` where the band relies on it and **7.3 SE** at `ε = 1.2` far outside.
+
+And the cheaper configuration is the stronger one: **8 seeds × 8k paths beats 5 × 20k** on both axes —
+17.1s against 26.0s, 7.3 SE against 8.9 — because what is being averaged is the *bias*, so seed count
+is the lever and per-seed path count is not.
+
 ## [0.107.0] — 2026-12-10
 
 ### T105 · the accuracy threshold, and OI-10 closes
