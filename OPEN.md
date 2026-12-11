@@ -11,6 +11,15 @@ Nothing else in this file is counted, so a non-suppression item must not use tha
 **Currently zero.** No `# type: ignore`, `# noqa`, `# pragma: no cover` or `@pytest.mark.skip`
 exists in `src/` or `tests/` (verified at v0.6.0).
 
+**A removal trigger is a HYPOTHESIS, not a specification — profile before executing one, even a named
+one.** A trigger is written when an exemption is *taken* — necessarily before profiling, since if the
+cost were understood the fix would have been applied instead of exempted. So the named optimisation may
+be the wrong one: **OI-8's** trigger addressed the ladder machinery, but 86% of the run was in the series
+(T107 — a different fix, 8.98×, closed it); **OI-9's** trigger was correct yet could never have retired
+the exemption by the arithmetic. Profile first; the trigger points where someone *guessed* the cost was,
+and the profile says where it is. *(Ruled by Cowork 0552, from the T107/T108 findings; this preamble is
+Cowork's.)*
+
 ## Other open items
 
 ### OI-10 · `tests/L4/test_three_halves.py` is `slow-test-exempt` — **CLOSED** (taken tranche 101, closed tranche 105, 2026-12-10)

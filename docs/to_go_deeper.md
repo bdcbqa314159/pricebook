@@ -556,3 +556,29 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   the single-trade greek path still surfaces it. A bare `except KeyError` at L5 would swallow real bugs,
   which is why Code raised rather than took it. A small **L1/L5 contract tranche**, mechanism at build;
   flagged for **re-audit #12** to place (small enough to slot before FX if the coverage map agrees).
+
+- **The drifted-duplication watch — a duplication whose copies have DIVERGED is a defect, not cleanup
+  (recorded 0552, from the T104 instance).** Ruled a **watch** rather than a clause: it is the first
+  instance of the *live-silent-drift* variant, where F-11.1 was the *dead-branch* variant of the same
+  family, so per the second-instance discipline it graduates to a §4/§6 sharpening only if it recurs.
+  Recorded here because the instance itself lived only in the pruned thread, which is exactly the
+  lost-state the prune exists to prevent.
+
+  **The instance.** Re-audit #12's F-12.1 named `Scenario.applied_to`'s private copy of
+  `where_applicable`'s tolerance as *pure cleanup* — and the sweep agreed, since both tolerance arms
+  had independent killers (10 and 18). Single-homing it at T104 revealed the two were **not the same
+  function**: `where_applicable` caught one absence (`FactorNotApplicable`) and the copy caught two,
+  because T103 had added `AssetNotInMarket` the day before. So **`book_greek` raised** on a book whose
+  market lacks the shocked asset — a WIDGET-only book asked for ACME delta — where the scenario layer
+  had just learned to return zero. A live R2.4 defect, found by executing the cleanup.
+
+  **Why the sweep is structurally blind to it.** Mutation measures each copy's *own* coverage, and both
+  copies were individually well-killed; what no mutation of either expresses is that they *disagree*.
+  So the detector is not a sweep but the act of single-homing: the merge is what forces the two
+  behaviours into one place where the difference cannot hide. **A "pure cleanup" label on a duplication
+  is therefore a hypothesis, not a finding** — the same shape as the removal-trigger lesson one
+  section over (`OPEN.md`'s preamble): both are guesses recorded before the work that would test them.
+
+  **What would make it a clause:** a second live-silent-drift instance. The cheap guard meanwhile is to
+  compare the copies' *behaviour* (not their text) before calling a duplication cosmetic — an
+  AST-identical pair is cleanup, a pair that merely looks alike is a defect waiting to be found.
