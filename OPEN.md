@@ -114,48 +114,42 @@ at `ε=0.05` and **7.3 SE** at `ε=1.2`. And 8 seeds × 8k paths beat 5 × 20k o
 26.0s, 7.3 SE against 8.9 — because what is averaged is the *bias*, so seed count is the lever and
 per-seed paths are not.
 
-### OI-8 · The two VIX test files are `slow-test-exempt` — OPEN (taken at tranche 76, 2026-11-22)
+### OI-8 · The two VIX test files were `slow-test-exempt` — **CLOSED** (taken tranche 76, closed tranche 108, 2026-12-11)
 
-**The exemption.** `tests/L4/test_vix.py` and `tests/L4/test_vix_quadrature.py` each carry
-`# slow-test-exempt:` with the reason in place. Measured: **2.97s and 3.60s locally, 11.5s and 11.1s
-on the Windows CI runner** against the 10.0s ceiling — a 4x runner factor, worse than the 3.3x the
-two previous tranches showed, which is itself the F-8.9 data point.
+**Closed by the incomplete gamma's recurrence in `a` (T107), and confirmed where it had to be.** Both
+markers are removed and the `slow` gate passed on **both CI runners** on `main` — which is the only
+place that measurement exists, since the gate is skipped on the PR tier. The gate names any file it
+finds over the ceiling, so a green with the markers gone is the per-file evidence.
 
-**What was tried first, because an exemption is the last resort and not the first (§9).** Five
-passes, four lossless and one a real subject seam, took the VIX tests from **8.99s to 6.28s and then
-to 2.97s + 3.60s**:
+Locally the two files went **2.97s → 1.29s** and **3.60s → 2.35s**; on the Windows runner they were
+11.5s and 11.1s against the 10.0s ceiling, and the ~4× runner factor over the new local figures lands
+both comfortably inside.
 
-1. the terminal-variance simulation shared through a module fixture rather than re-run per test;
-2. the concentrated-law future shared the same way (one integral instead of three);
-3. the node count measured down from 4000 to **2000** — quadrature error 5.2e-05 against oracle
-   bands of ~0.5-1%, so two orders of margin and nothing traded;
-4. the future's integral skipped for a **call**, which never uses it (a real waste, not a trick);
-5. a **split along a subject seam** — "is the by-parts integral computed correctly" is a different
-   question from "is VIX² the variance-swap rate and do the products price", and §9 names that as
-   the lossless move before an exemption.
+**The named trigger was the wrong optimisation, and profiling first is what caught that.** This entry
+specified *a `noncentral_chisquare` mixture with per-argument early exit* — a vectorised survival that
+drops arguments from the ladder as each converges. Measured, that would have won almost nothing:
+**6,000 survival evaluations drove 141,585 gamma calls** (~24 ladder terms each) and **86% of the run
+was inside the incomplete-gamma series**, not the ladder machinery the trigger would have shared.
 
-**What was declined, and why each would have been the trimming §9 forbids.** Cutting the node count
-further, narrowing the quadrature span, or shrinking the simulation's paths/steps all widen bands
-that are measured to resolve the defects they exist to catch. The concentrated law cannot be made
-cheaper: reaching the quadrature's below-mass analytic branch **requires** `stdev/mean < 1/12`, i.e.
-a noncentrality above ~320, and the Poisson mixture costs `O(sqrt(noncentrality))` per node. Dropping
-that fixture would leave the branch unreachable — the survivor the sweep found in the first place.
+What the profile pointed at instead: the ladder asks for `Q(a₀+j, x)` over **consecutive** `j` at a
+**fixed** `x`, and the incomplete gammas satisfy `Q(a+1,x) = Q(a,x) + x^a e^{−x}/Γ(a+1)`. One series
+evaluation plus an `exp`/`lgamma` per step replaces a series per step — **8.98× measured** on the VIX
+future.
 
-**And the obvious optimisation was tried and measured SLOWER**, which is why it is the trigger rather
-than the fix: hoisting the Poisson ladder out of the node loop (the weights depend on `(dof, nc)` and
-not on `x` — the tranche-53 shape) gives bit-identical results and ran **2.88s -> 3.12s and
-3.62s -> 4.44s**, because the scalar survival terminates its ladder early *per node* while a shared
-one must run until the **worst** node converges.
+**Upward only, and that is a measured constraint.** Downward the recurrence subtracts and cancels
+catastrophically: from index 40 at `x = 120` the relative error is **4.5e+22** — the value destroyed,
+not degraded. Upward it holds to **2e-14** over 30 consecutive terms. The memoisation gets the safe
+split for free: the walk goes outward from the Poisson mode, upward first, so upward steps find their
+predecessor cached and recur while downward steps fall back to direct evaluation. ~55% of terms sit
+above the mode, so the stable half is the larger half.
 
-**Removal trigger (named, per §9).** A `noncentral_chisquare` mixture with **per-argument early
-exit** — a vectorised survival that drops arguments from the ladder as each converges, rather than
-running every argument to the worst case. That is a real production optimisation for any quadrature
-against the mixture (tranche 76's VIX integrals, and anything the arc's remaining tranches build on
-the transform), so it is raised as its own unit rather than smuggled into a correctness tranche. When
-it lands, re-time both files on **both** CI runners and remove the markers and this entry.
-
-**Not a correctness concern.** Both files are green on both runners' *suite* step; it is only the
-timing gate they exceed, and every oracle they carry is intact and measured.
+**The lesson worth keeping is about the entry, not the code.** A removal trigger written when an
+exemption is taken is a *hypothesis* about where the cost is, formed without profiling — and this one
+was wrong in a way that would have cost a whole tranche to discover by building it. **Profile before
+executing a trigger, even a trigger this ledger itself named.** *(And the first implementation stepped
+the recurrence in `log(x)` where the gamma's argument is the halved `x`; `tests/L0/test_noncentral_chisquare.py`
+caught it in seconds with 0.0706 against 0.4082 — a wrong number, not a tolerance miss. A foundation
+primitive carrying its own tests is what makes a failure name the primitive.)*
 
 ### OI-7 · `MarketSnapshot` carries a `# fields-exempt` marker — OPEN (taken at tranche 60, 2026-11-19)
 
