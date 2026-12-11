@@ -6,6 +6,54 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.109.0] — 2026-12-11
+
+### T107 · the incomplete gamma by recurrence — 9× on the VIX quadrature, and OI-8's trigger was wrong
+
+OI-8's ledger named its removal trigger as *per-argument early exit on a vectorised ladder*. Profiling
+first says that is the wrong optimisation: **6,000 survival evaluations drove 141,585 gamma calls** —
+about 24 ladder terms each — and **86% of the run was inside the series**, not the ladder machinery
+the trigger would have shared. The named fix would have won the loop overhead and left the cost.
+
+#### What the profile pointed at instead
+
+The ladder asks for `Q(a₀+j, x)` over **consecutive** `j` at a **fixed** `x`, and the incomplete
+gammas have a recurrence in `a`:
+
+```
+Q(a+1, x) = Q(a, x) + x^a e^{-x} / Γ(a+1)        P(a+1, x) = P(a, x) − x^a e^{-x} / Γ(a+1)
+```
+
+So one series evaluation plus an `exp`/`lgamma` per step replaces a series per step. **Measured 8.98×
+on the VIX future**, and the two files go 2.97s → 1.29s and 3.60s → 2.35s locally.
+
+#### Upward only, and that is measured rather than preferred
+
+Downward the recurrence *subtracts*, and it cancels catastrophically: walking down from index 40 at
+`x = 120` gives a **4.5e+22 relative error** — the value destroyed, not degraded. Upward it adds, and
+holds to **2e-14** over 30 consecutive terms across `x ∈ [0.5, 120]`, `dof ∈ [1, 8]`.
+
+The memoisation gets that split **for free rather than by special-casing**: the shared walk goes
+outward from the Poisson mode, upward first, so every upward step finds its predecessor cached and
+recurs, while every downward step does not and falls back to a direct evaluation. At the
+noncentralities this is used at, ~55% of terms are above the mode — so the stable half is the larger
+half.
+
+#### A bug the foundation's own oracles caught in seconds
+
+The first implementation stepped the recurrence in `log(x)` where the gamma's argument is the *halved*
+`x` the ladder passes. `tests/L0/test_noncentral_chisquare.py` failed immediately with 0.0706 against
+0.4082 — not a tolerance miss, a wrong number. That is the argument for a foundation primitive
+carrying its own tests rather than being covered only through its consumers: the VIX files would have
+failed too, but the primitive's failure *names the primitive*.
+
+#### The exemption markers are removed, and CI is the measurement
+
+Local figures suggest both files now clear the 10s ceiling, but §9 is explicit that a local re-time is
+not the measurement for this gate — and that rule has already been learned the hard way twice this
+arc. So the markers come off here and **CI decides**: if the Windows runner still exceeds the ceiling,
+they go back with the measured figures recorded, which is a finding rather than a failure.
+
 ## [0.108.0] — 2026-12-10
 
 ### T106 · live-path compaction — the suite is 35% faster, and a test was passing on luck
