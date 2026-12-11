@@ -6,6 +6,31 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.110.0] — 2026-12-11
+
+### T108 · OI-8 closes, confirmed where the measurement actually exists
+
+T107's gamma recurrence removed the two VIX files' `slow-test-exempt` markers on a hypothesis; the
+`slow` gate then passed on **both CI runners** on `main`, which is the only place that gate runs — the
+PR tier skips it by design. The gate names any file it finds over the ceiling, so a green with the
+markers gone is the per-file evidence. Ledger entry closed.
+
+**Two open items left**: OI-9 (the timer file, where the arithmetic says only §6.2.2's closed form
+retires it) and OI-7 (`MarketSnapshot`'s `fields-exempt` marker, a design question rather than a
+measurement).
+
+#### What this exemption cost to close, and what that says about removal triggers
+
+A removal trigger is written when the exemption is *taken* — which is before anyone has profiled the
+thing, because if the cost were understood the fix would have been applied instead. OI-8's named
+trigger (per-argument early exit on a vectorised ladder) would have won almost nothing: the profile
+puts **86% of the run inside the incomplete-gamma series** and under 15% in the ladder machinery the
+trigger addressed. Building it would have cost a tranche to discover that.
+
+So the rule the close earns: **profile before executing a removal trigger, even one this ledger
+itself named.** The trigger records where the author *guessed* the cost was; it is a lead, not a
+specification.
+
 ## [0.109.0] — 2026-12-11
 
 ### T107 · the incomplete gamma by recurrence — 9× on the VIX quadrature, and OI-8's trigger was wrong
