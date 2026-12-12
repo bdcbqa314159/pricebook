@@ -6,6 +6,87 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.113.0] — 2026-12-12
+
+### T111 · FX2 — the five deltas, and a delta→strike map that has to name its branch
+
+The market's own quoting language, against `CLARK-2011-FX` ch 3, and the first FX content with **no
+equity analogue**: an equity option has one numéraire so it has one delta, while an FX option has
+two numéraires and two possible premium currencies, so the market quotes **five** deltas and a quote
+means nothing until you know which. §3.2.6's duality — a *percentage* delta under one numéraire **is**
+a *pips* delta under the other — is why it is exactly these five and not an arbitrary list.
+
+* **`market/fx.py` gains `FXForwardTerms` (L1)** — the forward rate and both discount factors for one
+  delivery. **Compelled bundling, which §6 calls vocabulary**: a delta needs the forward *and* both
+  factors, so loose arguments reach six before the strike arrives, and §7's answer to that is a frozen
+  value object, never a raised limit. The **spot is derived, not carried** (`S₀ = F·DF_d/DF_f` is CIP
+  read backwards), so there is no second copy to disagree. `fx_forward_terms` composes `fx_forward`
+  rather than re-deriving the rate — one forward in the tree, so the domestic/foreign assignment has
+  one place to be wrong and T109 already oracled it.
+* **`models/fx_delta.py` (L3)** — the five conventions, the three DNS strikes, and the delta→strike
+  map. L3 because these are model-free *conversions*; L1 is not available even in principle, since
+  they need `N(·)` on Black's moneyness and `black_delta` is L3.
+
+**The oracles, with what they measured.** Each convention transcribed pointwise from **both**
+renderings (`-raw` and `-layout` reconciled; every load-bearing formula agreed). Then the requirements,
+which survive a transcription error: the premium-adjustment identity (3.3) with its **magnitude**
+asserted (>5% of the delta at the money — the T43 lesson, since a present-and-correctly-signed
+adjustment can still be mis-scaled); the spot/forward relation as exactly `DF_f`; the simple delta's
+moneyness as the arithmetic mean of `d₁` and `d₂`.
+
+**Two oracles worth naming separately.** First, Clark gives the percentage spot delta **twice** — as
+the premium-adjusted difference (3.3) and, after "a little algebra", as `K/S₀·ω·DF_d·N(ωd₂)` (§3.2.6) —
+so the two forms cross-check inside one source, which §4 rates above two renderings of a single line.
+Second, the DNS strikes are pinned by their **defining identity** `Δ(call,K) + Δ(put,K) = 0` (3.8)
+rather than by `F·exp(±V²/2)`, and *then* against **Clark's own worked numbers in both branches**
+(§3.5.5's `K_DNS;% = 88.4798`, §3.5.4's `K_DNS;pips = 1.3620`). Both branches are needed because they
+differ **only** in the exponent's sign, so one cannot show the sign is right. §3.5.5 also
+**independently confirms T109's convention**, naming `r_f = 2.94% (USD)` and `r_d = 1.71% (JPY)` for
+USDJPY — foreign is the base.
+
+**The tranche's finding, and it contradicts the spec.** The spec's obligation read *"the conversions
+invert: a delta → strike → delta round-trip returns the delta"*. For two of the five that is **false as
+stated**: a premium-adjusted **call** delta is `(K/F)·N(d₂)`, which is zero at *both* ends of the strike
+axis, so it **rises to a maximum and falls back** — measured peak **0.726 at K/F = 0.788**. A target
+below it has **two** strikes, one above it has **none**. The market's quotes live on the *falling*
+branch (a 25-delta call is `K ≈ 100` against a peak at `70.6`), so the inverse brackets `[peak, far]`
+and `premium_adjusted_peak_strike` is **named surface** so a test can reach the branch boundary (§4's
+reachability rule). The **put** side needs none of it: its premium-adjusted delta is monotone but
+**unbounded** (−22.3 at 20× the forward), so a plausible-looking `|Δ| ≤ 1` guard would reject real
+quotes — asserted, because that is the kind of check a later tranche might add. This is the
+obligation-not-form clause earning its place again: the spec stated a form, the mathematics did not
+supply it, and the build measured and reported rather than bending to it.
+
+**The round-trip oracle is what surfaced it** — it refused every percentage target — but the
+non-monotonicity assertions themselves were **written after the code, not pre-registered**, and that is
+recorded rather than smoothed over. §4's named recovery is the mutation sweep, which ran.
+
+**A bug of mine the oracles caught, kept in the record because the fix is the interesting part.** The
+peak solves `N(d₂)·√V² = n(d₂)`, transcendental but monotone — and a first bracket of `[−40, 40]`
+returned a **spurious root** where `N` and `n` both underflow to `0.0` and the objective is exactly
+zero: a peak of **52196** against the true **70.62**, which pushed the inverse off the branch and
+refused every real target. The bound is now *derived* from the Gaussian tail (`N/n → 1/|d|`, so any
+`|d₂| > √V²` is already past the sign change) rather than chosen generously. A dedicated oracle now
+locates the same maximum by **golden-section search on the delta itself**, sharing no code with the
+analytic condition — a reference that cannot make that mistake.
+
+**Mutation sweep: applied 13/13, killed 13, survived 0**, no single-killers. Selection aimed at the
+conventions and the branch logic: each convention's discount factor and which `d` it reads (4–6
+killers each), the DNS exponent's sign and its missing half (5 each), the derived spot inverted (5),
+the branch boundary set to the forward instead of the peak (3), and the peak's bracket widened back to
+where the densities underflow — the real first bug — (6). The first run reported **12/13 applied** from
+a stale line number, and §9 is explicit that a mutant which did not apply is not a mutant that died, so
+it was corrected and re-run rather than reported as a clean sweep.
+
+**Three convention degeneracies, each asserted separated *and* demonstrated collapsing** where the
+premise fails (the T13 shape in delta space): premium-adjusted vs unadjusted (coincide deep out of the
+money — measured >1e-2 apart at the money, <1e-6 far out), DNS vs ATMF (coincide as `V² → 0`), and spot
+vs forward (coincide at `DF_f = 1`, so `r_d ≠ r_f` carries from FX1). Plus a premise that the five
+conventions are five *different* numbers on this fixture, without which a mutation swapping two would
+survive.
+
+Floor 3697 → **3733**.
+
 ## [0.112.0] — 2026-12-12
 
 ### T110 · The status-page fixture tree is built once, and the `slow` ceiling gets its margin back
