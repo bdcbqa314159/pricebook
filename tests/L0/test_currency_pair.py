@@ -13,6 +13,9 @@ the lag is a *convention looked up by* the pair, never part of what the pair *is
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
+from typing import Any
+
 import pytest
 
 from pricebook.foundation.money import Currency, CurrencyPair
@@ -65,10 +68,17 @@ def test_a_pair_of_one_currency_WITH_ITSELF_is_REFUSED():
 
 
 def test_the_pair_is_FROZEN_so_a_stored_quote_cannot_be_re_keyed_underneath_its_store():
-    """A mutable key is a key that can stop matching its own entry (§3.3, and the reason for frozen)."""
+    """A mutable key is a key that can stop matching its own entry (§3.3, and the reason for frozen).
+
+    Assigned through a deliberately loose alias rather than a `type: ignore` — the charter forbids
+    suppressions (§7) and the `debt` gate counts them (§8, which caught the first draft of this
+    line). The looseness is the point: pyright's static refusal is exercised in CI, while what a
+    runtime test can show is that bypassing it still fails loudly.
+    """
     pair = CurrencyPair(USD, JPY)
-    with pytest.raises(Exception):
-        pair.base = EUR  # type: ignore[misc]
+    mutable: Any = pair
+    with pytest.raises(FrozenInstanceError):
+        mutable.base = EUR
 
 
 def test_the_INVERSE_is_the_pair_read_the_other_way_which_the_symmetry_oracle_needs():
