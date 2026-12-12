@@ -13,10 +13,10 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3680** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **12** whole-tree re-audits
-- **Models:** 40
-- **Engines:** 51, dispatching **37** `(product, model)` pairs
-- **Products:** 26
+- **Verification:** **3697** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **12** whole-tree re-audits
+- **Models:** 41
+- **Engines:** 52, dispatching **38** `(product, model)` pairs
+- **Products:** 27
 
 **Greeks and book-level risk are DETECTED, not asserted** — the columns below are derived from the risk layer, so they cannot drift. A hand-curated greeks cell said "Black MC only" and was wrong on this instrument's first run.
 
@@ -74,7 +74,7 @@
 
 **Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
 
-**Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
+**Unclassified engines (5):** `equity_vanilla_mc`, `fx_vanilla`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- --8<-- [end:glance] -->
 <!-- generated:end -->
 

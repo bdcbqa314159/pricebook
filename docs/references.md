@@ -494,7 +494,7 @@ derivation-step rule, available three tranches running.
 
 ---
 
-### `CLARK-2011-FX` — `in-hand`
+### `CLARK-2011-FX` — `worked-from`
 
 Clark, I. J., *Foreign Exchange Option Pricing: A Practitioner's Guide*, Wiley Finance, 2011.
 ISBN 978-0-470-68368-2. Held locally (gitignored — copyrighted; only this record is tracked). The FX
@@ -527,8 +527,11 @@ formulas (confirm they render the *same* object before treating one as the other
 different-order-approximation hazard). Chs 2–5 (structured products, practical pricing, hedge
 accounting, FX markets) are `to_go_deeper`, pulled by interest.
 
-**Status `in-hand`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06); flips to
-`worked-from` at the first FX tranche that cites it.
+**Status `worked-from`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06;
+flipped at tranche 109, the first FX tranche, which built and oracled ch 2's Garman–Kohlhagen and the
+covered-interest forward against it). The `references` gate forced the flip rather than a reading
+catching it — the §7 argument for gating a discipline instead of restating it, now on its third
+instance.
 
 ---
 
