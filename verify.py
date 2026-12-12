@@ -134,9 +134,10 @@ SLOW_TEST_CEILING_S = 10.0
 SLOW_EXEMPT = "# slow-test-exempt:"
 
 
-#: How many of the slowest files `slow` reports. Five shows the ceiling's neighbourhood
-#: without turning a gate's output into a table nobody reads.
-_SLOW_REPORT_N = 5
+#: How many of the slowest files `slow` reports. **Ten, measured not guessed**: the first run of this
+#: report showed **five** Windows files between 78% and 87% of the ceiling, so a top-5 cannot show
+#: where the neighbourhood ends — which is the whole point of reporting a margin.
+_SLOW_REPORT_N = 10
 
 
 def slow_tests() -> list[str]:

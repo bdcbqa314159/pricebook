@@ -44,6 +44,16 @@ it simply said `ok slow`. So the five slowest files print their time and their p
 ceiling on **every** run, pass or fail. It is a **report, never a second threshold** — the gate is
 still the ceiling alone.
 
+**The report's first run found something bigger than the file it was built for, and it is a WATCH,
+not a fix.** On windows-latest **five** files sit between **78% and 87%** of the ceiling
+(`test_vix_quadrature` 8.7s, `test_collateralised_capstone` 8.1s, `test_collateral` 7.9s,
+`test_hw_bermudan` 7.8s, `test_mutation_sweep` 7.8s). So T108's red was a **symptom, not the
+disease**: the Windows suite is bunched just under the ceiling, and `slow` will keep tipping red
+there as files grow, whichever one goes first. Nothing is done about it in this tranche — it is a
+finding for Cowork to rule, and acting on it unasked would be the speculation §6 forbids. The report
+was widened from the five slowest to the **ten** slowest on the strength of this measurement, since a
+top-5 cannot show where a neighbourhood of five ends.
+
 **Local timing is a deliberate non-claim.** Before and after both read **0.49–0.51s** on macOS across
 three runs each: the cost is Windows filesystem, so a local reading cannot show the gain *or* rule it
 out. The measurement that counts is in the PR body, taken on CI, both runners, per Cowork's condition.
