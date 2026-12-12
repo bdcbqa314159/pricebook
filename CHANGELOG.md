@@ -6,6 +6,77 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.111.0] — 2026-12-12
+
+### T109 · FX1 — Garman–Kohlhagen, and the first product whose notional and premium differ
+
+The FX arc opens, and it opens as **two** pulls at once: a vanilla FX option priced against
+`CLARK-2011-FX` ch 2, and the §1 test that the R1 representation is **currency-general** — the thing
+§1 named FX for when it put it after R3.
+
+* **`market/fx.py` (L1)** — the FX forward as market data: `F(T) = S · DF_foreign / DF_domestic`,
+  covered-interest parity rather than `S·exp((r_d−r_f)T)`, so it is correct on any term structure and
+  the flat case is a special case instead of the only one that works. Placed at L1 beside
+  `market/equity.py`'s dividend forward, for the same reason: market data composed from market data,
+  with no model parameter in it.
+* **`models/garman_kohlhagen.py` (L3)** — one volatility and the snapshot it was quoted against. Its
+  own type rather than reusing `EquityBlackModel`, on the divergence argument `CommodityBlackModel`
+  already settled: FX2 puts the vol in **delta** space with the premium-adjusted conventions as part
+  of the model's identity, which an equity flat vol will never carry. What is genuinely shared is
+  reused — `black_price` unchanged, since GK *is* Black-76 on the CIP forward.
+* **`products/fx_vanilla.py` (L2)** — **the first product in the tree whose notional currency is not
+  its payout currency.** `max(S_T − K, 0)` is quote-per-base, so the notional is a number of **base**
+  units and the premium is in the **quote** currency. A notional in the quote currency is a quanto,
+  which the product refuses rather than silently converting.
+* **`engine/fx_vanilla.py` (L4)** — invariant 6 first (PV 0 before any market lookup), then the
+  lookups, then `black_price`. Mirrors `equity_vanilla.py` exactly.
+
+**The convention is the whole risk, and the oracles are built for it, not for the algebra.** For a
+pair `base/quote` the premium is in quote, so *domestic = quote* and *foreign = base* — and nothing
+in the market data says so, because both curves sit in one `CurveSet` keyed by `Currency`. Only the
+pair knows. Swap them and the forward inverts to a plausible-looking, completely wrong number.
+
+* **The domestic/foreign measure symmetry** is the arc's signature requirement oracle and **has no
+  equity analogue** — an equity option has one numéraire, so there is nothing to invert. One contract
+  valued in two currencies' measures: a call on `base/quote` struck `K` is `K` puts on the inverse
+  pair struck `1/K`, and `V_quote = S₀·K·V_base`. The `S₀·K` factor was **derived at build and
+  reported**, not pre-committed — §4's obligation-not-form rule, which the spec followed by stating
+  the obligation and leaving the scaling to the build. Measured **0.0 relative**, with the premise
+  that the two legs differ by a factor of 23,250 so the scaling is doing real work.
+* **The CIP forward is pinned directly**, not only through the price, because the price is monotone
+  in the forward: a wrong forward still gives a plausible price. The oracle also asserts the CIP
+  *direction* — the higher-rate currency is at a forward discount — which catches a swap on its own.
+* **FX put–call parity** carries the **foreign** discount on the spot term (`C − P = DF_f·S − DF_d·K`),
+  which is the structural difference from equity parity's single curve and precisely the half a
+  domestic/foreign swap breaks. Model-free, so it survives a transcription error the price oracle
+  would share. Measured 3.8e-15.
+* **The `r_f → 0` reduction** to equity Black is exact (0.0 relative) — and therefore blind to the
+  very parameter the FX structure lives in (§4/T39), so the companion exercises `r_f ≠ 0` and asserts
+  the price moves >25% off the equity value. `r_d ≠ r_f` is asserted as a **premise** throughout: at
+  equal rates the forward *is* spot and a dropped or swapped foreign curve survives everything. That
+  is FX's member of the tenth degenerate-fixture family.
+
+**The representation's currency-generality test.** A USDJPY call (notional USD, premium JPY) values
+in one JPY book beside a JPY equity option, summing to the two standalone legs at 1e-14 — with the
+premise that both legs carry real value and are within 100× of each other, so the sum is not passing
+on one being zero. The companion: a **USD**-reporting book holding that same USDJPY call is refused
+*naming JPY* — judging an FX option by its notional's currency would let a dollar book sum yen.
+
+**Mutation sweep: applied 7/7, killed 7, survived 0**, selection aimed at the convention rather than
+the option formula (verified since T5). The forward inverted dies to 6 tests; the foreign DF dropped
+— the equity forward, which the reduction oracle passes by construction — dies to 5; the premium
+currency resolved to the base dies to 7. The first run flagged the **invariant-6 guard as a
+single-killer**, and because that family has already shipped three defects (T40/T42/T44b) §9 says it
+especially wants a second: added one that pins *where* the guard sits rather than its answer — a
+settled option must price to zero against an **empty** snapshot, which only holds if the guard runs
+before the lookups. Now 2 killers, no single-killers in the tranche.
+
+**`verify.py references` forced the `CLARK-2011-FX` flip to `worked-from`** — third instance of the
+gate catching what a reading did not, which is §7's argument for gating a discipline instead of
+restating it.
+
+Floor 3680 → **3697**.
+
 ## [0.110.0] — 2026-12-11
 
 ### T108 · OI-8 closes, confirmed where the measurement actually exists
