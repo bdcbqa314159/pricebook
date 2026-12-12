@@ -134,12 +134,19 @@ SLOW_TEST_CEILING_S = 10.0
 SLOW_EXEMPT = "# slow-test-exempt:"
 
 
+#: How many of the slowest files `slow` reports. **Ten, measured not guessed**: the first run of this
+#: report showed **five** Windows files between 78% and 87% of the ceiling, so a top-5 cannot show
+#: where the neighbourhood ends — which is the whole point of reporting a margin.
+_SLOW_REPORT_N = 10
+
+
 def slow_tests() -> list[str]:
     """FAIL any test file over `SLOW_TEST_CEILING_S`. The floor rule's TIME analogue: the other
     faces bound what a check examined, this one bounds what it costs to examine it. Twice a
     per-path Python loop made a file 60-70x its vectorised cost, and nothing failed -- the suite
     was green and merely slow, which no gate could see."""
     out: list[str] = []
+    timings: list[tuple[float, Path]] = []
     for f in sorted(TESTS.rglob("test_*.py")):
         if SLOW_EXEMPT in f.read_text(encoding="utf-8"):
             continue
@@ -149,11 +156,20 @@ def slow_tests() -> list[str]:
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         elapsed = time.time() - t0
+        timings.append((elapsed, f))
         if elapsed > SLOW_TEST_CEILING_S:
             out.append(
                 f"{f} took {elapsed:.1f}s > {SLOW_TEST_CEILING_S}s "
                 f"(vectorise it, or mark it `{SLOW_EXEMPT} <reason>` and ledger the exemption)"
             )
+
+    # **The MARGIN is reported, not only the breach (tranche 110).** A pass/fail gate cannot answer
+    # "how much headroom is left", which is exactly what §9's "its headroom is not bankable" needs
+    # you to know: `test_status.py` read 11.7s on one Windows run and passed the next, and no green
+    # run could have shown it was sitting on the line. So the slowest files print their time on every
+    # run, pass or fail. It is a *report*, never a second threshold -- the gate is still the ceiling.
+    for elapsed, f in sorted(timings, reverse=True)[:_SLOW_REPORT_N]:
+        print(f"  {elapsed:5.1f}s  {elapsed / SLOW_TEST_CEILING_S:4.0%} of ceiling  {f}")
     return out
 
 

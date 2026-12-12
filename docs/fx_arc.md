@@ -65,7 +65,10 @@ re-proves the structural catalogue currency-general at each step.
 
 Product-pull throughout — each tranche is a product worth having that drags in exactly the core it needs.
 
-- **FX1 — the FX vanilla: spot, forward, and the Garman–Kohlhagen European (Clark ch 2).** The
+- **FX1 — the FX vanilla: spot, forward, and the Garman–Kohlhagen European (Clark ch 2). DONE (T109,
+  v0.111.0).** `CurrencyPair` pulled, `fx_forward` at **L1** (market data from market data, `dividend_forward`'s
+  precedent — corrected my spec's engine placement), GK reuses `black_price` on the CIP forward, notional in
+  base / premium in quote. The domestic/foreign measure symmetry oracle read 0.0 (legs 23,250× apart). The
   currency-general reprice, and the arc's representation test. Pull `CurrencyPair` from the stock (L0); a
   snapshot carrying a **domestic and a foreign** discount curve keyed by currency (the `Currency`-keys-a-curve
   design, exercised for the first time); an `FXVanillaOption` product (pair, strike, expiry, call/put). The
