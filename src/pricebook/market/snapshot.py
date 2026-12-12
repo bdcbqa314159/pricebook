@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from pricebook.foundation.inflation import InflationIndex
+from pricebook.foundation.money import CurrencyPair
 from pricebook.market.curve_set import CurveSet
 from pricebook.market.commodity import CommodityAsset, CommodityUnderlying
 from pricebook.market.equity import EquityAsset, EquityUnderlying
@@ -67,6 +68,16 @@ class MarketSnapshot:
     #: `projections` - a different keying dimension gets its own store and its own accessor, never
     #: a `None` hung on the existing one (§6's carried-but-unread rule).
     commodities: Mapping[CommodityAsset, CommodityUnderlying] = field(default_factory=dict)
+    #: The FX spot per currency pair (tranche 109) — one unit of `base` costs this many `quote`.
+    #: Its own store for the reason `commodities` has one: a different **keying dimension**
+    #: (`CurrencyPair`, not a ticker or a symbol), which the fields-exempt note above anticipates
+    #: with "one quote store per keying dimension". An FX quote is not an equity with two currencies
+    #: bolted on — and the alternative, hanging a currency on `equities`, would key by ticker and so
+    #: could not hold `EURUSD` and `USDJPY` as the distinct observables they are.
+    #:
+    #: The two **discount curves** an FX option needs are already in `curves`, keyed by `Currency`,
+    #: so nothing new is required for the rates: FX1 adds the spot and reuses the term structures.
+    fx_spots: Mapping[CurrencyPair, float] = field(default_factory=dict)
     #: The implied-volatility skew per asset (tranche 31) - the price source a model-free
     #: replication integrates across strikes. Market data, not a model: the variance swap's fair
     #: variance assumes no dynamics, only quoted prices.

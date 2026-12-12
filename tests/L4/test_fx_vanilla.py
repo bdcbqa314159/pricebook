@@ -28,6 +28,7 @@ from pricebook.foundation.day_count import DayCountConvention
 from pricebook.foundation.money import Currency, CurrencyPair, Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
+from pricebook.market.fx import fx_forward
 from pricebook.models.black import black_price
 from pricebook.models.garman_kohlhagen import GarmanKohlhagenModel
 from pricebook.products.equity_option import EquityOptionKind
@@ -98,11 +99,14 @@ def _clark_gk(
     tranche 5, and a reference that called it would restate the code under test rather than check
     it (§4 independence).
     """
+    def cdf(z: float) -> float:
+        """The normal CDF via `math.erfc`, which is the stable form in both tails (§4/T20a)."""
+        return 0.5 * math.erfc(-z / math.sqrt(2.0))
+
     forward = spot * df_f / df_d
     v = vol * math.sqrt(years)
     d_plus = (math.log(forward / strike) + 0.5 * v * v) / v
     d_minus = d_plus - v
-    cdf = lambda z: 0.5 * math.erfc(-z / math.sqrt(2.0))  # noqa: E731
     return omega * df_d * (forward * cdf(omega * d_plus) - strike * cdf(omega * d_minus))
 
 
@@ -130,8 +134,6 @@ def test_the_FORWARD_is_COVERED_INTEREST_PARITY_pinned_directly():
     a *wrong* forward still gives a plausible-looking price, and the forward is exactly what a
     swapped-curve mutation corrupts.
     """
-    from pricebook.engine.fx_vanilla import fx_forward
-
     market = _market()
     df_d = market.curves.discount(JPY).df(EXPIRY)
     df_f = market.curves.discount(USD).df(EXPIRY)
@@ -316,3 +318,116 @@ def test_a_MISSING_FX_SPOT_and_a_MISSING_CURVE_are_FAILURE_VALUES_naming_WHICH()
         f"the missing-curve refusal must not read as a missing-spot one: {outcome.reason!r}"
     )
     assert "USD" in outcome.reason, outcome.reason
+
+
+# ==========================================================================================
+# 5. The representation's currency-generality test - the other half of FX1's pull.
+# ==========================================================================================
+
+def test_an_FX_OPTION_SITS_IN_A_BOOK_BESIDE_AN_EQUITY_OPTION_and_the_book_values():
+    """The §0 representation contract, exercised across asset classes for the first time.
+
+    R1's `Trade`/`Position`/`price(product, model)` were built and oracled on rates, inflation,
+    equity and credit - all of which price in the **notional's own** currency. An FX option is the
+    first product whose notional currency and premium currency *differ*, so it is the first real
+    test that the representation is currency-general rather than quietly assuming they agree. The
+    book holds a USDJPY call (notional in USD, premium in JPY) beside a JPY equity option, reports
+    in JPY, and must value to the sum of the two legs.
+
+    This is the structural half of FX1's pull: the arc exists to add FX pricing, and it earns its
+    place in the R-track by being the test §1 named ("FX is the literature arc after R3, the test
+    the representation is currency-general").
+    """
+    from pricebook.engine.position import position_value
+    from pricebook.market.equity import EquityAsset, EquityUnderlying
+    from pricebook.models.equity_black import EquityBlackModel
+    from pricebook.products.equity_option import EuropeanEquityOption
+    from pricebook.products.position import Position
+    from pricebook.products.trade import Trade, TradeDirection
+
+    nikkei = EquityAsset("NKY")
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=_curves(),
+        fx_spots={PAIR: SPOT},
+        equities={nikkei: EquityUnderlying(spot=28_000.0, repo_rate=0.0)},
+    )
+
+    fx_leg = _option(notional=1_000_000.0)
+    equity_leg = EuropeanEquityOption(
+        asset=nikkei,
+        strike=29_000.0,
+        expiry=EXPIRY,
+        notional=Money(100.0, JPY),
+        kind=EquityOptionKind.CALL,
+    )
+    book = Position(
+        trades=(
+            Trade(product=fx_leg, units=1.0, direction=TradeDirection.LONG),
+            Trade(product=equity_leg, units=1.0, direction=TradeDirection.LONG),
+        ),
+        currency=JPY,
+    )
+    gk = GarmanKohlhagenModel(market=market, volatility=VOL)
+    eq = EquityBlackModel(market=market, volatility=0.20)
+
+    total = position_value(book, (gk, eq))
+    assert isinstance(total, PricingResult), total
+    assert total.pv.currency == JPY
+
+    standalone_fx = price(fx_leg, gk)
+    standalone_equity = price(equity_leg, eq)
+    assert isinstance(standalone_fx, PricingResult) and isinstance(standalone_equity, PricingResult)
+    assert total.pv.amount == pytest.approx(
+        standalone_fx.pv.amount + standalone_equity.pv.amount, rel=1e-14, abs=0.0
+    )
+
+    # The premise: BOTH legs carry real value, so the sum is not passing because one of them is
+    # zero - the degenerate shape that would make this a single-product test wearing a book's
+    # clothes. And they are the same order of magnitude, so neither hides inside the other's ULPs.
+    assert standalone_fx.pv.amount > 1.0e6 and standalone_equity.pv.amount > 1.0e4
+    ratio = standalone_fx.pv.amount / standalone_equity.pv.amount
+    assert 0.01 < ratio < 100.0, ratio
+
+
+def test_an_FX_OPTION_IN_THE_WRONG_BOOK_CURRENCY_IS_REFUSED_in_the_QUOTE_currency_terms():
+    """The companion to the test above, and the point where FX's two currencies could go wrong
+    silently. `Position` refuses a trade pricing outside the book's currency - and for an FX option
+    the currency it must be judged on is the **quote**, not the notional's **base**. A book in USD
+    holding a USDJPY call must be refused *naming JPY*: judging it by the notional would let a
+    USD-reporting book sum yen into dollars, which is the exact failure `Position.currency` exists
+    to prevent.
+    """
+    from pricebook.engine.position import position_value
+    from pricebook.products.position import Position
+    from pricebook.products.trade import Trade, TradeDirection
+
+    usd_book = Position(
+        trades=(Trade(product=_option(), units=1.0, direction=TradeDirection.LONG),),
+        currency=USD,
+    )
+    outcome = position_value(usd_book, (_model(),))
+    assert isinstance(outcome, PricingFailure), outcome
+    assert "USD" in outcome.reason and "JPY" in outcome.reason, outcome.reason
+
+
+def test_a_SETTLED_FX_option_needs_NO_MARKET_DATA_AT_ALL_which_pins_WHERE_the_guard_SITS():
+    """The invariant-6 guard's **second independent killer**, added because the first sweep found it
+    a single-point-of-failure oracle (§9) - and this family has already shipped three defects
+    (T40/T42/T44b), so a guard against a previously-shipped hole is exactly the one that wants two.
+
+    Independent of the PV-0 test in the way that matters: that one checks the guard's *answer*, this
+    one checks its *position*. An empty snapshot has no spot and no curves, so a settled option can
+    only return PV 0 if the guard runs **before** the lookups; a guard moved after them - or
+    bypassed - returns a `PricingFailure` here while still giving 0 wherever the data happens to
+    exist. A settled trade is not an unpriceable one (§3.6).
+    """
+    empty = MarketSnapshot(valuation_date=VAL, curves=CurveSet({}), fx_spots={})
+    result = price(_option(strike=100.0, expiry=VAL), GarmanKohlhagenModel(market=empty, volatility=VOL))
+    assert isinstance(result, PricingResult), result
+    assert result.pv == Money(0.0, JPY)
+
+    # The premise: on this same empty snapshot a LIVE option genuinely cannot be priced, so the zero
+    # above is the guard firing and not the engine being indifferent to missing data.
+    live = price(_option(strike=100.0), GarmanKohlhagenModel(market=empty, volatility=VOL))
+    assert isinstance(live, PricingFailure), live
