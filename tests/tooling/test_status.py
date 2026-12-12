@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -81,10 +82,56 @@ def _fixture_tree(root: Path) -> None:
     )
 
 
-def test_the_generator_counts_a_FIXTURE_tree_correctly(tmp_path):
+def _manifest(root: Path) -> frozenset[str]:
+    """Every path under `root`, relative — the tree's identity, for the teardown guard below."""
+    return frozenset(str(p.relative_to(root)) for p in root.rglob("*"))
+
+
+@pytest.fixture(scope="session")
+def base_tree(tmp_path_factory) -> Iterator[Path]:
+    """The fixture tree, built **once** for every test that only READS it.
+
+    **Why session scope** (tranche 110): `_fixture_tree` is ~20 small file creations, and rebuilding
+    it per test made this file a `slow`-gate ceiling case on Windows — 11.7s against a 10s ceiling on
+    `main` at T108, passing the next run, which §9 calls the state not to bank ("its headroom is not
+    bankable"). The reduction is **lossless** in §9's sense: identical trees, identical assertions,
+    nothing traded for the clock. Safe here because `tests/tooling/` runs **serial** (§9) — a shared
+    tree under `-n auto` workers would be a different question.
+
+    **The read-only premise is GUARDED, not assumed.** A shared mutable tree is exactly the
+    contamination hazard this split creates, and a test that quietly added a module would corrupt
+    every later test's known-answer counts while the suite stayed green — this file's own subject
+    matter turned on itself. So the manifest is captured at build and re-checked at teardown: a
+    mutation of the shared tree fails the session regardless of which test did it or in what order.
+    Tests that genuinely add modules take `mutable_tree` instead.
+    """
+    root = tmp_path_factory.mktemp("status_base") / "pricebook"
+    _fixture_tree(root)
+    pristine = _manifest(root)
+    yield root
+    assert _manifest(root) == pristine, (
+        "a test mutated the shared read-only fixture tree, so every later known-answer count in "
+        "this file was measured against a contaminated tree — use `mutable_tree` for a test that "
+        "adds modules"
+    )
+
+
+@pytest.fixture
+def mutable_tree(tmp_path: Path) -> Path:
+    """A fresh, isolated fixture tree for a test that ADDS modules to it.
+
+    Per-test by necessity, not by oversight: these tests assert a count or a row *changes* when a
+    module appears, so each needs a tree it owns. Six of the file's tests are here and five are on
+    `base_tree`; the split is what makes the session fixture's read-only premise true.
+    """
+    root = tmp_path / "pricebook"
+    _fixture_tree(root)
+    return root
+
+
+def test_the_generator_counts_a_FIXTURE_tree_correctly(base_tree):
     """Counts derived by the tool, against counts true by construction."""
-    _fixture_tree(tmp_path / "pricebook")
-    inventory = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    inventory = survey(base_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
     assert inventory.models == 2, inventory
     assert inventory.products == 2, inventory
@@ -92,14 +139,13 @@ def test_the_generator_counts_a_FIXTURE_tree_correctly(tmp_path):
     assert inventory.registry_pairs == 2, inventory
 
 
-def test_the_generator_DISCRIMINATES_between_asset_classes_and_greeks(tmp_path):
+def test_the_generator_DISCRIMINATES_between_asset_classes_and_greeks(base_tree):
     """The premise that makes the test above non-vacuous: the classifier does real work.
 
     A generator that put every engine in one bucket, or reported greeks for everything, would pass
     a single-class fixture. So the fixture has two classes and exactly one of them has greeks.
     """
-    _fixture_tree(tmp_path / "pricebook")
-    inventory = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    inventory = survey(base_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
     assert set(inventory.engines_by_class) == {"alpha", "beta"}, inventory.engines_by_class
     assert inventory.engines_by_class["alpha"] == 1
@@ -111,7 +157,7 @@ def test_the_generator_DISCRIMINATES_between_asset_classes_and_greeks(tmp_path):
     assert inventory.greek_functions == {"beta": 2}, inventory.greek_functions
 
 
-def test_book_level_RISK_is_detected_per_class_and_the_unmapped_is_REPORTED(tmp_path):
+def test_book_level_RISK_is_detected_per_class_and_the_unmapped_is_REPORTED(mutable_tree):
     """Greeks and risk coverage are **generated, not curated** — ruled at T81's review (0440).
 
     The reason is a measurement, not a preference: the hand-curated greeks cell read "Black MC only"
@@ -121,10 +167,9 @@ def test_book_level_RISK_is_detected_per_class_and_the_unmapped_is_REPORTED(tmp_
     map, and — as with the engine classifier — **an unmapped module is reported, never dropped**,
     because a risk table that silently omits what it cannot place reads as "no risk here".
     """
-    _fixture_tree(tmp_path / "pricebook")
-    (tmp_path / "pricebook" / "risk" / "beta_risk.py").write_text("def beta_cva(): ...\n")
-    (tmp_path / "pricebook" / "risk" / "orphan_risk.py").write_text("def orphan(): ...\n")
-    inventory = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    (mutable_tree / "risk" / "beta_risk.py").write_text("def beta_cva(): ...\n")
+    (mutable_tree / "risk" / "orphan_risk.py").write_text("def orphan(): ...\n")
+    inventory = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
     assert inventory.risk_by_class == {"beta": ("beta_risk", "sensitivities")}, inventory.risk_by_class
     # the discriminating half: alpha has engines but NO risk, so the column is not trivially full
@@ -133,17 +178,16 @@ def test_book_level_RISK_is_detected_per_class_and_the_unmapped_is_REPORTED(tmp_
     assert inventory.unclassified_risk == ("orphan_risk",), inventory.unclassified_risk
 
 
-def test_an_UNCLASSIFIED_engine_is_reported_not_silently_dropped(tmp_path):
+def test_an_UNCLASSIFIED_engine_is_reported_not_silently_dropped(mutable_tree):
     """A generator that drops what it cannot classify reports a smaller, cleaner, wrong tree.
 
     This is the applied-count discipline (§9) in a counting tool: an engine the classifier does not
     recognise must appear in `unclassified`, because the alternative is a page that looks complete.
     """
-    _fixture_tree(tmp_path / "pricebook")
-    (tmp_path / "pricebook" / "engine" / "zeta_widget.py").write_text(
+    (mutable_tree / "engine" / "zeta_widget.py").write_text(
         "@register(ZetaWidget, ZetaModel)\ndef price_zeta_widget(): ...\n"
     )
-    inventory = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    inventory = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
     assert inventory.engines == 4
     assert "zeta_widget" in inventory.unclassified, inventory.unclassified
@@ -151,7 +195,7 @@ def test_an_UNCLASSIFIED_engine_is_reported_not_silently_dropped(tmp_path):
     assert sum(inventory.engines_by_class.values()) == 2
 
 
-def test_the_REPRESENTATION_roster_is_detected_and_DISCRIMINATES(tmp_path):
+def test_the_REPRESENTATION_roster_is_detected_and_DISCRIMINATES(mutable_tree):
     """R1's column fills itself — and the detector must be able to say "no".
 
     Added at T82, when `trade` first appeared and the generator reported it as an **unclassified
@@ -163,18 +207,17 @@ def test_the_REPRESENTATION_roster_is_detected_and_DISCRIMINATES(tmp_path):
     The discriminating half: the fixture tree declares **none** of the roster, so a detector that
     returned `True` by default would fail here. The real tree has exactly one.
     """
-    _fixture_tree(tmp_path / "pricebook")
-    empty = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    empty = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     assert set(empty.representation.values()) == {False}, empty.representation
 
     # and it flips on presence, not on the roster merely naming the type
-    (tmp_path / "pricebook" / "products" / "trade.py").write_text("class Trade: ...\n")
-    with_trade = survey(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    (mutable_tree / "products" / "trade.py").write_text("class Trade: ...\n")
+    with_trade = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     assert with_trade.representation["Trade"] is True
     assert with_trade.representation["Position"] is False
 
 
-def test_a_DEFERRED_row_is_shown_but_NOT_COUNTED_in_the_R1_target(tmp_path):
+def test_a_DEFERRED_row_is_shown_but_NOT_COUNTED_in_the_R1_target(base_tree):
     """The deferred row's two behaviours, both of which went unoracled when T86 added them (F-10.2).
 
     A deferred type is one that was **considered and declined** — shown on the scoreboard so the
@@ -183,9 +226,8 @@ def test_a_DEFERRED_row_is_shown_but_NOT_COUNTED_in_the_R1_target(tmp_path):
     invisible while the deferred type does not exist, and the behaviours differ only once it does —
     which is the state no fixture had.
     """
-    _fixture_tree(tmp_path / "pricebook")
     rows = "\n".join(
-        mechanical_rows(tmp_path / "pricebook", FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+        mechanical_rows(base_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     )
     target = len(REPRESENTATION_ROSTER)
     assert f"0 of {target} built" in rows, rows
@@ -193,7 +235,7 @@ def test_a_DEFERRED_row_is_shown_but_NOT_COUNTED_in_the_R1_target(tmp_path):
         assert f"| `{name}` | deferred |" in rows, rows
 
 
-def test_a_deferred_type_that_IS_built_FLIPS_the_row_and_still_does_not_count(tmp_path):
+def test_a_deferred_type_that_IS_built_FLIPS_the_row_and_still_does_not_count(mutable_tree):
     """The docstring's own claim, now asserted — *"if one is ever built the row flips by itself"*.
 
     That sentence sat in `status.py` unverified, and the mutation hard-coding the mark to `"deferred"`
@@ -201,8 +243,7 @@ def test_a_deferred_type_that_IS_built_FLIPS_the_row_and_still_does_not_count(tm
     defect one tier down from the charter. Both halves are pinned here — the row flips to **yes**, and
     the **count does not move**, because a built-but-deferred type is still outside the R1 target.
     """
-    root = tmp_path / "pricebook"
-    _fixture_tree(root)
+    root = mutable_tree
     deferred_name = DEFERRED_REPRESENTATION[0][0]
     (root / "products" / "deferred_piece.py").write_text(f"class {deferred_name}: ...\n")
 
@@ -215,7 +256,7 @@ def test_a_deferred_type_that_IS_built_FLIPS_the_row_and_still_does_not_count(tm
     assert f"1 of {len(REPRESENTATION_ROSTER)} built" not in rows, rows
 
 
-def test_the_deferred_mark_is_DERIVED_from_detection_and_the_count_is_not(tmp_path):
+def test_the_deferred_mark_is_DERIVED_from_detection_and_the_count_is_not(base_tree, mutable_tree):
     """The second killer for both F-10.2 mutations, from the paired states rather than one of them.
 
     §9 prefers a second independent killer for a hole a re-audit has just found, and each of the two
@@ -223,9 +264,9 @@ def test_the_deferred_mark_is_DERIVED_from_detection_and_the_count_is_not(tmp_pa
     mark must differ between them (so it cannot be hard-coded) while the count must not (so the
     deferred row cannot leak into the R1 target). One assertion per mutation, from the contrast.
     """
-    unbuilt, built = tmp_path / "a" / "pricebook", tmp_path / "b" / "pricebook"
-    _fixture_tree(unbuilt)
-    _fixture_tree(built)
+    # `unbuilt` is the SHARED tree (read only) and `built` the isolated one that gains a module —
+    # the paired states this oracle compares, now one build instead of two.
+    unbuilt, built = base_tree, mutable_tree
     name = DEFERRED_REPRESENTATION[0][0]
     (built / "products" / "deferred_piece.py").write_text(f"class {name}: ...\n")
 
@@ -369,35 +410,33 @@ def test_the_VERSION_badge_tracks_the_package_and_cannot_be_typed_T95():
     )
 
 
-def test_the_drift_gate_FAILS_on_a_planted_divergence(tmp_path):
+def test_the_drift_gate_FAILS_on_a_planted_divergence(mutable_tree):
     """A gate asserted to work rather than assumed — F-9.1's discipline, applied to a new gate.
 
     §9's rule is that a gate which cannot fail is not a gate. So the divergence is planted and the
     comparison must redden: a committed page whose mechanical rows disagree with the tree is caught.
     """
-    _fixture_tree(tmp_path / "pricebook")
-    page = render(tmp_path / "pricebook", _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    page = render(mutable_tree, _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
     # the tree gains a model; the committed page does not know
-    (tmp_path / "pricebook" / "models" / "gamma_model.py").write_text("class GammaParams: ...\n")
-    assert render(tmp_path / "pricebook", _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK) != page
+    (mutable_tree / "models" / "gamma_model.py").write_text("class GammaParams: ...\n")
+    assert render(mutable_tree, _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK) != page
 
     # and the real page's own comparison would redden the same way
     corrupted = page.replace("models", "moduls", 1)
-    assert corrupted != render(tmp_path / "pricebook", _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    assert corrupted != render(mutable_tree, _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
 
 
-def test_the_CURATED_region_is_preserved_VERBATIM(tmp_path):
+def test_the_CURATED_region_is_preserved_VERBATIM(base_tree):
     """The judgement half survives regeneration untouched — that is the whole split.
 
     The mechanical rows are the tool's; the asset-class readiness, the bibliography and the 1.0
     scorecard are Cowork's, refreshed by hand at each re-audit. If regeneration rewrote them the
     tool would be destroying the only part it cannot derive.
     """
-    _fixture_tree(tmp_path / "pricebook")
     curated = "## Hand-written\n\nA judgement the tool cannot derive: **●●● deep**.\n"
     template = f"{CURATED_START}\n{curated}{CURATED_END}\n"
-    out = render(tmp_path / "pricebook", template, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    out = render(base_tree, template, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     assert curated in out, out
 
 
@@ -405,11 +444,10 @@ def test_the_CURATED_region_is_preserved_VERBATIM(tmp_path):
 # 3. Idempotence.
 # ============================================================================================
 
-def test_generating_TWICE_is_byte_identical(tmp_path):
+def test_generating_TWICE_is_byte_identical(base_tree):
     """No timestamp churn: a page that changed on every run would make the drift gate meaningless."""
-    _fixture_tree(tmp_path / "pricebook")
-    first = render(tmp_path / "pricebook", _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
-    second = render(tmp_path / "pricebook", first, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    first = render(base_tree, _seed_template(), FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    second = render(base_tree, first, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
     assert first == second
 
 
