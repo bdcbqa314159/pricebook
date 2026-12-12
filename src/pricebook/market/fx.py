@@ -26,15 +26,45 @@ Provenance:
           is at a forward discount
   crosscheck: quantlib fxForward / the FX swap-point conventions - deferred to the optional
           QuantLib tier
-  slice:  tranche 109 - FX1: the FX vanilla under Garman-Kohlhagen; the FX arc opens
+  slice:  tranche 109 - FX1: the FX vanilla under Garman-Kohlhagen; the FX arc opens;
+          tranche 111 - FX2 adds `FXForwardTerms`, the bundle the delta conventions read
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 
 from pricebook.foundation.money import CurrencyPair
 from pricebook.market.snapshot import MarketSnapshot
+
+
+@dataclass(frozen=True)
+class FXForwardTerms:
+    """The forward rate and the two discount factors it rests on, for one delivery date.
+
+    **Compelled bundling, which §6 calls vocabulary rather than abstraction.** An FX delta needs the
+    forward *and* both discount factors (the pips spot delta carries `DF_f`, the percentage spot
+    delta carries `DF_d`), so a convention function taking them loose is at six arguments before
+    the strike and the direction arrive - over §7's limit, and §7 says the answer to that is a
+    frozen value object, never a raised limit.
+
+    **The spot is DERIVED, not carried.** `S0 = F * DF_d / DF_f` is covered-interest parity read
+    backwards, so storing it as a fourth field would be a second copy of a number already here -
+    and two copies can disagree, which is the one failure a frozen bundle is supposed to make
+    impossible. Three fields, and the fourth quantity anyone wants is a property.
+
+    Market data, no model parameter: the volatility arrives separately, from the model.
+    """
+
+    rate: float
+    df_domestic: float
+    df_foreign: float
+
+    @property
+    def spot(self) -> float:
+        """`S0 = F * DF_domestic / DF_foreign` - CIP inverted."""
+        return self.rate * self.df_domestic / self.df_foreign
 
 
 def fx_forward(market: MarketSnapshot, pair: CurrencyPair, delivery: date) -> float:
@@ -51,3 +81,21 @@ def fx_forward(market: MarketSnapshot, pair: CurrencyPair, delivery: date) -> fl
     domestic = market.curves.discount(pair.quote)
     foreign = market.curves.discount(pair.base)
     return spot * foreign.df(delivery) / domestic.df(delivery)
+
+
+def fx_forward_terms(
+    market: MarketSnapshot, pair: CurrencyPair, delivery: date
+) -> FXForwardTerms:
+    """`pair`'s forward and both discount factors at `delivery`, from the snapshot.
+
+    **Composed from `fx_forward` rather than re-deriving the rate.** The rate is the quantity
+    tranche 109 oracled against covered-interest parity, and a second derivation here would be a
+    second chance to get the domestic/foreign assignment backwards - the one error this arc's
+    oracles exist to catch. So there is one forward in the tree and this bundles it with the
+    discounting the delta conventions need.
+    """
+    return FXForwardTerms(
+        rate=fx_forward(market, pair, delivery),
+        df_domestic=market.curves.discount(pair.quote).df(delivery),
+        df_foreign=market.curves.discount(pair.base).df(delivery),
+    )

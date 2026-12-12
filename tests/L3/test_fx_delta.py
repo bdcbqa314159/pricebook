@@ -47,6 +47,7 @@ from pricebook.models.fx_delta import (
     FXDeltaConvention,
     dns_strike,
     fx_delta,
+    premium_adjusted_peak_strike,
     strike_from_delta,
 )
 from pricebook.products.fx_vanilla import FXOptionKind
@@ -376,7 +377,7 @@ def test_the_25_DELTA_strike_the_market_actually_quotes_is_recoverable_in_every_
             # on the same scale as a pips one (the §3.2.6 duality -- K/S0 and DF factors)
             atm = dns_strike(convention, TERMS, TOTAL_VARIANCE)
             reference = fx_delta(convention, TERMS, atm, TOTAL_VARIANCE, kind)
-            target = quoted / 0.5 * abs(reference) * (1.0 if kind is CALL else -1.0)
+            target = abs(quoted) / 0.5 * abs(reference) * kind.omega
             strike = strike_from_delta(convention, TERMS, target, TOTAL_VARIANCE, kind)
             assert math.isfinite(strike) and strike > 0.0, (convention, kind, strike)
             back = fx_delta(convention, TERMS, strike, TOTAL_VARIANCE, kind)
@@ -440,3 +441,140 @@ def test_PREMIUM_ADJUSTED_and_UNADJUSTED_must_be_SEPARATED_or_the_adjustment_is_
     assert near > 1e-2, near
     assert far < 1e-6, far
     assert near / max(far, 1e-18) > 1e3, (near, far)
+
+
+# =============================================================================================
+# 6. The premium-adjusted delta is NOT single-valued in the strike — the tranche's finding.
+#
+# **Written AFTER the code, not pre-registered, and that is recorded rather than smoothed over.**
+# The spec's obligation read "the conversions invert: a delta -> strike -> delta round-trip returns
+# the delta", and for two of the five conventions that is false as stated: a premium-adjusted CALL
+# delta rises to a maximum and falls back, so a target below it has TWO strikes and one above it has
+# none. The round-trip oracle above is what surfaced it (it refused every percentage target), so the
+# discovery came from a pre-registered oracle — but these specific assertions did not exist before
+# the branch logic, so §4's named recovery is the mutation sweep, which this tranche runs.
+# =============================================================================================
+
+def test_the_PREMIUM_ADJUSTED_CALL_delta_RISES_THEN_FALLS_so_a_target_has_TWO_strikes():
+    """The finding itself, asserted as structure rather than described in prose.
+
+    `D_F;% = (K/F) N(d2)` is `0` at both ends of the strike axis — `K/F -> 0` at one, and `N(d2)`
+    decays faster than `K/F` grows at the other — so it is unimodal with an interior maximum. The
+    consequence is the one that matters: **two distinct strikes share a delta**, one either side of
+    the peak, so an inverse must choose a branch and cannot merely "invert".
+    """
+    peak = premium_adjusted_peak_strike(TERMS, TOTAL_VARIANCE)
+    peak_delta = fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, peak, TOTAL_VARIANCE, CALL)
+
+    # it really is an interior maximum: both ends vanish, the middle does not
+    assert fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, peak / 1000.0, TOTAL_VARIANCE, CALL) < 1e-2
+    assert fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, peak * 1000.0, TOTAL_VARIANCE, CALL) < 1e-2
+    assert peak_delta > 0.7, peak_delta
+
+    # and it is a maximum, not a shoulder: stepping either way REDUCES the delta
+    for step in (0.9, 0.99, 1.01, 1.1):
+        assert fx_delta(
+            FXDeltaConvention.PCT_FORWARD, TERMS, peak * step, TOTAL_VARIANCE, CALL
+        ) < peak_delta, step
+
+    # the two-root structure, demonstrated: a target under the peak is hit on BOTH sides
+    target = 0.5 * peak_delta
+    below = strike_from_delta(
+        FXDeltaConvention.PCT_FORWARD,
+        FXForwardTerms(rate=TERMS.rate, df_domestic=TERMS.df_domestic, df_foreign=TERMS.df_foreign),
+        target, TOTAL_VARIANCE, CALL,
+    )
+    assert below > peak, "the inverse must return the MARKET branch, above the peak"
+    assert fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, below, TOTAL_VARIANCE, CALL) == pytest.approx(
+        target, rel=1e-9
+    )
+    # the other root exists and is NOT what the inverse returns -- found by bisecting below the peak
+    lo, hi = peak / 1000.0, peak
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, mid, TOTAL_VARIANCE, CALL) < target:
+            lo = mid
+        else:
+            hi = mid
+    other = 0.5 * (lo + hi)
+    assert other < peak < below, (other, peak, below)
+    assert fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, other, TOTAL_VARIANCE, CALL) == pytest.approx(
+        target, rel=1e-6
+    ), "the second root is real -- which is why the inverse must name its branch"
+
+
+def test_the_PEAK_STRIKE_matches_an_INDEPENDENTLY_LOCATED_maximum():
+    """`premium_adjusted_peak_strike` solves the stationary condition `N(d2) sqrt(V2) = n(d2)`; this
+    locates the same maximum by **golden-section search on the delta itself**, which shares no code
+    with the analytic condition. §4 independence: the reference must not restate the derivation.
+
+    This oracle exists because the first implementation got it wrong in a way nothing else caught
+    cleanly — a bracket wide enough for `N` and `n` to underflow to zero returned a spurious root
+    (a peak of 52196 against 70.62). A direct search on the function cannot make that mistake.
+    """
+    peak = premium_adjusted_peak_strike(TERMS, TOTAL_VARIANCE)
+
+    lo, hi = TERMS.rate / 100.0, TERMS.rate * 100.0
+    phi = 0.5 * (math.sqrt(5.0) - 1.0)
+    for _ in range(400):
+        a, b = hi - phi * (hi - lo), lo + phi * (hi - lo)
+        fa = fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, a, TOTAL_VARIANCE, CALL)
+        fb = fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, b, TOTAL_VARIANCE, CALL)
+        if fa < fb:
+            lo = a
+        else:
+            hi = b
+    assert peak == pytest.approx(0.5 * (lo + hi), rel=1e-6), (peak, 0.5 * (lo + hi))
+
+    # and the peak is a long way off the forward, so a mutation returning the forward instead
+    # (the tempting "ATM is the peak" guess) cannot survive
+    assert abs(peak / TERMS.rate - 1.0) > 0.15, (peak, TERMS.rate)
+
+
+def test_a_delta_ABOVE_the_PEAK_is_REFUSED_and_the_refusal_names_the_REACHABLE_maximum():
+    """The other half of the finding: above the peak no strike has that delta, so the map must
+    refuse rather than return the nearest thing. The message carries the reachable maximum, because
+    a caller holding a 0.9 premium-adjusted delta quote needs to know the market tops out at 0.73 —
+    not merely that something failed."""
+    peak_delta = fx_delta(
+        FXDeltaConvention.PCT_FORWARD,
+        TERMS,
+        premium_adjusted_peak_strike(TERMS, TOTAL_VARIANCE),
+        TOTAL_VARIANCE,
+        CALL,
+    )
+    with pytest.raises(ValueError, match="exceeds"):
+        strike_from_delta(FXDeltaConvention.PCT_FORWARD, TERMS, peak_delta * 1.05, TOTAL_VARIANCE, CALL)
+
+    # just BELOW the peak still resolves -- so the refusal is a real boundary and not a blanket one
+    resolved = strike_from_delta(
+        FXDeltaConvention.PCT_FORWARD, TERMS, peak_delta * 0.98, TOTAL_VARIANCE, CALL
+    )
+    assert math.isfinite(resolved) and resolved > 0.0
+
+
+def test_the_PREMIUM_ADJUSTED_PUT_delta_is_UNBOUNDED_so_a_unit_range_check_would_be_WRONG():
+    """The asymmetry between the two directions, which is why only the call needs a branch.
+
+    A premium-adjusted put's delta is `-(K/F) N(-d2)`, and as the strike grows `N(-d2) -> 1` while
+    `K/F -> infinity`: the delta is **monotone and unbounded**, so it inverts globally — but any
+    `|delta| <= 1` guard, which every other convention would satisfy, would reject perfectly real
+    quotes. Asserted because it is the kind of plausible-looking check a later tranche might add.
+    """
+    far = fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, TERMS.rate * 20.0, TOTAL_VARIANCE, PUT)
+    assert far < -10.0, far
+
+    # monotone: no branch needed, and the inverse resolves a delta beyond unit magnitude
+    previous = 0.0
+    for multiple in (1.0, 2.0, 5.0, 10.0, 20.0):
+        current = fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, TERMS.rate * multiple, TOTAL_VARIANCE, PUT)
+        assert current < previous, (multiple, current, previous)
+        previous = current
+    recovered = strike_from_delta(FXDeltaConvention.PCT_FORWARD, TERMS, -3.0, TOTAL_VARIANCE, PUT)
+    assert fx_delta(FXDeltaConvention.PCT_FORWARD, TERMS, recovered, TOTAL_VARIANCE, PUT) == pytest.approx(
+        -3.0, rel=1e-9
+    )
+
+    # the contrast that makes this a finding and not a curiosity: the PIPS put saturates at -1
+    pips_far = fx_delta(FXDeltaConvention.PIPS_FORWARD, TERMS, TERMS.rate * 20.0, TOTAL_VARIANCE, PUT)
+    assert pips_far == pytest.approx(-1.0, abs=1e-9), pips_far
