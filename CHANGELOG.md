@@ -6,6 +6,59 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.112.0] — 2026-12-12
+
+### T110 · The status-page fixture tree is built once, and the `slow` ceiling gets its margin back
+
+A `slow`-gate tranche, not a pricing one. **`verify.py slow` failed on `main` at T108's merge** —
+`tests/tooling/test_status.py` at **11.7s against the 10.0s ceiling on windows-latest** — and passed
+on T109's run. §9 calls that the state not to bank ("its headroom is not bankable"), so Cowork ruled
+the §9 remedy order rather than treating one borderline reading as noise.
+
+* **The lossless reduction (§9's first move).** `_fixture_tree` is ~20 small file creations and every
+  test rebuilt it: **13 builds per session**. The read-only base tree is now **session-scoped and
+  built once**, and the six tests that genuinely *add* a module to it take an isolated `mutable_tree`
+  instead — **7 builds, down from 13**. Lossless in §9's sense: identical trees, identical
+  assertions, nothing traded for the clock. All **45** pre-existing assertions are preserved
+  verbatim; the only new one is the guard below.
+* **The read-only premise is guarded, not assumed.** A shared mutable tree is precisely the
+  contamination this split risks, and a test that quietly added a module would corrupt every later
+  known-answer count *while the suite stayed green* — this file's own subject matter turned on
+  itself. So the session fixture captures a manifest at build and re-checks it at teardown. **Proved
+  to bite** rather than assumed: planting a write into a read-only test fails that test *and* errors
+  the session teardown.
+* **Safe here because `tests/tooling/` runs serial** (§9). A session-scoped shared tree under
+  `-n auto` workers would be a different question, and the comment says so.
+
+**A manual CI trigger, because the tier made this fix unmeasurable.** `slow` runs on `main` only, and
+that ruling is about what runs *automatically* — but it left a real gap: a change whose entire
+purpose is to move a Windows `slow` reading cannot be verified on its own PR, and §9 forbids settling
+it on a local re-time. Merging to find out would be the "green and hope" the charter exists to refuse.
+So `workflow_dispatch` runs the full tier by hand on any branch. **Neither tier changed** — a PR is
+still ubuntu + `--fast` + no `slow`; `main` is still the whole contract.
+
+**And `slow` now reports its margin, not only its breaches.** A pass/fail timing gate cannot answer
+*how much headroom is left* — which is exactly what §9's "its headroom is not bankable" requires you
+to know. No green run could have shown that `test_status.py` was sitting on the line at 11.7s/10.0s;
+it simply said `ok slow`. So the five slowest files print their time and their percentage of the
+ceiling on **every** run, pass or fail. It is a **report, never a second threshold** — the gate is
+still the ceiling alone.
+
+**Local timing is a deliberate non-claim.** Before and after both read **0.49–0.51s** on macOS across
+three runs each: the cost is Windows filesystem, so a local reading cannot show the gain *or* rule it
+out. The measurement that counts is in the PR body, taken on CI, both runners, per Cowork's condition.
+
+**Two hypotheses of mine that did not survive checking, recorded so they are not inherited**: that
+`survey()` re-walked the tree 7× per session, and that one call read 5,645 `.py` files. Both were
+artefacts of a probe passing the repo root where `survey` expects `src/pricebook`; the real tests
+survey `tmp_path` fixture trees. Neither is a finding, and the cause of the Windows cost remains
+attributed to filesystem bursts rather than proved.
+
+**Recorded as a watch, not a clause** (Cowork's ruling): the `slow` gate times a whole
+`pytest <file>` **subprocess**, so a tooling test's cost is Windows filesystem + interpreter startup,
+not the per-path Python loops the 10s ceiling was written to catch — a different cost class. One
+borderline reading does not earn a §9 clause; a second instance would.
+
 ## [0.111.0] — 2026-12-12
 
 ### T109 · FX1 — Garman–Kohlhagen, and the first product whose notional and premium differ
