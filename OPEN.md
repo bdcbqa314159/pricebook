@@ -22,6 +22,34 @@ Cowork's.)*
 
 ## Other open items
 
+### OI-11 · the `slow` gate's Windows ceiling bunches — a WATCH, not an instrument change (opened tranche 110, 2026-12-12)
+
+**Finding (T110, Code's dispatched CI runs, ruled by Cowork 0559).** `slow` is a fixed 10s per-file
+ceiling on a `pytest <file>` subprocess, and on Windows CI the runner varies **~20% run-to-run**: two
+dispatched runs of the *same code* read the top file at **8.7s / 87%** then **7.1s / 71%**. What is stable
+is the **bunching** — ten files inside a ~1.3× band (54–71% of the ceiling), no outlier. So T108's red was
+a symptom of a suite with little Windows headroom, not a single slow file, and `slow` will tip red there
+periodically as files grow, whichever crosses first.
+
+**Ruling: carry it as a watch; no instrument change now.** No current file is at variance-risk of a red
+(71% × ~1.2 ≈ 85%, under the ceiling), so there is nothing to fix yet; **raising** the ceiling banks
+headroom (§9 forbids) and does not address growth; a **relative** ceiling (per-file time ÷ a per-run speed
+proxy — the §9 paired-and-controlled principle applied to the gate itself) is the principled fix but is §6
+speculation until a real red forces it. The existing §9 remedy order (lossless reduction → ledgered
+exemption) plus **the margin report Code added** (the ten slowest with their ceiling share, printed every
+run — which operationalises "headroom is not bankable" by making the headroom visible) handles reds as they
+arise.
+
+**Removal / escalation trigger:** a `slow` red caused by **runner variance alone** — a file comfortably
+under the ceiling on a normal runner that tips red on a slow draw, which no lossless reduction can resolve
+because the file is not genuinely over budget. *That* is the fixed ceiling failing, and it is when the
+relative-ceiling fix earns its place (it is already §9-consistent, so it is a build, not a new ruling). A
+red from a file that is genuinely over budget is **not** this trigger — it takes the ordinary §9 remedy.
+
+*(Not counted by `verify.py debt` — no `NG-` prefix, not a suppression. `workflow_dispatch` on the full
+tier, also added at T110, is how a `slow`-targeted fix is CI-measured on its own branch; neither ruled tier
+— PR or `main` — changed.)*
+
 ### OI-10 · `tests/L4/test_three_halves.py` is `slow-test-exempt` — **CLOSED** (taken tranche 101, closed tranche 105, 2026-12-10)
 
 **Closed by lowering `_MAX_NONCENTRALITY` from `1e8` to `1e7`**, which was the ruled removal trigger
