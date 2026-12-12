@@ -247,8 +247,13 @@ def strike_from_delta(
     """
     omega = kind.omega
     if delta == 0.0 or math.copysign(1.0, delta) != math.copysign(1.0, omega):
+        # The direction is named from `omega`, not from `kind.name`: `OptionDirection` is a Protocol
+        # declaring `omega` and nothing else (§6 - it depends on the shared SHAPE, not on any one
+        # product's enum), so reading an enum member's name here would be reaching for something the
+        # contract does not promise. pyright said so; the fix is the message, not a suppression (§7).
+        direction = "call" if omega > 0.0 else "put"
         raise ValueError(
-            f"a {kind.name.lower()}'s {convention.value} delta has the sign of omega={omega:+.0f}, "
+            f"a {direction}'s {convention.value} delta has the sign of omega={omega:+.0f}, "
             f"so {delta} cannot be one of its deltas - check the sign convention of the quote"
         )
 
