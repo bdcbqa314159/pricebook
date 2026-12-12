@@ -21,6 +21,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # **A manual trigger, because the PR/`main` tier makes a `slow`-targeted fix unmeasurable before
+  # merge (tranche 110).** `slow` runs on `main` only, by Bernardo's ruling, and that ruling is
+  # about what runs *automatically* — but it leaves a real gap: a change whose whole purpose is to
+  # move a Windows `slow` reading cannot be verified on its own PR, and §9 forbids settling it on a
+  # local re-time ("for a numerically-heavy file, a LOCAL re-time is not the measurement — CI is").
+  # Merging to find out would be exactly the "report it green and hope" the charter exists to
+  # refuse. So the full tier can be run by hand on any branch. This changes neither tier: a PR still
+  # gets ubuntu + `--fast` + no `slow`, and `main` still gets the whole contract.
+  workflow_dispatch:
 
 # Supersede a branch's own in-flight run rather than letting both finish: a Windows job is 15-20
 # minutes, so two pushes in quick succession otherwise burn a runner on a commit nobody will look
@@ -42,7 +51,7 @@ jobs:
         # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
         # moves that class of defect from "caught before merge" to "caught on main, fix on a new
         # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"   # UTF-8 forced: the tree is cross-OS and encoding is not a per-file guess
@@ -87,7 +96,7 @@ jobs:
         # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
         # moves that class of defect from "caught before merge" to "caught on main, fix on a new
         # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -120,7 +129,7 @@ jobs:
     # wall-clock blew up, which is not something a PR needs to learn before merging. Running it on
     # every PR cost 3-5 minutes of Bernardo's wait for a signal that can safely arrive on `main`.
     # The trade is explicit: a timing regression is found after merge, and the fix is a new branch.
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +139,7 @@ jobs:
         # explicit and it is a real one — T42 and T44a were WINDOWS-ONLY `slow` failures, so this
         # moves that class of defect from "caught before merge" to "caught on main, fix on a new
         # branch". §9's cross-OS guarantee is unchanged for `main`; only the PR signal narrows.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
