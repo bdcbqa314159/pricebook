@@ -44,15 +44,23 @@ it simply said `ok slow`. So the five slowest files print their time and their p
 ceiling on **every** run, pass or fail. It is a **report, never a second threshold** — the gate is
 still the ceiling alone.
 
-**The report's first run found something bigger than the file it was built for, and it is a WATCH,
-not a fix.** On windows-latest **five** files sit between **78% and 87%** of the ceiling
-(`test_vix_quadrature` 8.7s, `test_collateralised_capstone` 8.1s, `test_collateral` 7.9s,
-`test_hw_bermudan` 7.8s, `test_mutation_sweep` 7.8s). So T108's red was a **symptom, not the
-disease**: the Windows suite is bunched just under the ceiling, and `slow` will keep tipping red
-there as files grow, whichever one goes first. Nothing is done about it in this tranche — it is a
-finding for Cowork to rule, and acting on it unasked would be the speculation §6 forbids. The report
-was widened from the five slowest to the **ten** slowest on the strength of this measurement, since a
-top-5 cannot show where a neighbourhood of five ends.
+**The report found something bigger than the file it was built for, and it is a WATCH, not a fix.**
+Two dispatched Windows runs of **the same code** (the only diff between them is this report's own
+width and a CHANGELOG line) read the top file at **8.7s / 87%** and then **7.1s / 71%** — so the
+absolute margin moves ~20% with the runner, which is §9's own across-window variance showing up
+inside the `slow` gate. What is stable is the **bunching**: ten files land within a ~1.3x band of
+each other (54–71% on the second run), so there is no single slow outlier to fix — the Windows suite
+as a whole sits under the ceiling with little room, and `slow` will keep tipping red there as files
+grow, whichever one goes first. A fixed 10s ceiling against a runner that varies that much is the
+real shape of T108's red. **Nothing is done about it here** — it is a finding for Cowork to rule, and
+acting on it unasked would be the speculation §6 forbids. The report was widened from five to **ten**
+on the strength of the first reading, since a top-5 could not show where a neighbourhood of five ends.
+
+**`test_status.py` is absent from the top ten on both runs**, so it is below **5.4s** (second run) and
+below **7.8s** (first) against a 10s ceiling, down from the **11.7s** that failed. Stated as a
+*threshold* reading, which is what §9 licenses from a single run — deliberately **not** as an effect
+size, since that would need the paired-and-controlled treatment and the 87%/71% spread above is
+exactly why.
 
 **Local timing is a deliberate non-claim.** Before and after both read **0.49–0.51s** on macOS across
 three runs each: the cost is Windows filesystem, so a local reading cannot show the gain *or* rule it
