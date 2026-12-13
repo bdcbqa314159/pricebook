@@ -79,7 +79,13 @@ Product-pull throughout — each tranche is a product worth having that drags in
   closed form (Clark §2.8); **FX put-call parity** `C − P = e^{−r_f T}S − e^{−r_d T}K` (requirement, all
   strikes); the **domestic/foreign symmetry** (the signature oracle); the `r_f → 0` reduction to equity Black
   with an `r_f ≠ 0` companion; and the two-measure derivation as an independent check. Premise: `r_d ≠ r_f`.
-- **FX2 — deltas and the delta↔strike map (Clark ch 3.1–3.3, 3.5).** The product-pull: a vol surface is quoted
+- **FX2 — deltas and the delta↔strike map (Clark ch 3.1–3.3, 3.5). DONE (T111, v0.113.0).** The five delta
+  conventions (pips/pct × spot/fwd, simple), the DNS strikes pinned by their defining identity *and* Clark's
+  worked numbers in both branches, and a delta→strike map that **names its branch** — the premium-adjusted
+  call delta peaks (0.726 at K/F 0.788) rather than inverting, so the market's falling branch is bracketed
+  with `premium_adjusted_peak_strike` as named surface and a refusal above it. L3. (The spec's "the
+  conversions invert" was a form-error for 2 of 5, caught at build — the §4 obligation-not-form lesson,
+  carried into FX3's recovery.) The product-pull: a vol surface is quoted
   in delta, so nothing downstream can consume it without converting a delta to a strike. The "law of many
   deltas" (pips/percentage, spot/forward, premium-adjusted, simple), the FX delta conventions, and the ATM
   conventions (ATMF, delta-neutral straddle). Oracles: each delta closed-form (§3.2); the **pips↔percentage
