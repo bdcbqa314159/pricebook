@@ -582,3 +582,16 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   **What would make it a clause:** a second live-silent-drift instance. The cheap guard meanwhile is to
   compare the copies' *behaviour* (not their text) before calling a duplication cosmetic — an
   AST-identical pair is cleanup, a pair that merely looks alike is a defect waiting to be found.
+
+- **`strike_from_delta`'s refusal names the wrong bound at extreme variance (deferred 0568, T112).** At a
+  few hundred vol points, FX2's `strike_from_delta` (`models/fx_delta.py`) refuses with *"delta exceeds what
+  this market can produce"* when the real cause is its `[F/1e6, F·1e6]` strike bracket being too narrow at
+  extreme total variance — the **answer is still a correct refusal** (no strike exists there for the quote),
+  but the **diagnosis names the wrong bound**. This is the refusal-oracle clause's shape (§4) one tranche
+  on — a refusal attributing itself to the wrong cause — in its *diagnosis-misattribution* variant (a first
+  of that variant; a watch, not a clause). **Not pulled:** no real market reaches that regime (extreme
+  variance), so fixing it now is §1/§6 speculation; and Code was right to raise it rather than silently
+  widen a prior tranche's load-bearing bracket (its FX2 refusal tests pin that bracket). **The fix when a
+  regime ever needs it:** either widen the bracket with its own RED, or distinguish the two refusal causes
+  (bracket-exhausted vs delta-genuinely-unreachable) so the diagnosis is right — a come-back-same-method
+  refinement. Oracle-able today; pulled when a product stresses extreme variance, which none does.

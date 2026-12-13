@@ -510,9 +510,18 @@ This is the delta-quoted-smile content that distinguishes FX from the equity/com
 built, and the first non-equity analytic greek set the coverage map (re-audit #12) flags as the thinnest
 side of 1.0.
 
-**Status `in-hand`** (held, title/copyright + ch 2–3 TOC confirmed from the source 2026-12-06); flips to
-`worked-from` at the first FX tranche that cites it. The exotic zoo (barriers, first-/second-generation
-exotics) is `to_go_deeper`, pulled by interest.
+**Status `worked-from`** since **T109** (v0.111.0 — the GK vanilla cited ch 2; the `references` gate forced
+the flip). **T111** worked from ch 3.1–3.5 (the delta conventions), **T112** from ch 3.6–3.9 (the market
+smile). The exotic zoo (barriers, first-/second-generation exotics) is `to_go_deeper`, pulled by interest.
+
+**Source misprint logged (T112, the second the project has corrected after Brockhaus §6.1 at re-audit #8).**
+Clark's **eq (3.22)** prints the smile as `δ(x) = N(x/(σ₀√T))`, which is **incomplete** — both `-raw` and
+`-layout` carry it identically, so transcription-independence is powerless (the §4 misprint-in-source case).
+The correct reading **centres δ at the ATM strike** (δ measured from its ATM value), forced by condition
+**(3.17)** (`σ_X(K_ATM) = σ_ATM`) with `σ₀ = exp(c₀)`, and *proven* by Clark's own printed `c₀ = −1.701005`,
+which is `ln(0.1825) = ln(σ_ATM)` to six decimals — true only under the centred reading (the printed form
+gives 22.19% at the ATM strike against a printed 18.25%). A **requirement** ruled the reading, not taste —
+§4's requirement-oracle doing exactly its job on a source the dual-rendering rule cannot reach.
 
 ### `WYSTUP-2006-FX` — `in-hand`
 
@@ -527,11 +536,18 @@ formulas (confirm they render the *same* object before treating one as the other
 different-order-approximation hazard). Chs 2–5 (structured products, practical pricing, hedge
 accounting, FX markets) are `to_go_deeper`, pulled by interest.
 
-**Status `worked-from`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06;
-flipped at tranche 109, the first FX tranche, which built and oracled ch 2's Garman–Kohlhagen and the
-covered-interest forward against it). The `references` gate forced the flip rather than a reading
-catching it — the §7 argument for gating a discipline instead of restating it, now on its third
-instance.
+**Status `in-hand`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06); flips to
+`worked-from` at the first tranche that cites it — **nothing has been built against Wystup yet**; the FX
+arc has worked from `CLARK-2011-FX` throughout.
+
+*(This paragraph carried a false `worked-from` claim from T109 to T112 — see the `CLARK-2011-FX` entry's
+misprint log for the tranche that found it. The T109 edit meant to flip **Clark's** status line and matched
+**this** one instead, because the two entries' status text was near-identical; the `count == 1` assertion
+that was supposed to guard it passed precisely **because** it matched the wrong entry uniquely. Invisible to
+`verify.py references`, which keys on the header status — `in-hand` here, and correct — and never the prose
+body: the `JAECKEL-2002` self-contradiction shape §7 already records, re-created in the opposite direction.
+A citation status is load-bearing under §5 and §7, so a body claiming a source was built and oracled against
+when it never was is a provenance defect, not a typo.)*
 
 ---
 
