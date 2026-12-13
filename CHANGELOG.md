@@ -96,6 +96,16 @@ but the **diagnosis names the wrong bound**, which is the refusal-oracle clause'
 later. No market reaches that regime; raised for Cowork to rule rather than silently widening a prior
 tranche's bracket.
 
+**And a provenance defect of mine, found at this tranche's step 4 and fixed here.** T109's edit meant to
+flip **`CLARK-2011-FX`**'s status paragraph and matched **`WYSTUP-2006-FX`**'s instead — the two entries'
+status text was near-identical, and the `count == 1` assertion meant to guard the edit passed *precisely
+because* it matched the wrong entry uniquely. From T109 to T112 the register therefore claimed Wystup had
+been "built and oracled against", when **nothing has ever been built against it**. Invisible to
+`verify.py references`, which keys on the **header** status (`in-hand` there, and correct) and never the
+prose body — the `JAECKEL-2002` self-contradiction §7 already records, re-created in the opposite
+direction. A citation status is load-bearing under §5 and §7, so this is a provenance defect rather than a
+typo. Restored, with the cause recorded in the entry itself.
+
 Floor 3733 → **3747**.
 
 ## [0.113.0] — 2026-12-12
