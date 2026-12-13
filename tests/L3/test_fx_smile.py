@@ -144,7 +144,11 @@ def test_the_RECOVERED_SMILE_reproduces_CLARKS_TABLE_3_5_strikes_and_volatilitie
 
     assert smile.volatility(CLARK_K_25C) == pytest.approx(CLARK_VOL_25C, abs=1e-4)
     assert smile.volatility(CLARK_K_25P) == pytest.approx(CLARK_VOL_25P, abs=1e-4)
-    assert smile.volatility(CLARK_K_ATM) == pytest.approx(ATM_VOL, abs=1e-6)
+    # Condition (3.17) is EXACT at the smile's own ATM strike (the centring makes it `exp(c0)`);
+    # Clark's printed 1.3620 is rounded to the pip, so the claim there is a table-resolution one.
+    assert smile.volatility(smile.atm_strike) == pytest.approx(ATM_VOL, rel=1e-12)
+    assert smile.atm_strike == pytest.approx(CLARK_K_ATM, abs=5e-5)
+    assert smile.volatility(CLARK_K_ATM) == pytest.approx(ATM_VOL, abs=1e-5)
     # and at the MARKET-strangle strikes, which the smile must also price (Table 3.5's other two rows)
     assert smile.volatility(CLARK_K_25C_MS) == pytest.approx(CLARK_VOL_AT_25C_MS, abs=1e-4)
     assert smile.volatility(CLARK_K_25P_MS) == pytest.approx(CLARK_VOL_AT_25P_MS, abs=1e-4)
@@ -322,15 +326,23 @@ def test_an_UNRECOVERABLE_quote_is_REFUSED_and_the_refusal_names_WHICH_bound():
     (the smile cannot exist at all), and a market strangle the family cannot reprice **within the
     band** (no root). They are different diagnoses and a caller needs to tell them apart.
     """
+    # A risk reversal so large that NO admissible smile strangle keeps both wings positive. The
+    # boundary is measured, not guessed: with an 18.25% ATM vol the wings vanish once |RR|/2 exceeds
+    # the vol itself, and the refusal fires when that pushes the floor past the search ceiling.
     with pytest.raises(ValueError, match="non-positive"):
         recover_smile(
-            FXSmileQuotes(atm_volatility=ATM_VOL, risk_reversal=-1.20, market_strangle=MARKET_STRANGLE),
+            FXSmileQuotes(atm_volatility=ATM_VOL, risk_reversal=-1.50, market_strangle=MARKET_STRANGLE),
             TERMS, YEARS, CONVENTION,
         )
 
+    # A market strangle no smile of this family can reprice. The threshold is **measured**, not
+    # invented: sweeping the quote, a root still exists at 40 vol points and is gone by 60, because
+    # the mismatch stays negative across the whole admissible band. Deliberately not an absurd
+    # value - at a few hundred vol points FX2's strike map refuses first, with a *different*
+    # diagnosis (see the tranche's findings), which would make this oracle test the wrong guard.
     with pytest.raises(ValueError, match="reprice"):
         recover_smile(
-            FXSmileQuotes(atm_volatility=ATM_VOL, risk_reversal=RISK_REVERSAL, market_strangle=5.0),
+            FXSmileQuotes(atm_volatility=ATM_VOL, risk_reversal=RISK_REVERSAL, market_strangle=0.60),
             TERMS, YEARS, CONVENTION,
         )
 
@@ -340,7 +352,11 @@ def test_an_UNRECOVERABLE_quote_is_REFUSED_and_the_refusal_names_WHICH_bound():
         FXSmileQuotes(atm_volatility=ATM_VOL, risk_reversal=-0.06, market_strangle=MARKET_STRANGLE),
         TERMS, YEARS, CONVENTION,
     )
-    assert wide.volatility(CLARK_K_ATM) == pytest.approx(ATM_VOL, abs=1e-6)
+    # Condition (3.17) at the smile's OWN ATM strike, which is the exact claim. Asserting it at
+    # Clark's printed 1.3620 instead would be asserting it 6e-6 away from that strike, and this
+    # smile's curvature (a 6% risk reversal) moves the vol by ~1e-6 over that gap -- so the rounded
+    # strike is the wrong place to make an exactness claim, however well it reads.
+    assert wide.volatility(wide.atm_strike) == pytest.approx(ATM_VOL, rel=1e-12)
 
 
 def test_the_QUOTES_refuse_a_NON_POSITIVE_ATM_vol_at_construction():
