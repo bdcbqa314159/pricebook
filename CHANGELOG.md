@@ -6,6 +6,108 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.114.0] — 2026-12-13
+
+### T112 · FX3 — the market smile, and a source misprint that only a requirement could catch
+
+The FX arc's heart: the market does not quote a volatility per strike, it quotes **three numbers per
+tenor** — the ATM vol, a 25-delta risk reversal and a 25-delta *market strangle* — and FX3 recovers a
+smile from them so any struck option can be priced off what the market said. FX2 built the
+delta↔strike map; this is what it exists for. `models/fx_smile.py`, L3 (a model-free calibration that
+reprices through `black_price` directly — had it inverted the GK *engine* it would be L4 by §2's
+engine-inversion rule).
+
+**The distinction the tranche turns on (Clark §3.6 vs §3.7).** The **market strangle** is a *price*
+convention: one quoted vol fixes two strikes and a strangle **price**. The **smile strangle** `σ_SS`
+is the vol the recovered smile must carry so that, at the smile's **own** 25-delta strikes, it
+reprices that price. Different objects — measured here at **0.950% vs 0.9471%** — and Clark states
+they coincide only when `RR = 0`, which is asserted as the companion so the separation is shown to be
+caused by the skew and not by an artefact.
+
+**The finding: Clark's (3.22) is incomplete, both renderings carry it identically, and only a
+requirement could rule it.** The printed form is `δ(x) = N(x / (σ₀√T))`. Both `-raw` and `-layout`
+reproduce it exactly, so §4's transcription-independence is powerless — the misprint-in-the-source
+case the charter names. But condition **(3.17)** requires `σ_X(K_ATM) = σ_ATM`, and the same paragraph
+sets `σ₀ = exp(c₀)`, so that identity holds **only if δ vanishes at the ATM strike**. The reading is
+therefore `δ(x) = N(x/(σ₀√T)) − N(x_ATM/(σ₀√T))` — the simple delta measured **from its ATM value**.
+
+The proof is the source's own arithmetic: Clark's printed `c₀ = −1.701005` **is** `ln(0.1825) =
+ln(σ_ATM)` to six decimals, which is true only under the centred reading. Under the form as printed,
+the same coefficients return **22.19%** at the ATM strike against a printed 18.25%, and no coefficient
+triple reproduces Table 3.5 at all. The ruling was reached by *fitting* each candidate reading against
+the printed table — `c₂` is invariant under any δ-shift (so every reading recovered Clark's
+`+0.800801`), which makes the shift the only free parameter, and solving for it gave **0.46338**
+against `δ(K_ATM) = 0.46364`.
+
+**Clark's worked example is reproduced end to end** (§3.6.1, §3.9.1, Tables 3.5 and 3.6) — the
+non-telescoping anchor:
+
+| | recovered | Clark |
+|---|---|---|
+| `c₀, c₁, c₂` | −1.701005, +0.050144, +0.800113 | −1.701005, +0.050131, +0.800801 |
+| `K_25P` / `K_25C` | 1.2034 / 1.5410 | 1.2034 / 1.5410 |
+| `σ_25P` / `σ_25C` | 19.497% / 18.897% | 19.50% / 18.90% |
+| σ at the MS strikes | 19.475% / 18.924% | 19.48% / 18.92% |
+| strangle reprice | 0.078634 | 0.078630 / 0.078637 |
+
+The market-strangle strikes (1.2050 / 1.5449) and the ATM strike (1.3620) come out of **FX2's**
+`strike_from_delta` and `dns_strike` exactly, against a worked example FX2 never saw — so this is a
+cross-tranche oracle on last tranche as much as on this one. The domestic discount factor was backed
+out of **every** cell of Table 3.6 independently (five strikes × four vol scenarios all agreeing on
+0.97104–0.97105) and matches the USD 1Y factor §3.5.5 quotes for a different pair.
+
+**The recovery is simpler than §3.7.1's nested optimiser, faithfully.** Given `σ_SS`, conditions
+(3.17)/(3.19)/(3.20) determine the three smile volatilities outright and (3.14) gives their strikes,
+so three points and three coefficients is an **exact** 2×2 solve — the inner least-squares collapses
+and only the outer root-find remains. The conditions are satisfied by construction rather than
+minimised.
+
+**Where the recovery is well-defined — the obligation Cowork specced, answered by measurement.** The
+spec allowed for a market strangle repriceable by *more than one* smile; it is not. The reprice
+mismatch is **monotone increasing** in `σ_SS`, so where a root exists it is unique — which is what
+licenses a plain bracketed solve, and `strangle_reprice_mismatch` is **named, reachable surface** so a
+test can evaluate the monotonicity claim (the FX2 `premium_adjusted_peak_strike` precedent). But
+monotonicity holds only while the wings are a material fraction of the ATM vol: swept on Clark's
+quote it rises from about `σ_SS = −12%` and then **turns**, reading `+2.39` at `−16%` against
+`−7.9e-03` at zero, because collapsing wing vols make the quadratic wildly convex and extrapolate
+enormous volatilities at the market-strangle strikes. So the floor keeps both wings at **half the ATM
+vol** — measured, not tidy — which still admits `σ_SS = 0`, the degenerate quote's exact root. Two
+refusals, each naming its bound: a risk reversal leaving **no admissible smile**, and a market
+strangle **no smile of this family can reprice** (measured threshold: a root still exists at 40 vol
+points and is gone by 60).
+
+**Mutation sweep: applied 11/11, killed 11, survived 0**, no single-killers. Reverting (3.22) to
+Clark's form *exactly as printed* dies to 5 tests; centring on the forward instead of the ATM strike —
+the tempting near-miss — dies to 4; breaking (3.17) by 10bp dies to 7; taking the market-strangle
+price at the ATM vol, which is the convention's whole content, dies to 7.
+
+**Two corrections of my own, kept in the record.** `FXSmile` first carried a bare `forward` on the
+reasoning that "a volatility curve does not discount" — true of `volatility()`, false of
+`strike_at_delta()`, since Clark (3.14) asks for the strike whose delta is 25 *in the quoted
+convention* and a pips **spot** delta carries the foreign discount factor; dropping it silently
+answered the forward-delta question and returned 1.5498 where Clark prints 1.5410. And an exactness
+claim was being made at Clark's printed `K_ATM = 1.3620`, which is rounded to the pip: (3.17) is exact
+at the smile's **own** ATM strike, and 6e-6 away a skewed smile has already moved by ~1e-6.
+
+**One finding raised, not fixed (FX2's refusal diagnosis).** At a few hundred vol points FX2's
+`strike_from_delta` refuses with *"delta exceeds what this market can produce"* when the real cause is
+that its `[F/1e6, F·1e6]` bracket is too narrow at extreme variance — the answer is still a refusal,
+but the **diagnosis names the wrong bound**, which is the refusal-oracle clause's own shape one tranche
+later. No market reaches that regime; raised for Cowork to rule rather than silently widening a prior
+tranche's bracket.
+
+**And a provenance defect of mine, found at this tranche's step 4 and fixed here.** T109's edit meant to
+flip **`CLARK-2011-FX`**'s status paragraph and matched **`WYSTUP-2006-FX`**'s instead — the two entries'
+status text was near-identical, and the `count == 1` assertion meant to guard the edit passed *precisely
+because* it matched the wrong entry uniquely. From T109 to T112 the register therefore claimed Wystup had
+been "built and oracled against", when **nothing has ever been built against it**. Invisible to
+`verify.py references`, which keys on the **header** status (`in-hand` there, and correct) and never the
+prose body — the `JAECKEL-2002` self-contradiction §7 already records, re-created in the opposite
+direction. A citation status is load-bearing under §5 and §7, so this is a provenance defect rather than a
+typo. Restored, with the cause recorded in the entry itself.
+
+Floor 3733 → **3747**.
+
 ## [0.113.0] — 2026-12-12
 
 ### T111 · FX2 — the five deltas, and a delta→strike map that has to name its branch
