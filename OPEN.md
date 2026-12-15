@@ -31,20 +31,38 @@ is the **bunching** — ten files inside a ~1.3× band (54–71% of the ceiling)
 a symptom of a suite with little Windows headroom, not a single slow file, and `slow` will tip red there
 periodically as files grow, whichever crosses first.
 
-**Ruling: carry it as a watch; no instrument change now.** No current file is at variance-risk of a red
-(71% × ~1.2 ≈ 85%, under the ceiling), so there is nothing to fix yet; **raising** the ceiling banks
-headroom (§9 forbids) and does not address growth; a **relative** ceiling (per-file time ÷ a per-run speed
-proxy — the §9 paired-and-controlled principle applied to the gate itself) is the principled fix but is §6
-speculation until a real red forces it. The existing §9 remedy order (lossless reduction → ledgered
-exemption) plus **the margin report Code added** (the ten slowest with their ceiling share, printed every
-run — which operationalises "headroom is not bankable" by making the headroom visible) handles reds as they
-arise.
+**Ruling (0559): carry it as a watch; no instrument change — on the grounds that nothing was at
+variance-risk (71% × ~1.2 ≈ 85%, under the ceiling).** **That grounds is now FALSE by measurement, revised
+0571 (T112).** The founding number was the *lowest* of a range the margin report has since filled out:
+`test_vix_quadrature.py` (nothing to do with FX) read **87%** then **71%** (same code, T110 dispatched),
+then **88%** (T111 `main`), then **93%** (T112 `main`) — a **71–93%** span across five readings of one
+file, and `93% × 1.3 ≈ 112%` is past the ceiling, with `test_collateralised_capstone.py` right behind at
+**91%**. The §8 "characterise severity by sweeping the domain, not one measurement" rule applied to this
+entry's own founding number — exactly what the report did to it. **So the top files ARE at variance-risk; a
+red is one bad runner-draw away, not a hypothesis.**
 
-**Removal / escalation trigger:** a `slow` red caused by **runner variance alone** — a file comfortably
-under the ceiling on a normal runner that tips red on a slow draw, which no lossless reduction can resolve
-because the file is not genuinely over budget. *That* is the fixed ceiling failing, and it is when the
-relative-ceiling fix earns its place (it is already §9-consistent, so it is a build, not a new ruling). A
-red from a file that is genuinely over budget is **not** this trigger — it takes the ordinary §9 remedy.
+**Revised ruling (0571): apply the §9 remedy order NOW, do not wait for the red.** The margin report lets
+us act on a *predictable* red, which is what "headroom is not bankable" is for. The order is unchanged —
+**lossless reduction first** (the T110 pattern, CI-measured for real margin on both runners), on
+`test_vix_quadrature.py` and `test_collateralised_capstone.py`; if a file is at its numerical floor with no
+lossless reduction (T107 already optimised the VIX quadrature 8.98×, so this is live), take a ledgered
+`slow-test-exempt` with a profiled trigger, **or** escalate to the **relative ceiling**. The relative
+ceiling (per-file time ÷ a per-run speed proxy) removes the runner-variance confound at the root and is
+§9-consistent (the paired-and-controlled principle on the gate itself) — but it is a §9 **instrument
+change** with a real tradeoff (it catches a relative outlier but not suite-wide bloat, so it wants a
+generous absolute cap beside it), so **its design is Bernardo's to confirm (§9)** when a reduction cannot
+hold a top file under the ceiling with margin. **The margin report Code added** (the ten slowest with their
+ceiling share, every run) is what makes this predictable rather than reactive.
+
+**Escalation trigger — PREDICTIVE, revised 0571.** The original trigger waited for an actual red ("a file
+comfortably under the ceiling on a normal runner that tips red on a slow draw"). The margin report makes
+that wait unnecessary: at the measured ~1.3× Windows variance, any file **reading above ~78% of the
+ceiling** can tip red on the next bad draw, so a reading above that band is the signal to act — reduce the
+file (the §9 order), do not wait for the red. The top two files (93%, 91%) have **already crossed it**, so
+the trigger is tripped now and the remediation above is live. The **relative-ceiling** build earns its
+place only if a lossless reduction cannot hold a top file under the ceiling with margin (the file is at its
+numerical floor) — then it is Bernardo's §9 design call, not a new correctness ruling. A file genuinely
+over budget always takes the ordinary §9 remedy regardless of this trigger.
 
 *(Not counted by `verify.py debt` — no `NG-` prefix, not a suppression. `workflow_dispatch` on the full
 tier, also added at T110, is how a `slow`-targeted fix is CI-measured on its own branch; neither ruled tier
