@@ -72,7 +72,7 @@ jobs:
       - run: python verify.py fields       # <=5 dataclass fields; wide types exempt EXPLICITLY
       - run: python verify.py debt         # suppressions == ledger entries; no silent debt
       - run: python verify.py provenance   # every module names its source AND its oracle
-      - run: python verify.py references   # a cited key is held AND built against
+      - run: python verify.py references   # a cited key is held AND built against; body Status == header
       - run: python verify.py version      # __version__ == the top CHANGELOG entry
       - run: python verify.py gates        # this charter's gate list == the invocations below
       - run: python verify.py conventions  # the register's ids are unique and its citations resolve

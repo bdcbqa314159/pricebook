@@ -386,7 +386,7 @@ STOCK = ROOT / "_stock"
 #: while the other 1,708 tests in the layer cost twelve seconds between them.
 HEAVY_TESTS = ("tests/L4/test_timer_option.py",)
 
-TEST_FLOOR = 3747
+TEST_FLOOR = 3752
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",
@@ -472,6 +472,55 @@ def reference_statuses(text: str) -> dict[str, str]:
     return {key: status for key, status in _REFERENCE_HEADER.findall(text)}
 
 
+#: A body's own status declaration - `**Status `worked-from`**` - which is a *structured* element and
+#: not narrative, which is what makes checking it falsifiable. Measured before building (the locators
+#: precedent): 13 of 19 entries carry one, 6 carry none **by structure rather than by exception**, and
+#: no case is ambiguous - so the rule "where a declaration exists it must agree with the header" needs
+#: no exemption list, unlike the τ=1 guard rightly declined at T37 (§9's can't-fail shape).
+_REFERENCE_BODY_STATUS = re.compile(r"\*\*Status `([a-z\-]+)`\*\*")
+
+
+def body_reference_statuses(text: str) -> dict[str, str]:
+    """`{key: status}` from each entry's **body** declaration, where it has one.
+
+    **The original gate's fence was "headers only, never the prose body", and that reasoning was
+    right about narrative and wrong about this.** A gate that parsed prose could not be falsified -
+    still true - but ``**Status `X`**`` is a declaration, not prose, and leaving it unchecked let the
+    shape drift five times: `JAECKEL-2002` (§7's precedent, caught only because 18 citers forced the
+    header), `CLARK-2011-FX` and `GATHERAL-2006` and `LICHTERS-2015` (bodies stale behind a flipped
+    header), and `WYSTUP-2006-FX` (a body falsely claiming `worked-from` and "built and oracled
+    against", for a source nothing has ever been built against). §5 and §7 make a citation status
+    load-bearing, so a body contradicting its header is a provenance defect, not a formatting one.
+
+    Only the **first** declaration in an entry is read: a later `Worked from at TNN:` history line is
+    a different thing and is deliberately out of scope.
+    """
+    statuses: dict[str, str] = {}
+    for block in text.split("\n### `")[1:]:
+        header = re.match(r"([A-Z0-9\-]+)` \u2014 `([a-z\-]+)`", block)
+        if header is None:
+            continue
+        declared = _REFERENCE_BODY_STATUS.search(block)
+        if declared is not None:
+            statuses[header.group(1)] = declared.group(1)
+    return statuses
+
+
+def check_body_statuses(header: dict[str, str], body: dict[str, str]) -> list[str]:
+    """Every body declaration must agree with its header. Absence is not a violation.
+
+    The header is the side reality corrects - citations force it (`check_reference_statuses`) - so a
+    disagreement is reported as the body being wrong, which it was in all five real instances.
+    """
+    return [
+        f"docs/references.md: `{key}`'s body says `{declared}` but its header says "
+        f"`{header.get(key)}` - a citation status is load-bearing (\u00a75, \u00a77), so the body "
+        "cannot contradict the header the citations force"
+        for key, declared in sorted(body.items())
+        if header.get(key) != declared
+    ]
+
+
 def cited_reference_keys() -> dict[str, list[str]]:
     """`{key: [citing module, ...]}` from every `src/` module's `source:` field.
 
@@ -540,10 +589,13 @@ def references() -> list[str]:
     register = ROOT / "docs" / "references.md"
     if not register.is_file():
         return [f"{register.relative_to(ROOT)} is missing"]
-    statuses = reference_statuses(_read(register))
+    text = _read(register)
+    statuses = reference_statuses(text)
     if not statuses:
         return ["docs/references.md: no `### `KEY` \u2014 `status`` headers parsed"]
-    return check_reference_statuses(statuses, cited_reference_keys())
+    return check_reference_statuses(statuses, cited_reference_keys()) + check_body_statuses(
+        statuses, body_reference_statuses(text)
+    )
 
 def provenance() -> list[str]:
     """Every landed module carries the 4-line provenance header, AND every `stock:` path RESOLVES.

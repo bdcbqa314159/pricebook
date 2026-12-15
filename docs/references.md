@@ -404,7 +404,11 @@ Candidate map (ruled per-tranche at build; the arc plan is `docs/gatheral_vol_su
 | 5 | **SV + jumps / Bates** — the jump term in the characteristic function | extends the Heston Fourier pricer (T33), reduces to it at zero jump intensity |
 | 4, 6, 8–10 | Heston-Nandi, default risk (Merton jump-to-ruin), skew dynamics, barriers, cliquets | `to_go_deeper`; some re-tread (ch 6 vs T35) or MC-exotic (ch 9–10) |
 
-**Status `in-hand`** (held, TOC + the SVI section ch 3 and the Lee asymptotics ch 3/7 read, 2026-11-16);
+**Status `worked-from`** (held, TOC + the SVI section ch 3 and the Lee asymptotics ch 3/7 read,
+2026-11-16; **built and oracled against since** — ch 5's SVJ/Bates model, ch 11's volatility swap, and the
+SVI parameterisation, five citing modules). *(The body said `in-hand` while the header said `worked-from`
+from the first build until tranche 113, when the body/header gate's first run caught it; the reading that
+pronounced the register clean did not.)*
 flips to `worked-from` at the first build (T46, the SVI surface). The full butterfly/no-arbitrage SVI
 conditions in their rigorous form are Gatheral–Jacquier (2014), which the 2006 text may not carry — ruled
 at T46's build whether the density-non-negativity requirement oracle suffices or that paper must be
@@ -442,7 +446,11 @@ Candidate map (ruled per-tranche at build; the arc plan is `docs/modern_discount
 | 6, 12, 13.3, 14, 5.6 | hedge accounting, FX/equity RFE, Dodgson–Kainth, initial margin | `to_go_deeper` |
 | backtesting (+ the held backtesting paper) | exposure-model backtesting | **`out_of_method` candidate** — statistical/historical validation, no closed-form oracle |
 
-**Status `in-hand`** (held, TOC + ch 1–3 read, 2026-11-18); flips to `worked-from` at the first build (T54).
+**Status `worked-from`** (held, TOC + ch 1–3 read, 2026-11-18; the flip was due "at the first build
+(T54)" and T54/T55 built the OIS/CSA discounting against it — six citing modules). *(The body kept
+predicting a flip that had already happened, from T54 until tranche 113, when the body/header gate's first
+run caught it — the same shape as `MCINERNEY-ZASTAWNIAK`'s body promising `worked-from` "until T10 lands"
+sixteen tranches after T10 landed, which is one of the five drifts that earned the original gate.)*
 
 ---
 
