@@ -22,6 +22,25 @@ Cowork's.)*
 
 ## Other open items
 
+### OI-12 · `tests/L4/test_vix_quadrature.py` is `slow-test-exempt` — OPEN (taken tranche 113, 2026-12-16)
+
+**Taken because no lossless reduction remains without trading an oracle (Code's measurement, T113; ruled by
+Cowork 0573).** The file reads **70–93%** of the 10s ceiling across six Windows readings — variance on an
+*unchanged* file (the T113 70% is the bottom of that range, not an improvement), so at the ~1.3× runner
+variance a reading can tip red. But both expensive quantities are already module-scoped (T74/T75), T107
+took the incomplete-gamma recurrence **8.98×**, and the one remaining hot computation — the `HIGH_NC`
+future behind **F-9.5's** second killer — is computed once. There is nothing left to reduce that does not
+gut an oracle, and **§9 says an honest exemption beats a gamed green or a trimmed oracle.** So the file is
+exempt from the `slow` ceiling, recorded here, `slow` passing without it for this file.
+
+**Removal trigger — a PROFILED optimisation of the `HIGH_NC` path** (a cheaper ncx2/quadrature evaluation,
+or a cheaper form of F-9.5's second-killer oracle), **not a guessed one** — the removal-trigger preamble
+applies: a trigger is a hypothesis, so profile the file before executing it (OI-8 is the cautionary case —
+its named trigger addressed the wrong 14% while 86% sat in the series). This is the **first** file to reach
+the floor-and-at-variance-risk state; the relative ceiling (OI-11) stays deferred because exempting one
+file is not yet whack-a-mole.
+
+
 ### OI-11 · the `slow` gate's Windows ceiling bunches — a WATCH, not an instrument change (opened tranche 110, 2026-12-12)
 
 **Finding (T110, Code's dispatched CI runs, ruled by Cowork 0559).** `slow` is a fixed 10s per-file
@@ -52,7 +71,11 @@ ceiling (per-file time ÷ a per-run speed proxy) removes the runner-variance con
 change** with a real tradeoff (it catches a relative outlier but not suite-wide bloat, so it wants a
 generous absolute cap beside it), so **its design is Bernardo's to confirm (§9)** when a reduction cannot
 hold a top file under the ceiling with margin. **The margin report Code added** (the ten slowest with their
-ceiling share, every run) is what makes this predictable rather than reactive.
+ceiling share, every run) is what makes this predictable rather than reactive. **Escalation condition
+sharpened 0573:** the first floor-and-at-variance-risk file (`test_vix_quadrature.py`, OI-12) is handled by
+a single `slow-test-exempt`, because exempting one file is not whack-a-mole; the relative ceiling earns its
+build when a **second** file reaches that state (no lossless reduction left *and* reading above the ~78%
+band), so exempting-each would be the pattern and the instrument change pays.
 
 **Escalation trigger — PREDICTIVE, revised 0571.** The original trigger waited for an actual red ("a file
 comfortably under the ceiling on a normal runner that tips red on a slow draw"). The margin report makes

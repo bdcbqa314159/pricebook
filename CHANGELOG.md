@@ -66,9 +66,19 @@ quantities are already module-scoped (T74/T75 applied this very pattern twice), 
 recurrence 8.98×, and the one remaining hot computation — the `HIGH_NC` future behind F-9.5's second
 killer — is computed **once**, so there is nothing to memoise. Its 70–93% span across six readings is
 runner variance on an unchanged file, and this tranche's 70% reading is the *bottom* of that range,
-not an improvement. Per OI-11 the remaining options are a ledgered exemption with a profiled trigger
-or escalation to the **relative ceiling**, and the latter is a §9 instrument change — **Bernardo's
-design call**, raised rather than taken.
+not an improvement. **Ruled (Cowork 0573) a `slow-test-exempt`, ledgered as
+OI-12**, on the measurement above: §9 is explicit that an honest exemption beats a gamed green or a
+trimmed oracle, and the alternative here was cutting F-9.5's second killer — the timing gate shrinking
+an oracle's power, with F-8.3 on record for what a single-killer hole costs. The removal trigger is a
+**profiled** optimisation of the `HIGH_NC` path, not a guessed one (OI-8 addressed the wrong 14% while
+86% sat in the series). **Not the relative ceiling:** this is the *first* file to reach the
+floor-and-at-risk state, and exempting one is not whack-a-mole — OI-11 was sharpened so the ceiling
+(Bernardo's §9 call) earns its build at the **second** such file, when exempting-each would be the
+pattern.
+
+One consequence worth naming: an exempt file leaves the margin report, so the instrument that made
+this risk visible no longer watches it. The ledger entry plus the §9 re-audit's register pass are the
+designed backstop, but OI-12's trigger has no automatic prompt.
 
 Floor 3747 → **3752**.
 
