@@ -172,12 +172,14 @@ the structural track repeats; FX deferred). Then **R4** (lifecycle / XVA-on-posi
 presentation break (README + bibliography + Pages) slots before R3.
 
 ## The 1.0 scorecard (proposed finish line — purpose, not module count)
-- [ ] **Represent** a position (trade / portfolio / pricing request)
-- [ ] **Value** a position against any provider's market data (mark-to-market)
-- [ ] **Risk** a position (greeks, scenario/stress, P&L attribution)
+- [x] **Represent** a position (trade / portfolio / pricing request) — R1, 4 of 4; FX proved it currency-general
+- [x] **Value** a position against any provider's market data (mark-to-market) — R1.4 `MtMReport`, across all asset classes
+- [x] **Risk** a position — the machinery: greeks (R2), scenario/stress **and** P&L attribution (R3), all built and proven
 - [x] **Provider-agnostic by design** (§0 — the library owns the representation; providers adapt into it)
-- [ ] **Desk-complete** (price + calibrate + greeks + risk) for the chosen asset classes
-- [ ] Statistical-oracle tier ruled (needed for VaR backtesting / time-series) — §4 extension, open
+- [ ] **Desk-complete** (price + calibrate + greeks + risk) for the chosen asset classes — **the open work**: greek *coverage* is equity-only today (FX in progress, FX4 next); the framework is general, the per-class greeks are pull-by-interest
+- [ ] Statistical-oracle tier ruled (needed for VaR backtesting / time-series) — §4 extension, open (R5)
+
+*(Scorecard refreshed 0575 to reflect R1–R3 merged; the fuller curated refresh is re-audit #13's (4) pass at the FX arc close.)*
 
 ## How this page stays honest
 Regenerated at each re-audit; mechanical rows tooling-emitted (proposed, so they cannot drift); judgement
