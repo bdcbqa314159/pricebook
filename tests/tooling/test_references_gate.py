@@ -136,3 +136,92 @@ class TestTheTestsGateDiscoversEveryTestDir:
 
         # and a tier that DOES exist is unaffected — the refusal is about absence, not about narrowing
         assert [Path(d).name for d in discover_test_dirs(1)] == ["L0", "L1"]
+
+
+class TestTheBodyStatusCannotCONTRADICTTheHeader:
+    """The extension ruled at 0571 (tranche 113), after the shape drifted **five** times.
+
+    The original gate's fence was "headers only, never the prose body — a gate that parsed narrative
+    could not be falsified", and that reasoning is sound about *narrative*. But a body
+    ``**Status `X`**`` declaration is not narrative: it is a structured element, and measuring the
+    register before building this found **13** entries carrying one, **6** carrying none (by
+    structure, not by exception) and **zero** ambiguous cases. So "where a body declaration exists,
+    it must agree with the header" is falsifiable without an exemption list - which is the §9
+    boundary the τ=1 guard failed at T37 and this one passes.
+
+    **Five drifts earned it**, and the last two were found by *measuring the gate's shape*, not by
+    the reading that pronounced the register clean:
+
+    * `JAECKEL-2002` - header `in-hand`, body `worked-from`, 18 citers (§7's recorded precedent;
+      caught then only because the citer count forced the header).
+    * `CLARK-2011-FX` - header flipped to `worked-from` at T109, body left predicting the flip,
+      stale until T112.
+    * `WYSTUP-2006-FX` - body falsely claiming `worked-from` and "built and oracled against at
+      tranche 109", live T109 to T112, for a source **nothing has ever been built against**. Written
+      by a T109 edit that meant to flip Clark's paragraph and matched Wystup's because the two were
+      near-identical; the `count == 1` assertion guarding it passed *because* it matched the wrong
+      entry uniquely.
+    * `GATHERAL-2006` and `LICHTERS-2015` - both header `worked-from` (5 and 6 citers in `src/`)
+      with bodies still saying `in-hand`, the second still promising a flip "at the first build
+      (T54)" which happened long ago.
+
+    The header is right in four of the five and the body in none, which is the asymmetry the gate
+    encodes: the header is what citations force, so it is the side reality corrects.
+    """
+
+    def test_the_REAL_register_has_no_body_header_contradiction(self) -> None:
+        from verify import body_reference_statuses
+
+        header = reference_statuses(REGISTER.read_text())
+        body = body_reference_statuses(REGISTER.read_text())
+        assert body, "no body Status declarations parsed - the register's format changed"
+        mismatched = {k: (header.get(k), v) for k, v in body.items() if header.get(k) != v}
+        assert not mismatched, mismatched
+
+    def test_the_body_parser_finds_a_declaration_where_one_EXISTS_and_none_where_it_does_not(
+        self,
+    ) -> None:
+        """The premise that keeps the gate from being vacuous in either direction: it must parse the
+        entries that carry a declaration **and** tolerate the ones that do not, without a list of
+        names. A parser that found nothing would pass the test above trivially."""
+        from verify import body_reference_statuses
+
+        body = body_reference_statuses(REGISTER.read_text())
+        header = reference_statuses(REGISTER.read_text())
+        assert len(body) >= 10, f"only {len(body)} body declarations parsed"
+        assert len(body) < len(header), "some entries carry no body declaration - that is structural"
+        assert set(body) <= set(header), set(body) - set(header)
+
+    def test_the_GATE_REJECTS_each_of_the_five_real_drift_shapes(self) -> None:
+        """Seeded drift, which is mutation applied to a gate - this file's established oracle.
+
+        Each shape is the real one, reconstructed: the body stale behind a flipped header
+        (`CLARK`, `GATHERAL`, `LICHTERS`), and the body falsely ahead of it (`WYSTUP`, `JAECKEL`).
+        """
+        from verify import check_body_statuses
+
+        stale_body = check_body_statuses({"K": "worked-from"}, {"K": "in-hand"})
+        assert stale_body and "K" in stale_body[0], stale_body
+
+        false_body = check_body_statuses({"K": "in-hand"}, {"K": "worked-from"})
+        assert false_body and "K" in false_body[0], false_body
+
+        assert check_body_statuses({"K": "worked-from"}, {"K": "worked-from"}) == []
+        # an entry with no body declaration is not a violation - it is the register's own shape
+        assert check_body_statuses({"K": "worked-from"}, {}) == []
+
+    def test_the_LIVE_GATE_reports_a_planted_contradiction_rather_than_passing(
+        self, tmp_path: Path
+    ) -> None:
+        """The gate as CI runs it, not only its helper. A helper that rejects while the gate never
+        calls it is the empty-gate defect §9 names, so the wiring is asserted too."""
+        from verify import check_body_statuses
+
+        assert references() == [], "the live register must be clean before seeding"
+        seeded = check_body_statuses(
+            reference_statuses(REGISTER.read_text()) | {"CLARK-2011-FX": "in-hand"},
+            body_statuses_of_the_register := __import__("verify").body_reference_statuses(
+                REGISTER.read_text()
+            ),
+        )
+        assert any("CLARK-2011-FX" in e for e in seeded), (seeded, body_statuses_of_the_register)

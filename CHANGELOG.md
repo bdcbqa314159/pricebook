@@ -6,6 +6,82 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.115.0] — 2026-12-15
+
+### T113 · The `slow` remediation OI-11 now demands, and the references gate learns to read the body
+
+A gates/tooling tranche on Cowork's 0571 rulings, taken before FX4 so another numerically-heavy greek
+file does not land on an already-tight Windows suite.
+
+#### The `references` gate now rejects a body Status that contradicts its header
+
+The original gate's fence was *"headers only, never the prose body — a gate that parsed narrative
+could not be falsified."* Right about narrative, wrong about this: a ``**Status `X`**`` declaration is
+a structured element, not prose. **Measured before building** (the `locators` precedent): **13** of 19
+entries carry one, **6** carry none *by structure rather than by exception*, and no case is ambiguous
+— so "where a declaration exists it must agree with the header" needs no exemption list, which is the
+§9 boundary the τ=1 guard failed at T37 and this one passes.
+
+**Five drifts earned it, and the last two were found by measuring the gate's shape — not by the
+reading that pronounced the register clean:**
+
+| key | defect |
+|---|---|
+| `JAECKEL-2002` | header `in-hand`, body `worked-from`, 18 citers (§7's recorded precedent) |
+| `CLARK-2011-FX` | body left predicting a flip that happened at T109; stale to T112 |
+| `WYSTUP-2006-FX` | body falsely claiming `worked-from` and "built and oracled against", T109→T112, for a source **nothing has ever been built against** |
+| `GATHERAL-2006` | header `worked-from` (5 citers), body still `in-hand` — **found by this gate's first run** |
+| `LICHTERS-2015` | header `worked-from` (6 citers), body still promising a flip "at the first build (T54)" — **found by this gate's first run** |
+
+The header is right in four of the five and the body in none, which is the asymmetry the gate
+encodes: citations force the header, so it is the side reality corrects. Both live drifts are fixed,
+each with its cause written into the entry. **No §9-list edit was needed** — the gate is the existing
+`references` gate extended in place, already listed and already wired, so the gate-liveness clause is
+satisfied without touching the charter.
+
+#### `slow`: one of the two at-risk files reduced losslessly, the other has nothing left
+
+OI-11's revised ruling is to apply the §9 remedy order **before** the predictable red. Two files were
+at variance-risk (93% and 91% of ceiling on windows-latest at the T112 merge).
+
+**`test_collateralised_capstone.py` — fixed.** A 4,000-path LGM exposure simulation costing ~107 ms
+was recomputed at **eight** call sites with identical inputs; it is now simulated **once**
+(`functools.cache`), which is §9's named lossless reduction — *memoise a repeated pricer* — applied
+where it was measured. Lossless for a stated reason: `PATHS` carries a fixed seed and every input is
+frozen, so the result is a pure function of them. Unlike T110's shared fixture **tree** there is no
+contamination hazard to guard — `SimulatedExposure` is frozen and its `times`/`values` are tuples —
+and that premise is **asserted** rather than assumed, including that the memo hands back *the same
+object* (a cache that recomputed and compared would be a slower no-op wearing a reduction's clothes).
+A tautological assertion was also dropped: re-running the un-memoised helper to "prove" the values
+match costs a whole simulation to check that a function equals itself.
+
+Local **2.74s → 2.00s (27%)**. On CI the file left the slowest **ten** entirely, from 9.1s. Stated
+**paired and controlled** per §9, because an effect size demands it: the untouched
+`test_vix_quadrature.py` read 9.3s then 7.0s across the two runs, so that runner was ~25% faster and
+the capstone would have read ~6.8s unchanged — against **<5.2s** measured, a real reduction of 24%+
+consistent with the local 27%.
+
+**`test_vix_quadrature.py` — no lossless reduction remains, and that is the finding.** Both expensive
+quantities are already module-scoped (T74/T75 applied this very pattern twice), T107 took the gamma
+recurrence 8.98×, and the one remaining hot computation — the `HIGH_NC` future behind F-9.5's second
+killer — is computed **once**, so there is nothing to memoise. Its 70–93% span across six readings is
+runner variance on an unchanged file, and this tranche's 70% reading is the *bottom* of that range,
+not an improvement. **Ruled (Cowork 0573) a `slow-test-exempt`, ledgered as
+OI-12**, on the measurement above: §9 is explicit that an honest exemption beats a gamed green or a
+trimmed oracle, and the alternative here was cutting F-9.5's second killer — the timing gate shrinking
+an oracle's power, with F-8.3 on record for what a single-killer hole costs. The removal trigger is a
+**profiled** optimisation of the `HIGH_NC` path, not a guessed one (OI-8 addressed the wrong 14% while
+86% sat in the series). **Not the relative ceiling:** this is the *first* file to reach the
+floor-and-at-risk state, and exempting one is not whack-a-mole — OI-11 was sharpened so the ceiling
+(Bernardo's §9 call) earns its build at the **second** such file, when exempting-each would be the
+pattern.
+
+One consequence worth naming: an exempt file leaves the margin report, so the instrument that made
+this risk visible no longer watches it. The ledger entry plus the §9 re-audit's register pass are the
+designed backstop, but OI-12's trigger has no automatic prompt.
+
+Floor 3747 → **3752**.
+
 ## [0.114.0] — 2026-12-13
 
 ### T112 · FX3 — the market smile, and a source misprint that only a requirement could catch

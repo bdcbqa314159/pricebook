@@ -14,6 +14,19 @@ The mathematics is in `engine/vix.py`'s docstring; the identity and the products
 `test_vix.py`.
 """
 
+# slow-test-exempt: this file is at its numerical floor, and §9 says an honest exemption beats a gamed
+# green or a trimmed oracle. Measured 70-93% of the 10s ceiling across six windows-latest readings --
+# variance on an UNCHANGED file, so at the ~1.3x runner spread a reading can tip red. Nothing lossless
+# remains: both expensive quantities are already module-scoped (`terminal_variance`,
+# `concentrated_future` -- T74/T75 applied that pattern twice), T107 took the incomplete-gamma
+# recurrence 8.98x, and the one remaining hot computation -- the `HIGH_NC` future behind F-9.5's second
+# killer -- is computed ONCE, so there is no repeat to memoise. The alternative was cutting that second
+# killer, which is the timing gate shrinking an oracle's power (§9), and F-8.3 is on record for what a
+# single-killer hole costs. Ledgered as OI-12 with a PROFILED removal trigger: a cheaper ncx2/quadrature
+# evaluation of the `HIGH_NC` path, or a cheaper form of F-9.5's killer -- profiled before executing,
+# since a trigger is a hypothesis (OI-8 addressed the wrong 14% while 86% sat in the series).
+
+
 
 
 import math

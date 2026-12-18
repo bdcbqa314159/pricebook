@@ -36,7 +36,9 @@ in single-curve mode the factor is identically `1`, so **one code path serves bo
 invariant holds by construction rather than by branch, exactly as it does in T55's pricer.
 """
 
+import functools
 import math
+from typing import Any
 from datetime import date, timedelta
 
 import pytest
@@ -139,6 +141,26 @@ def _exposure(market: MarketSnapshot, swap: InterestRateSwap | None = None):
     return swap_exposure_on_lgm(swap or _swap(), market, PARAMS, PATHS)
 
 
+@functools.cache
+def _default_exposure():
+    """The multi-curve exposure on the default swap, simulated **once** for the whole module.
+
+    **§9's named lossless reduction - "memoise a repeated pricer" - applied where it was measured.**
+    This 4,000-path LGM simulation costs ~107 ms and seven tests below asked for exactly it, which is
+    ~750 ms of this file's ~2,430 ms of own work. The file was reading **9.1s against a 10s ceiling**
+    on windows-latest (91%), and OI-11's revised ruling (0571) is to apply the remedy order before
+    the predictable red rather than after it.
+
+    **Lossless, and safe to share for a reason worth stating.** `PATHS` carries a fixed seed and
+    every input is frozen, so the result is a pure function of them - identical paths, identical
+    numbers, not an approximation traded for the clock. And unlike T110's shared fixture tree there
+    is no contamination hazard to guard: `SimulatedExposure` is frozen and its `values` and `times`
+    are **tuples**, so a test cannot mutate what the next one reads. The premise is asserted in
+    `test_the_shared_exposure_is_IMMUTABLE_so_sharing_it_cannot_contaminate` rather than assumed.
+    """
+    return _exposure(_multi_curve())
+
+
 def _cva(exposure, market: MarketSnapshot) -> float:
     return mc_exposure_cva(
         exposure, SURVIVAL, market.curves.discount(EUR), LGD, EUR
@@ -160,14 +182,14 @@ class TestThePremises:
     def test_the_exposure_grid_IS_the_margin_call_grid(self) -> None:
         """`collateralized_exposure` refuses any other grid, and a period straddling an exposure
         date would need a fixing the state does not carry."""
-        times = _exposure(_multi_curve()).times
+        times = _default_exposure().times
         spacings = [b - a for a, b in zip((0.0,) + times, times)]
         assert all(abs(s - MARGIN_PERIOD) < 1e-9 for s in spacings), spacings
 
     def test_the_marks_take_BOTH_signs(self) -> None:
         """The premise the threshold findings turn on: if every previous mark were positive, the
         one-way and two-way forms would agree and the whole distinction would be invisible."""
-        values = _exposure(_multi_curve()).values
+        values = _default_exposure().values
         flat = [v for row in values for v in row]
         assert min(flat) < 0.0 < max(flat), "the fixture must produce marks of both signs"
 
@@ -181,7 +203,7 @@ class TestTheThresholdReducesBOTHWays:
         )
 
     def test_a_ZERO_threshold_reproduces_T29s_gap_exactly(self) -> None:
-        exposure = _exposure(_multi_curve())
+        exposure = _default_exposure()
         with_threshold = collateralized_exposure(exposure, self._agreement(0.0))
         legacy = collateralized_exposure(
             exposure, CollateralAgreement(margin_period=MARGIN_PERIOD, initial_mark=0.0)
@@ -192,7 +214,7 @@ class TestTheThresholdReducesBOTHWays:
         """Why the two-way form is built: with `posted = max(V(t−δ) − H, 0)`, a negative previous
         mark posts zero instead of its (negative) value, so the gap is understated. Measured here
         rather than argued, on the paths this fixture actually produces."""
-        exposure = _exposure(_multi_curve())
+        exposure = _default_exposure()
         legacy = collateralized_exposure(
             exposure, CollateralAgreement(margin_period=MARGIN_PERIOD, initial_mark=0.0)
         )
@@ -229,7 +251,7 @@ class TestTheThresholdReducesBOTHWays:
     def test_the_two_way_balance_moves_the_EXPOSURE_not_just_the_helper(self) -> None:
         """The same discrimination end to end, so the helper's correctness is not the only guard:
         on paths whose previous mark is below `−H`, the one-way form would understate the gap."""
-        exposure = _exposure(_multi_curve())
+        exposure = _default_exposure()
         threshold = 50_000.0
         gaps = collateralized_exposure(exposure, self._agreement(threshold)).values
         differing = 0
@@ -243,7 +265,7 @@ class TestTheThresholdReducesBOTHWays:
         )
 
     def test_an_ENORMOUS_threshold_reproduces_the_uncollateralised_exposure(self) -> None:
-        exposure = _exposure(_multi_curve())
+        exposure = _default_exposure()
         huge = collateralized_exposure(exposure, self._agreement(1e12))
         for row, raw in zip(huge.values, exposure.values):
             for collateralised, uncollateralised in zip(row, raw):
@@ -253,7 +275,7 @@ class TestTheThresholdReducesBOTHWays:
         """T39: both reductions kill the threshold (one sets it to zero, the other to infinity), so
         a mechanic that did nothing would pass both. The exposure must be **monotone in `H`** and
         strictly between the endpoints for a real threshold."""
-        exposure = _exposure(_multi_curve())
+        exposure = _default_exposure()
         cvas = [
             _cva(collateralized_exposure(exposure, self._agreement(h)), _multi_curve())
             for h in (0.0, 25_000.0, 100_000.0, 400_000.0, 1e12)
@@ -425,3 +447,31 @@ class TestTheGuards:
         bare = MarketSnapshot(valuation_date=VAL, curves=CurveSet({}))
         with pytest.raises(KeyError):
             swap_exposure_on_lgm(_swap(), bare, PARAMS, PATHS)
+
+
+def test_the_shared_exposure_is_IMMUTABLE_so_sharing_it_cannot_contaminate() -> None:
+    """The premise `_default_exposure`'s memoisation rests on, asserted rather than assumed.
+
+    T110 shared a fixture **tree** and had to guard it with a teardown manifest, because a test
+    could write into it and silently corrupt every later known-answer check. This shares a
+    *value*, and the reason that needs no such guard is that the value is frozen all the way
+    down — so the claim is pinned here instead of being left to a comment.
+
+    The second half is the one that matters for the clock: the memo must return **the same object**,
+    not an equal one. A `cache` that recomputed and compared would be a slower no-op wearing a
+    reduction's clothes.
+    """
+    first, second = _default_exposure(), _default_exposure()
+    assert first is second, "the memo must hand back one object, or it has saved nothing"
+
+    assert isinstance(first.times, tuple) and isinstance(first.values, tuple)
+    assert all(isinstance(row, tuple) for row in first.values), "the rows are tuples too"
+    with pytest.raises((AttributeError, TypeError)):
+        mutable: Any = first
+        mutable.times = ()
+
+    # Deliberately NOT re-running the un-memoised helper to "prove" the values match: the memo's
+    # body *is* that call, so the comparison is a tautology that costs a whole 4,000-path simulation
+    # (§9 - drop a redundant assertion a stronger one implies). What makes the reduction lossless is
+    # the fixed seed plus frozen inputs, which is a property of `PATHS`, not something a re-run
+    # could establish.

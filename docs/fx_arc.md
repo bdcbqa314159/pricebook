@@ -93,7 +93,12 @@ Product-pull throughout — each tranche is a product worth having that drags in
   delta→strike→delta **round-trip** built from independent directions (non-telescoping self-consistency); the
   DNS/ATMF strikes closed-form. The first genuinely FX-specific content, no equity analogue — convention
   fixtures must separate adjusted from unadjusted (the degeneracy premise above).
-- **FX3 — the market smile: market strangle, smile strangle, risk reversal (Clark ch 3.6–3.7, 3.9–3.10).**
+- **FX3 — the market smile: market strangle, smile strangle, risk reversal (Clark ch 3.6–3.7, 3.9–3.10).
+  DONE (T112, v0.114.0).** The recovery from ATM/RR/market-strangle quotes, Clark's worked example reproduced
+  end to end, and the market/smile-strangle distinction pinned. The (3.22) misprint ruled by condition
+  (3.17) — the project's second source-misprint correction, logged in the register. Obligation-not-form paid
+  off: the recovery is uniquely solvable (monotone mismatch), floor set from the measured turn, not the full
+  positivity range. L3, `black_price` direct. The
   Recover the smile from the ATM/RR/BF quotes the market actually gives, so any struck FX option can be
   priced. The smile-strangle-from-market-strangle algorithm (§3.7.1 — the inversion) and a smile interpolation
   (polynomial-in-delta §3.9, and/or **SABR** §3.10 — reuse `models/smile.py` / the T71 smile models, a grepped
