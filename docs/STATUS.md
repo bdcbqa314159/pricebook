@@ -13,7 +13,7 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3752** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **12** whole-tree re-audits
+- **Verification:** **3766** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **12** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
@@ -25,6 +25,7 @@
 | commodity | 4 | — | — |
 | credit | 8 | — | `credit_valuation_adjustment`, `funding_valuation_adjustment`, `wrong_way_mc`, `wrong_way_risk` |
 | equity | 7 | 4 | `equity_cva`, `sensitivities` |
+| fx | 1 | 5 | `fx_greeks` |
 | inflation | 5 | — | — |
 | rates | 12 | — | `collateral`, `collateralised_capstone`, `mc_exposure` |
 | volatility | 7 | — | — |
@@ -74,7 +75,7 @@
 
 **Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
 
-**Unclassified engines (5):** `equity_vanilla_mc`, `fx_vanilla`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
+**Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- --8<-- [end:glance] -->
 <!-- generated:end -->
 
