@@ -312,7 +312,19 @@ def test_a_COMMODITY_leg_cannot_be_SHOCKED_in_its_own_factor_FINDING():
     from pricebook.risk import bumps
 
     factors = {name for name in vars(bumps) if name.endswith("_bump")}
-    assert factors == {"equity_spot_bump", "volatility_bump", "curve_bump", "valuation_date_bump"}, (
+    assert factors == {
+        "equity_spot_bump",
+        "volatility_bump",
+        "curve_bump",
+        "valuation_date_bump",
+        # Added by FX4 (tranche 114). **This tripwire fired exactly as designed** — its whole purpose
+        # is that a new bump forces this limit to be re-examined rather than quietly outgrown. It was
+        # re-examined: neither new bump moves a *commodity* spot, so the finding below is unchanged
+        # and the spread is still inert to its own underlyings. The two are recorded here so the next
+        # addition trips it again.
+        "fx_spot_bump",
+        "currency_curve_bump",
+    }, (
         f"the bump surface changed to {sorted(factors)} — if a commodity-spot bump was added, the "
         "spread's own cross-gamma is now shockable and R3.3's premise can finally be written"
     )

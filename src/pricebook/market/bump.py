@@ -29,6 +29,7 @@ from dataclasses import replace
 
 from datetime import date
 
+from pricebook.foundation.money import Currency, CurrencyPair
 from pricebook.market.curve import DiscountCurve
 from pricebook.market.curve_set import CurveSet
 from pricebook.market.equity import EquityAsset
@@ -115,6 +116,61 @@ def bumped_equity_spot(
     return replace(
         market,
         equities={**market.equities, asset: replace(underlying, spot=underlying.spot + size)},
+    )
+
+
+def bumped_fx_spot(market: MarketSnapshot, pair: CurrencyPair, size: float) -> MarketSnapshot:
+    """`market` with `pair`'s FX spot shifted by `size` — everything else identical.
+
+    The exact sibling of `bumped_equity_spot`, and separate from it for the reason §6 gives: an
+    equity spot and an FX spot are different market objects keyed differently (an asset vs a
+    currency pair), so merging them would couple two stores that share a word and not a shape.
+
+    Refuses an absent pair rather than no-op'ing, because a silent no-op reads downstream as a
+    **zero delta** — a number, and the wrong one (the `bumped_equity_spot` reasoning verbatim).
+    """
+    checked_shift(size, "an FX spot bump")
+    if pair not in market.fx_spots:
+        raise AssetNotInMarket(
+            f"no {pair.name} spot in the snapshot, so it cannot be bumped - a market-data "
+            "constructor handed a key it does not carry raises rather than returning an unbumped "
+            "market, which would read as a zero delta"
+        )
+    return replace(market, fx_spots={**market.fx_spots, pair: market.fx_spots[pair] + size})
+
+
+def bumped_currency_zero_rates(
+    market: MarketSnapshot, currency: Currency, shift: float
+) -> MarketSnapshot:
+    """`market` with **one currency's** curves shifted by `shift` — the others untouched.
+
+    **A sibling of `bumped_zero_rates`, not a parameter on it, and the reason is §6's DRY rule: they
+    are different ideas.** A parallel shift of *every* curve is one risk factor — the rate
+    environment moving together — and the existing function means exactly that, deliberately
+    including projection curves because "a parallel shift that moved discounting and not forwards is
+    not a parallel shift of anything". A **single-currency** shift is a different factor: it is the
+    FX rho, where the whole content is that the domestic and foreign curves move *independently*.
+    Folding one into the other behind a defaulted argument would make a function whose meaning
+    changes with its arguments, and the two will not diverge together.
+
+    Shape-preserving by the same delegation, and projection curves for that currency move with it —
+    for the same reason the parallel version moves them.
+    """
+    checked_shift(shift, "a curve shift")
+    curves = market.curves
+    return replace(
+        market,
+        curves=CurveSet(
+            {
+                key: (_shifted(curve, shift, key) if key.currency == currency else curve)
+                for key, curve in curves.curves.items()
+            },
+            survivals=curves.survivals,
+            projections={
+                key: (_shifted(curve, shift, key) if key.currency == currency else curve)
+                for key, curve in curves.projections.items()
+            },
+        ),
     )
 
 

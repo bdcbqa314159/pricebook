@@ -53,6 +53,7 @@ ASSET_CLASSES: dict[str, str] = {
     "realized_variance_option": "volatility", "vix": "volatility",
     "three_halves": "volatility", "time_changed_levy": "volatility", "timer_option": "volatility",
     "equity_vanilla": "equity", "heston_fourier": "equity", "heston_mc": "equity",
+    "fx_vanilla": "fx",
     "bates_fourier": "equity", "local_vol_mc": "equity", "equity_rate_hybrid": "equity",
     "hybrid_mc": "equity",
     "inflation": "inflation", "yoy": "inflation", "jy_calibration": "inflation",
@@ -143,6 +144,7 @@ RISK_MODULES: dict[str, str] = {
     "wrong_way_risk": "credit",
     "wrong_way_mc": "credit",
     "equity_cva": "equity",
+    "fx_greeks": "fx",
     "mc_exposure": "rates",
     "collateral": "rates",
     "collateralised_capstone": "rates",
@@ -156,7 +158,14 @@ RISK_MODULES: dict[str, str] = {
 #: there too. The generator contradicted a claim both surfaces had accepted, on its first run
 #: against the real tree. The column is still near-empty; it is near-empty by **four** functions
 #: over two payoffs, not three over one.
-GREEK_PREFIXES: dict[str, str] = {"black_mc_": "equity", "digital_mc_": "equity"}
+GREEK_PREFIXES: dict[str, str] = {
+    "black_mc_": "equity",
+    "digital_mc_": "equity",
+    # FX4 (tranche 114): the first NON-EQUITY greek prefix, and the coverage-map gap the FX arc
+    # exists to close -- until now every asset class but equity showed "--" in the Greek fns column,
+    # however general the framework underneath was.
+    "fx_vanilla_": "fx",
+}
 
 
 @dataclass(frozen=True)

@@ -256,6 +256,96 @@ def test_the_TWO_RHOS_ARE_DISTINCT_NUMBERS_from_INDEPENDENT_curve_bumps():
         assert differenced == pytest.approx(rho, rel=1e-6), currency.code
 
 
+def test_the_single_currency_bump_also_discriminates_on_PROJECTION_curves():
+    """The **input-population** premise (§4 / T33b), and it was a real hole until asserted.
+
+    `bumped_currency_zero_rates` filters by currency in two places — the discount curves and the
+    projection curves — and the first sweep of this tranche found the projection branch **surviving**
+    a mutation that shifted every currency's projections, because the fixture carried no projection
+    curves at all. A guard whose discriminating input never appears in the test population is
+    untested however carefully it is written (the T30 count-the-copies shape in its newer, population
+    form), so the fixture now supplies one projection curve per currency and the oracle asserts the
+    same discrimination the discount curves get.
+
+    Projections are shifted *with* their currency rather than left behind, for the reason
+    `bumped_zero_rates` gives: a shift that moved discounting and not forwards is not a shift of
+    anything.
+    """
+    from pricebook.foundation.tenor import Tenor
+    from pricebook.market.curve_set import ProjectionKey
+
+    six_month = Tenor(months=6)
+    usd_projection = DiscountCurve.flat(VAL, RATE_DOMESTIC + 0.002, DC)
+    eur_projection = DiscountCurve.flat(VAL, RATE_FOREIGN + 0.002, DC)
+    market = MarketSnapshot(
+        valuation_date=VAL,
+        curves=CurveSet(
+            {
+                CurveKey(CurveRole.DISCOUNT, USD): DiscountCurve.flat(VAL, RATE_DOMESTIC, DC),
+                CurveKey(CurveRole.DISCOUNT, EUR): DiscountCurve.flat(VAL, RATE_FOREIGN, DC),
+            },
+            projections={
+                ProjectionKey(USD, six_month): usd_projection,
+                ProjectionKey(EUR, six_month): eur_projection,
+            },
+        ),
+        fx_spots={PAIR: SPOT},
+    )
+    model = GarmanKohlhagenModel(market=market, volatility=VOL)
+    bumped = currency_curve_bump(USD)(model, 0.01).market.curves
+
+    assert bumped.projection(USD, six_month).df(EXPIRY) != pytest.approx(
+        usd_projection.df(EXPIRY), rel=1e-9
+    ), "the named currency's PROJECTION curve must move with its discount curve"
+    assert bumped.projection(EUR, six_month).df(EXPIRY) == pytest.approx(
+        eur_projection.df(EXPIRY), rel=1e-15
+    ), "the other currency's projection curve must not"
+
+
+
+def test_the_projection_discrimination_holds_in_the_MIRROR_direction_too():
+    """The **second independent killer** §9 prefers, and it had to be its own test rather than a
+    second assertion: the sweep left the projection hole dying to one *test*, and §9's concern is a
+    later test **deletion** — two assertions inside one function die together, so they are one killer.
+
+    Not a restatement of the direction above: a filter comparing against the wrong side, or one that
+    happened to work for the domestic currency only, passes the USD case and fails here. And no
+    price-level oracle can reach either direction, because the GK engine reads discount curves alone
+    — so a leaking projection bump never moves a price, which is exactly why this must be asserted
+    structurally rather than through a greek.
+    """
+    from pricebook.foundation.tenor import Tenor
+    from pricebook.market.curve_set import ProjectionKey
+
+    six_month = Tenor(months=6)
+    usd_projection = DiscountCurve.flat(VAL, RATE_DOMESTIC + 0.002, DC)
+    eur_projection = DiscountCurve.flat(VAL, RATE_FOREIGN + 0.002, DC)
+    model = GarmanKohlhagenModel(
+        market=MarketSnapshot(
+            valuation_date=VAL,
+            curves=CurveSet(
+                {
+                    CurveKey(CurveRole.DISCOUNT, USD): DiscountCurve.flat(VAL, RATE_DOMESTIC, DC),
+                    CurveKey(CurveRole.DISCOUNT, EUR): DiscountCurve.flat(VAL, RATE_FOREIGN, DC),
+                },
+                projections={
+                    ProjectionKey(USD, six_month): usd_projection,
+                    ProjectionKey(EUR, six_month): eur_projection,
+                },
+            ),
+            fx_spots={PAIR: SPOT},
+        ),
+        volatility=VOL,
+    )
+    mirrored = currency_curve_bump(EUR)(model, 0.01).market.curves
+    assert mirrored.projection(EUR, six_month).df(EXPIRY) != pytest.approx(
+        eur_projection.df(EXPIRY), rel=1e-9
+    ), "the named currency's projection must move"
+    assert mirrored.projection(USD, six_month).df(EXPIRY) == pytest.approx(
+        usd_projection.df(EXPIRY), rel=1e-15
+    ), "the other currency's projection must not"
+
+
 def test_a_SINGLE_CURRENCY_bump_LEAVES_THE_OTHER_CURVE_ALONE():
     """The premise the dual rho rests on, asserted rather than assumed: if `currency_curve_bump`
     shifted every curve — which the **existing** `curve_bump` deliberately does — the two rhos would
