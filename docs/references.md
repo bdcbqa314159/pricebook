@@ -515,8 +515,14 @@ domestic and a foreign rate); **ch 3, "Deltas and Market Conventions", is the ar
 of many deltas (pips/percentage, spot/forward, premium-adjusted), the FX delta conventions, market
 volatility surfaces, and the smile strangle / risk-reversal construction with its from-market algorithm.
 This is the delta-quoted-smile content that distinguishes FX from the equity/commodity smile we already
-built, and the first non-equity analytic greek set the coverage map (re-audit #12) flags as the thinnest
-side of 1.0.
+built.
+
+**Not the greeks source, despite the arc being the first non-equity greek set.** Clark ch 2 is model /
+derivation / valuation / digitals — **no greeks section**; Clark's only greeks material is **ch 10.7, "A
+Note on Multicurrency Greeks"** (deferred, not the arc's path). The **FX4 (T114) greek closed forms came
+from `WYSTUP-2006-FX` §1.2.3**, which carries them in the dual-rate `(r_d, r_f, τ, φ)` form — recorded here
+because the T114 spec mis-cited "Clark ch 2" for them (the §5/§10 read-before-asserting discipline at the
+source-content level: a held book can be cited for material it does not contain, found only by opening it).
 
 **Status `worked-from`** since **T109** (v0.111.0 — the GK vanilla cited ch 2; the `references` gate forced
 the flip). **T111** worked from ch 3.1–3.5 (the delta conventions), **T112** from ch 3.6–3.9 (the market
