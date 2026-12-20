@@ -515,8 +515,14 @@ domestic and a foreign rate); **ch 3, "Deltas and Market Conventions", is the ar
 of many deltas (pips/percentage, spot/forward, premium-adjusted), the FX delta conventions, market
 volatility surfaces, and the smile strangle / risk-reversal construction with its from-market algorithm.
 This is the delta-quoted-smile content that distinguishes FX from the equity/commodity smile we already
-built, and the first non-equity analytic greek set the coverage map (re-audit #12) flags as the thinnest
-side of 1.0.
+built.
+
+**Not the greeks source, despite the arc being the first non-equity greek set.** Clark ch 2 is model /
+derivation / valuation / digitals — **no greeks section**; Clark's only greeks material is **ch 10.7, "A
+Note on Multicurrency Greeks"** (deferred, not the arc's path). The **FX4 (T114) greek closed forms came
+from `WYSTUP-2006-FX` §1.2.3**, which carries them in the dual-rate `(r_d, r_f, τ, φ)` form — recorded here
+because the T114 spec mis-cited "Clark ch 2" for them (the §5/§10 read-before-asserting discipline at the
+source-content level: a held book can be cited for material it does not contain, found only by opening it).
 
 **Status `worked-from`** since **T109** (v0.111.0 — the GK vanilla cited ch 2; the `references` gate forced
 the flip). **T111** worked from ch 3.1–3.5 (the delta conventions), **T112** from ch 3.6–3.9 (the market
@@ -531,7 +537,7 @@ which is `ln(0.1825) = ln(σ_ATM)` to six decimals — true only under the centr
 gives 22.19% at the ATM strike against a printed 18.25%). A **requirement** ruled the reading, not taste —
 §4's requirement-oracle doing exactly its job on a source the dual-rendering rule cannot reach.
 
-### `WYSTUP-2006-FX` — `in-hand`
+### `WYSTUP-2006-FX` — `worked-from`
 
 Wystup, U., *FX Options and Structured Products*, Wiley Finance, 2006. ISBN 978-0-470-01145-4. Held
 locally (gitignored — copyrighted; only this record is tracked).
@@ -544,18 +550,26 @@ formulas (confirm they render the *same* object before treating one as the other
 different-order-approximation hazard). Chs 2–5 (structured products, practical pricing, hedge
 accounting, FX markets) are `to_go_deeper`, pulled by interest.
 
-**Status `in-hand`** (held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06); flips to
-`worked-from` at the first tranche that cites it — **nothing has been built against Wystup yet**; the FX
-arc has worked from `CLARK-2011-FX` throughout.
+**Status `worked-from`** since **T114** (v0.116.0 — FX4's analytic greek set is built and oracled against
+**ch 1 §1.2.3** (the greeks, in the `(r_d, r_f, tau, phi)` dual-rate form) and **§1.2.4** (the identities,
+of which (1.29) `x·DF_f·n(d₊) = K·DF_d·n(d₋)` is the FX form of the identity that makes vega equal for a
+call and a put)). Held, title/copyright + ch 1 TOC confirmed from the source 2026-12-06.
 
-*(This paragraph carried a false `worked-from` claim from T109 to T112 — see the `CLARK-2011-FX` entry's
-misprint log for the tranche that found it. The T109 edit meant to flip **Clark's** status line and matched
-**this** one instead, because the two entries' status text was near-identical; the `count == 1` assertion
-that was supposed to guard it passed precisely **because** it matched the wrong entry uniquely. Invisible to
-`verify.py references`, which keys on the header status — `in-hand` here, and correct — and never the prose
-body: the `JAECKEL-2002` self-contradiction shape §7 already records, re-created in the opposite direction.
-A citation status is load-bearing under §5 and §7, so a body claiming a source was built and oracled against
-when it never was is a provenance defect, not a typo.)*
+**Why this source and not Clark for the greeks (T114).** The FX4 spec named `CLARK-2011-FX` ch 2, and
+**Clark ch 2 does not contain the greeks** — §§2.1–2.12 are the model, the derivation, the valuation of
+Europeans, the law of one price, the term structure, Breeden–Litzenberger and digitals, and that book's only
+greeks material is ch 10.7 ("A Note on Multicurrency Greeks"). This entry had already recorded that Wystup
+ch 1 "covers the greeks", so the register's own second FX source was the right one; the build was redirected
+to it and the spec corrected at step 4.
+
+*(Until T114 this paragraph carried a **false** `worked-from` claim, live T109→T112: the T109 edit meant to
+flip **Clark's** status line and matched **this** one instead, because the two entries' status text was
+near-identical, and the `count == 1` assertion meant to guard it passed precisely **because** it matched the
+wrong entry uniquely. It was invisible to `verify.py references`, which keyed on the header status —
+`in-hand` here, and correct — and never the prose body: the `JAECKEL-2002` self-contradiction §7 records,
+re-created in the opposite direction. Fixed at T112's step 4, and **T113 extended the gate to check
+body-against-header** so the shape cannot recur. The claim is now true rather than merely corrected, which
+is the better ending.)*
 
 ---
 

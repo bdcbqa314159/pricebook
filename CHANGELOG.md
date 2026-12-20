@@ -6,6 +6,85 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.116.0] — 2026-12-19
+
+### T114 · FX4 — the first non-equity analytic greek set, and the dual rho
+
+The tranche re-audit #12's coverage map named. Greeks were **equity-only** in `docs/STATUS.md` —
+every other asset class showed `—` in the Greek-fns column however general the framework underneath
+was — so 1.0's "risk a position *for the asset classes a desk trades*" was unmet on the greek axis.
+The generated table now reads `| fx | 1 | 5 | fx_greeks |`: **detected, not asserted.**
+
+`risk/fx_greeks.py` (L5): delta, gamma, vega, and the **two rhos**, each a closed form.
+
+**The structural claim, which is the point rather than the five formulas.** Every greek is oracled
+against `risk/finite_difference.py:finite_difference_greek` **reused with no modification at all** —
+same function, same `Bump` protocol, an FX product and a GK model passed straight in. That R2.1's
+machinery differences a **two-rate** instrument correctly is the proof R2's framework is not
+equity-shaped. The FD converges to the analytic greek at the measured second-order rate (error ratios
+in 3–5 over halved steps, the T25/R2 detector), and gamma honours T100's expansion-order regime
+separately.
+
+**The dual rho has no equity analogue, and it is the tranche's signature oracle.** `r_d` reaches the
+price by **discounting**; `r_f` reaches it by entering the **forward** through covered-interest
+parity. Two channels, two numbers — **opposite in sign** for a call (+0.643 and −0.747 per unit
+notional on this fixture) and distinct in magnitude, so a mutation returning one rho for both, or
+dropping the foreign one, dies. An option with a single rate cannot exhibit this, which is why no
+equity oracle could have tested it.
+
+**Two new bumps, and the §6 call was siblings rather than parameters** (`risk/bumps.py`,
+`market/bump.py`). `fx_spot_bump(pair)` mirrors `equity_spot_bump(asset)` exactly.
+`currency_curve_bump(currency)` is a **sibling of** `curve_bump`, not an argument on it: a parallel
+shift of *every* curve is one risk factor — the rate environment moving together, deliberately
+including projections because "a parallel shift that moved discounting and not forwards is not a
+parallel shift of anything" — while a single-currency shift is the FX rho, whose entire content is
+that the two curves move **independently**. Folding them together would give one function whose
+meaning changes with its arguments, for two factors that will not diverge together.
+
+**The source is `WYSTUP-2006-FX` ch 1, not Clark — a spec correction.** The spec named
+`CLARK-2011-FX` ch 2 for the greek closed forms and **Clark ch 2 does not contain them**: §§2.1–2.12
+are the model, the derivation, the valuation of Europeans, the law of one price, the term structure,
+Breeden–Litzenberger and digitals, and that book's only greeks material is ch 10.7 ("A Note on
+Multicurrency Greeks"). Wystup §1.2.3 carries every greek needed in exactly the `(r_d, r_f, τ, φ)`
+dual-rate form — which `docs/references.md` **already recorded** of it ("Ch 1 (FX Options) covers the
+greeks"), so the register's own second FX source was right all along. Transcribed from both
+renderings and reconciled: `-layout` mangles the `d±` definition into a garbled fraction while `-raw`
+gives it cleanly, and the greeks agreed verbatim, (1.21) and (1.22) included.
+
+**`WYSTUP-2006-FX` flips to `worked-from`, and the claim is now true rather than merely corrected.**
+That entry carried a **false** `worked-from` claim from T109 to T112 (my T109 edit matched the wrong
+entry's status paragraph); T112 corrected it to `in-hand` and T113 extended the gate to catch the
+shape. FX4 is its first real build, so the gate demanded the flip and the register is honest in both
+directions.
+
+**Requirement oracles.** Put–call parity **differentiated** on every greek — `Δ_C − Δ_P = N·DF_f`,
+gamma and vega direction-free, each rho's call-minus-put — derived from the finance, so they survive
+a transcription error. And **Wystup's identity (1.29)** `x·DF_f·n(d₊) = K·DF_d·n(d₋)`, the FX form of
+the identity that makes vega equal for a call and a put, pinned to 1e-14 — the arc has leaned on its
+equity cousin before (T34's hybrid finding turned on `F·n(d₊) = K·n(d₋)`).
+
+**A cross-tranche oracle on FX2.** The analytic `∂PV/∂S` must equal FX2's **pips-spot** `fx_delta` —
+two books (Wystup ch 1, Clark ch 3), two code paths, one quantity. It pins the convention the arc
+rests on: a spot delta carries the **foreign** discount factor, not a bare `N(d₊)`.
+
+**Mutation sweep: applied 9/9, killed 9, survived 0, no single-killers.** The first run left **one
+survivor** — the single-currency bump leaking across **projection** curves — because the fixture
+carried no projection curves at all: the T33b **input-population** degeneracy, where a guard's
+discriminating input never appears in the test population. Fixed by supplying one projection curve
+per currency, and since no price-level oracle can reach it (the GK engine reads discount curves
+alone, so a leaking projection bump never moves a price) it had to be asserted structurally. The fix
+then showed up as a **single-killer**, and splitting the mirror direction into its own test was what
+made it two: §9's concern is a later test **deletion**, and two assertions inside one function die
+together.
+
+**A tripwire from R3.3 fired exactly as designed.** `test_a_COMMODITY_leg_cannot_be_SHOCKED_in_its_own_factor_FINDING`
+pins the bump surface so that adding a bump *fails* and forces the limit to be re-examined rather
+than quietly outgrown. It failed; the limit was re-examined; neither new bump moves a *commodity*
+spot, so that finding is unchanged and the two new names are recorded so the next addition trips it
+again.
+
+Floor 3752 → **3766**.
+
 ## [0.115.0] — 2026-12-15
 
 ### T113 · The `slow` remediation OI-11 now demands, and the references gate learns to read the body

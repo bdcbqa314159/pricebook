@@ -28,9 +28,17 @@ from typing import Any, TypeVar, cast
 
 from datetime import timedelta
 
-from pricebook.market.bump import CurveNotBumpable, bumped_equity_spot, bumped_zero_rates, rolled_to
+from pricebook.market.bump import (
+    bumped_currency_zero_rates,
+    bumped_fx_spot,
+    CurveNotBumpable,
+    bumped_equity_spot,
+    bumped_zero_rates,
+    rolled_to,
+)
 from pricebook.foundation.perturbation import checked_shift
 from pricebook.foundation.results import PricingFailure
+from pricebook.foundation.money import Currency, CurrencyPair
 from pricebook.market.equity import EquityAsset
 from pricebook.market.snapshot import MarketSnapshot
 
@@ -86,6 +94,40 @@ def equity_spot_bump(asset: EquityAsset) -> Callable[[object, float], object]:
     def bump(model: object, size: float) -> object:
         market = _market_of(model, "its spot")
         return _rebuilt(model, market=bumped_equity_spot(market, asset, size))
+
+    return bump
+
+
+def fx_spot_bump(pair: CurrencyPair) -> Callable[[object, float], object]:
+    """A bump of `pair`'s FX spot, reaching through the model's own market (§3 invariant 2).
+
+    The exact shape of `equity_spot_bump` — a factory parameterised by the key, because the bump
+    needs to name *which* spot and the `Bump` protocol takes only `(model, size)`.
+    """
+
+    def bump(model: object, size: float) -> object:
+        market = _market_of(model, "its FX spot")
+        return _rebuilt(model, market=bumped_fx_spot(market, pair, size))
+
+    return bump
+
+
+def currency_curve_bump(currency: Currency) -> Callable[[object, float], object]:
+    """A shift of **one currency's** curves, leaving every other currency untouched.
+
+    **The FX rho's bump, and a sibling of `curve_bump` rather than an argument on it (§6).** The
+    parallel `curve_bump` moves every curve together — one risk factor, the rate environment. This
+    moves one, and the entire content of the dual rho is that the domestic and foreign curves move
+    **independently**: `r_d` reaches the price by discounting while `r_f` reaches it through the
+    covered-interest forward. Folding the two behind a defaulted argument would give one function
+    whose meaning changes with its arguments, for two factors that will not diverge together.
+
+    An equity option has one rate and so one rho, which is why nothing before FX4 needed this.
+    """
+
+    def bump(model: object, size: float) -> object:
+        market = _market_of(model, "its curves")
+        return _rebuilt(model, market=bumped_currency_zero_rates(market, currency, size))
 
     return bump
 
