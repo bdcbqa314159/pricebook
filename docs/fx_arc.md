@@ -106,7 +106,12 @@ Product-pull throughout — each tranche is a product worth having that drags in
   (non-telescoping); the RR/BF decomposition (RR skews, BF convexifies — each its own companion); the
   zero-RR/zero-BF → flat-smile → GK reduction with a skewing/convexifying companion. This is where FX's smile
   departs from the equity/commodity smile: delta-space and convention-dependent.
-- **FX4 — the first non-equity analytic greek set (Clark ch 3.2 greeks-in-terms-of-deltas).** Risk an FX
+- **FX4 — the first non-equity analytic greek set. DONE (T114, v0.116.0).** Delta/gamma/vega/theta and the
+  **dual rho** (domestic +0.643 / foreign −0.747 — opposite sign, distinct magnitude), with R2.1's
+  `finite_difference_greek` reused **unmodified** as the FD companion (the proof R2's framework is
+  currency-general) and the coverage map now showing an fx greek row. Greek closed forms from **Wystup
+  §1.2.3** (the spec mis-cited Clark ch 2, which has no greeks — logged in the register). `currency_curve_bump`
+  a §6 sibling of `curve_bump`. vanna/volga deferred to FX5. Risk an FX
   option: FX delta/gamma/vega and the **two rhos** (domestic and foreign), plus vanna/volga for the smile.
   The coverage-map tranche — it fills the `STATUS.md` non-equity greek gap. Oracles: the **R2.1 generic FD
   greek** (`risk/finite_difference.py` — reused unchanged, which is the currency-general test of R2's
