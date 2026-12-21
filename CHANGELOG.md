@@ -6,6 +6,67 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.117.0] — 2026-12-21
+
+### T115 · FX5 — the capstone: an FX book priced, risked and stressed, composing R1–R3 with no new code
+
+The FX arc's close, and the first full **"serve an FX desk"** demonstration: a `Position` across two
+currency pairs, priced (FX1's GK engine, one leg read off FX3's recovered smile), risked (FX4's greeks
+reaching through R2's bumps) and stressed (R3's scenario/P&L), aggregated on R1's report shape.
+
+**It composes; it builds nothing — and that is the result, not a shortcut.** The spec allowed the
+capstone to *pull* an analytic FX vanna if the joint-move explain needed one. It does not:
+`risk/attribution.py` computes every term by **finite differencing** (`_cross_difference` differences
+`book_greek`, which itself bumps and reprices), so the spot×vol cross term is live on an FX book with
+**no new pricing code at all**. That is a stronger statement of the arc's thesis than pulling a greek
+would have been — R1, R2 and R3 are currency-general *as built* — and vanna/volga stay deferred,
+which is what §6 requires of a capability nothing present consumes.
+
+**The correctness anchor is the residual's convergence rate.** A second-order explain of a joint
+spot×vol move leaves an `O(shock³)` residual, so halving the shocks cuts it by about eight — measured
+in 6–11 across three halvings — and that only holds if the **cross term is present and correct**. The
+consistency identity (terms + residual = the realised reprice) telescopes by construction and is the
+guard, not the anchor. T100's regime is honoured: steps held at `1e-4` while shocks fall 0.04 → 0.01,
+so `shock ≫ step` throughout and the rate measures truncation rather than FD noise.
+
+**The reachable-factor question was settled before the oracles (the R3.3 lesson).** The bump surface
+reaches the FX spot, each currency curve independently (FX4's two-rho bump), the scalar GK vol and the
+valuation date. It does **not** reach a smile-surface shock — the FX analogue of R3.3's commodity-spot
+gap — so that is recorded in `to_go_deeper` rather than claimed. The struck-off-smile leg is still a
+real book member under stress (its forward and moneyness move with the spot and curve shocks); it
+simply is not shocked in its own wings.
+
+**A representation constraint found at build, and the spec asked for something it cannot have.** The
+spec called for a book across **≥2 currency pairs**. An FX option pays in its pair's **quote** currency
+(FX1), and `Position` refuses to net unlike currencies (R1's ruling — "dollars and euros added
+together" is the defect that guard exists to prevent). So a USD-reporting book can hold EURUSD and
+GBPUSD but **not** USDJPY, which pays yen: a genuinely multi-pair FX book is multi-pair *within one
+payout currency*, and a true cross-payout book needs cross-currency netting, which §0 does not model.
+The book was rebuilt on EURUSD + GBPUSD and the constraint written into the fixture.
+
+**Mutation sweep: applied 6/6, killed 6, survived 0, no single-killers.** The capstone adds no `src`,
+so the selection probed whether its oracles have power over the **composition** it exercises — a
+capstone whose tests cannot kill these proves nothing. The cross term zeroed dies to 5 tests (2 of
+them FX5's own), the cross term missing a shock factor to 4, the second-order term's half to 7, and
+the single-currency bump collapsing to a parallel shift to 4.
+
+**And the sweep found a real gap in the capstone's own claim.** The invariant-6 bypass in
+`risk/fx_greeks.py` died to **one** test, none of them FX5's: the capstone's settled-trade oracle
+reached the **engine's** guard (attribution bumps and reprices) while the **greek layer** has a guard
+of its own that FX5 never touched. A capstone claiming a settled trade contributes nothing to the
+*risk* has to mean both paths — and this family has already shipped three defects (T40/T42/T44b),
+which is exactly when §9 prefers a second independent killer. Closed by asserting all five greeks are
+zero on the settled leg.
+
+**Two errors of mine, both instructive.** The first book held a USDJPY leg in a USD book, which
+`Position` correctly refused — the constraint above. The second is worse and worth naming: I guarded
+the attribution results with `assert not isinstance(x, PricingResult)` where the value should be an
+`Attribution`, and **that passes for a `PricingFailure` too** — so my own guard masked the refusal
+and reported the failures as attribute errors three layers down. A guard must name the type that
+signals *failure*, not negate the one that signals success.
+
+Floor 3766 → **3775**.
+
 ## [0.116.0] — 2026-12-19
 
 ### T114 · FX4 — the first non-equity analytic greek set, and the dual rho
