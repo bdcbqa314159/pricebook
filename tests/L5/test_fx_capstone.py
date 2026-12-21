@@ -41,6 +41,13 @@ from pricebook.products.pricing_request import PricingRequest
 from pricebook.products.trade import Trade, TradeDirection
 from pricebook.risk.attribution import Axis, attribute
 from pricebook.risk.bumps import currency_curve_bump, fx_spot_bump, volatility_bump
+from pricebook.risk.fx_greeks import (
+    fx_vanilla_delta,
+    fx_vanilla_gamma,
+    fx_vanilla_rho_domestic,
+    fx_vanilla_rho_foreign,
+    fx_vanilla_vega,
+)
 from pricebook.risk.scenario import scenario_pnl
 from pricebook.risk.scenario_report import scenario_report
 
@@ -316,6 +323,17 @@ def test_a_SETTLED_trade_contributes_ZERO_to_every_term_and_the_residual():
     assert attribution.realised == 0.0
     assert attribution.residual == 0.0
     assert all(value == 0.0 for value in attribution.terms.values()), attribution.terms
+
+    # **And through the GREEK layer, not only the scenario path** — the sweep showed the capstone's
+    # settled oracle reached the *engine's* invariant-6 guard (attribution bumps and reprices) while
+    # `risk/fx_greeks.py` has a guard of its own that FX5 never touched, leaving it to a single
+    # FX4 test. A capstone claiming a settled trade contributes nothing to the *risk* has to mean
+    # both paths, and this family has already shipped three defects (T40/T42/T44b), which is exactly
+    # when §9 prefers a second independent killer.
+    settled_model = GarmanKohlhagenModel(market=_market(), volatility=ATM_VOL)
+    for greek in (fx_vanilla_delta, fx_vanilla_gamma, fx_vanilla_vega,
+                  fx_vanilla_rho_domestic, fx_vanilla_rho_foreign):
+        assert greek(SETTLED, settled_model) == 0.0, greek.__name__
 
     # the premise: live, that same deep-ITM leg would dominate the book
     live = price(
