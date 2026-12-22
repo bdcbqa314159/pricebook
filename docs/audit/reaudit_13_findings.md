@@ -51,6 +51,152 @@ runs it, a `0`-survivors read only against a full applied count with per-mutant 
   equity, commodity and FX — confirm no divergence crept in (the F-11.1/F-12.2 drifted-duplicate shape).
 - **`FXSmile`/`fx_delta`/`fx_greeks` vs their equity analogues** — any accidental duplication.
 
+### (1) MEASURED — Code, the FX-arc sweep
+
+**The harness, because two guards earned their keep before a single verdict was read.** Run from a
+`git worktree` at `main` (§9 independence) — *not* `git archive`, whose missing `.git` collapsed the
+tracked-file gates at an earlier re-audit — with `PYTHONPATH` on the worktree's `src`. That second
+point is load-bearing: the venv's editable install otherwise resolves `pricebook` to the **main
+repo's** `src`, so every mutation would have been applied to a tree the interpreter never read. It was
+**verified by mutating a worktree file and confirming it bites** (7 failures, then a clean restore)
+before the sweep ran.
+
+Two things the instrument caught that care did not:
+* **The verified-baseline guard refused the first run.** The test list named `tests/L2`, which **does
+  not exist** (F-12.8, re-audit #12 — the absent tier the `tests` gate was taught to refuse rather
+  than silently skip). pytest collected nothing, exit 4, and the guard stopped the sweep instead of
+  scoring ten mutants against an empty baseline. A false clean sheet avoided by the instrument.
+* **Line numbers are now resolved by CONTENT, not typed.** Every mutation names a fragment and the
+  harness finds its line, so a stale number cannot silently mis-target — the failure mode that cost
+  an "applied 12/13" at T111 and a "9/9 → 5/6" at T115.
+
+**Result: applied 10/10, killed 10, survived 0 — and no single-killers (minimum 2).**
+
+| mutation | killers |
+|---|---|
+| FX1-b: the premium currency is the BASE — breaks the measure symmetry | **20** |
+| FX1-a: the CIP forward INVERTED (domestic/foreign swapped) — the arc's signature defect | **17** |
+| FX3-a: (3.22) reverted to the PRINTED uncentred form — the source-misprint correction undone | 5 |
+| FX3-b: the smile centred on the FORWARD instead of the ATM strike | 5 |
+| FX4-a: the DOMESTIC rho discounts with the foreign factor — the dual rho conflated | 5 |
+| T33b-a: the single-currency bump leaks across DISCOUNT curves | 4 |
+| FX2-a: the premium-adjusted branch boundary is the FORWARD, not the peak | 3 |
+| I6-a: the FX ENGINE's invariant-6 guard bypassed | 3 |
+| I6-b: the FX GREEK LAYER's invariant-6 guard bypassed (FX5's catch) | 2 |
+| T33b-b: the single-currency bump leaks across PROJECTION curves | 2 |
+
+**F-13.7 — the (3.22) source-misprint correction is protected, which was the specific worry.** Cowork
+scoped it because "a later refactor can silently revert" a correction to a printed formula: reverting
+δ to Clark's uncentred form dies to **5** tests and centring on the forward instead of the ATM strike
+dies to **5**. The correction is defended from both the obvious revert and the plausible near-miss.
+**No action.**
+
+**F-13.8 — FX5's in-tranche hardening holds, and neither invariant-6 path is a single-killer.** The
+greek-layer guard dies to 2 and the engine guard to 3, which is the proactive tenth-shape run extended
+to the FX surface (scope item 2) returning clean on both paths. **No action.**
+
+**F-13.9 — the T33b projection-curve fix holds, both filters.** The discount filter dies to 4 and the
+projection filter to 2, so FX4's input-population fix (a projection curve per currency, plus the
+mirror direction as its own test) did close the survivor and did not leave a single-killer. **No
+action.**
+
+### (1.4) MEASURED — the oldest tree and the single-killer table
+
+**Result: applied 5/5, killed 5, survived 0 — no single-killers among them.**
+
+| mutation | killers |
+|---|---|
+| OLD-e: `where_applicable`'s tolerance removed (F-12.1's single-home target) | 22 |
+| OLD-b: F-1.2's dropped ψ, the YoY leg accrual | 3 |
+| OLD-a: F-1.2's dropped ψ, the FIRST period (re-audit #1's only hole) | 3 |
+| OLD-c: F-1.2's **sibling** site — the linker's ψ (survived all 2323 tests at re-audit #6) | 2 |
+
+F-1.2's hardening holds on all three ψ sites, including the sibling that once survived the whole
+suite. **No action.**
+
+**F-13.10 — the single-killer table records a LABEL, not a locatable site, and that makes its counts
+unreproducible. This is a defect in the re-audit instrument itself.** Found the hard way: the table's
+entry reads *"T26 **Leg B** numéraire divisor"*, and on that description I mutated
+`engine/swaption_mc.py`'s `annuity / numeraire_bond` — a **different** numéraire division, in a later
+tranche. It read **8** killers against the **16** recorded at re-audit #12, and I was one step from
+reporting a possible weakening of a previously-shipped-hole guard.
+
+Re-run at the real site — `risk/mc_exposure.py`'s `relatives.append(value / bond_end)` — it dies to
+**exactly 1** test (`TestLegBTheMartingaleIdentity::test_the_numeraire_relative_swap_value_is_a_MARTINGALE_at_every_date`),
+which is what re-audits **#2, #3, #4 and #6** all recorded: *single by design*, because the martingale
+identity is the whole behaviour and one assertion covers it (the T38 refusal-guard reasoning).
+
+So #12's "now reads 16" was measured against **a different site too** — the same mis-targeting,
+one re-audit earlier and unnoticed. I cannot prove which site #12 mutated, **and that unprovability is
+precisely the finding**: the table exists to be a cross-re-audit regression ("was 1, now 16"), and a
+count is comparable only if the *same fragment* is mutated. Five re-audits have carried this entry as
+prose while nothing pinned which line it names.
+
+**Proposed remediation (Cowork to rule):** record the **file and the exact fragment** beside each
+count, so the next re-audit re-runs the same mutation rather than reconstructing it from a
+description. It is the lesson the committed sweep instrument was built for, one level up — *an
+obligation that is standing but uninstrumented will be re-implemented until it fails* — and the
+single-killer table is the last part of the re-audit still carried as prose.
+
+**F-13.11 — the harness lesson, recorded because it is cheap and recurrent.** Mutation line numbers
+are now **resolved by content** in the sweep scripts (a fragment is named, the harness finds its
+line), which removes the stale-number failure that cost an "applied 12/13" at T111 and a "5/6" at
+T115. Combined with F-13.10's fix this would make a re-audit's sweep reproducible from its record
+alone. **Candidate for the instrument, not built here.**
+
+### (2) MEASURED — Code, from the `analysis/` worktree against `main`
+
+Run independently per §9: a `git worktree` at `main` (not `git archive`, whose missing `.git` collapsed
+the tracked-file gates at an earlier re-audit), with `PYTHONPATH` pointed at the worktree's `src` —
+**verified** by mutating a worktree file and confirming it bites (7 failures) before any verdict was
+trusted, because the venv's editable install otherwise resolves `pricebook` to the *main* repo's `src`.
+
+**F-13.1 — the shared Black core has NOT diverged.** `black_price`/`black_delta`/`black_gamma`/
+`black_vega` have **exactly four definitions, all in `models/black.py`**; `black_price` alone is imported
+by 14 modules spanning equity, commodity, rates, credit and FX. No copy, no variant, no drift — the
+F-11.1/F-12.2 drifted-duplicate shape does not appear. **No action.**
+
+**F-13.2 — `risk/fx_greeks.py` imports no Black function, which is correct and worth recording.** FX4
+transcribed Wystup's greeks rather than composing `black_delta`/`black_gamma`/`black_vega`, so that the
+oracle examines the **two-rate adjustment** rather than restating a core verified since T5. A text grep
+suggests otherwise; the matches are its own docstring explaining the choice. **No dead import. No action.**
+
+**F-13.3 — the two spot-bump factories are a GENUINE shared shape at two instances: a candidate, not yet
+an extraction.** `equity_spot_bump(asset)` and `fx_spot_bump(pair)` are the same three lines —
+`factory(key) -> bump(model, size) -> _rebuilt(model, market=primitive(market, key, size))` — differing
+only in the keyed L1 primitive. §6's rule-of-two *permits* an extraction here (the shape is shared, not
+merely the word), while the writing-time default says to wait for the third; six saved lines against an
+added indirection does not settle it either way, so this is recorded as a **candidate with a named
+trigger**: the third instance is a **commodity-spot bump**, which R3.3's standing tripwire already says is
+wanted (`test_a_COMMODITY_leg_cannot_be_SHOCKED_in_its_own_factor_FINDING` exists precisely to force that
+conversation). Extract when it lands; not before. **Recorded, not actioned.**
+
+**F-13.4 — `currency_curve_bump`-as-sibling has not drifted, and the distinction is load-bearing in code,
+not only in prose.** `bumped_currency_zero_rates` filters by `key.currency` in **two** places (discount
+and projection curves) while `bumped_zero_rates` filters in neither; the T114 §6 ruling therefore shows up
+as a real behavioural difference, and the sweep's T33b-a/T33b-b pair tests both filters. **No action.**
+
+**F-13.5 — FX vanna/volga: the rule-of-two is PENDING a consumer, not overdue.** FX5 established that
+`risk/attribution.py` computes cross terms by finite-differencing `book_greek`, so nothing present
+consumes an analytic FX cross-greek. Equity's `analytic_greeks.py` carries vanna/volga; FX has no second
+consumer, so §6 forbids building them. Confirmed as Cowork framed it at 0582. **No action.**
+
+**F-13.6 — `FXSmile`/`fx_delta`/`fx_greeks` carry no accidental duplication of an equity analogue.**
+`models/smile.py` (T71) holds the equity/rates smile *models*; `models/fx_smile.py` holds a delta-space
+interpolator and a market-strangle recovery, which share no shape with them (a parametric vol model versus
+a quote-conventions calibration). `fx_delta.py` has no equity counterpart at all — an equity option has
+one delta. **No action.**
+
+**F-13.12 — a STALE `analysis/` worktree was sitting at an old commit, and §9 names that directory as
+the re-audit's home "pointed at current `main`".** It was a detached HEAD from an earlier re-audit —
+gitignored, so invisible to every gate and to `git status`. A future re-audit opening `analysis/` and
+finding a populated tree would have reviewed **an old commit while believing it reviewed `main`**,
+which is the independence pattern defeating itself. Removed (and `git worktree prune` run); it costs
+nothing to recreate, and an absent directory cannot mislead where a stale one can. This re-audit ran
+from a fresh worktree at `/tmp` for exactly that reason, which is a deviation from the charter's named
+location worth recording: the location is not the point, **pointing at current `main` is**, and only
+one of those two is checkable by opening the directory.
+
 ## (3) Register accuracy — COWORK, done
 
 - **`references.md`:** `CLARK-2011-FX` `worked-from` (ch 2 valuation, ch 3 conventions/smile), with the
