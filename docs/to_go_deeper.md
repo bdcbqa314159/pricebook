@@ -595,3 +595,20 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   regime ever needs it:** either widen the bracket with its own RED, or distinguish the two refusal causes
   (bracket-exhausted vs delta-genuinely-unreachable) so the diagnosis is right — a come-back-same-method
   refinement. Oracle-able today; pulled when a product stresses extreme variance, which none does.
+
+- **A cross-payout FX book — multi-currency MtM in a reporting currency (deferred 0580, T115; ruled
+  `to_go_deeper`, NOT `out_of_method`).** An FX option pays in its pair's quote currency (FX1), and R1's
+  `Position` deliberately refuses to net unlike currencies (the Money mixing guard — "dollars and euros
+  added together"), so a USD-reporting book holds EURUSD + GBPUSD but **not** USDJPY (pays yen). FX5's book
+  was rebuilt on a shared quote currency and the constraint written into the fixture. Marking a *cross-payout*
+  book needs a **reporting currency and a spot conversion**: `PV_reporting = Σ PV_i(ccy_i) × FX(ccy_i →
+  reporting)`. **This is oracle-able with our discipline** — the conversion is a closed form, and it carries
+  a requirement oracle (a round-trip `USD→JPY→USD` is the identity; the converted book mark equals the sum
+  of per-currency marks each converted at spot). So it is a come-back-same-method representation extension
+  (an explicit reporting-currency MtM layer), **not** `out_of_method`: out-of-method is for results no closed
+  form / cross-check / requirement can pin (the neural-net XVA regressions), and a spot conversion is the
+  opposite of that. Code's "§0 does not model it" is true but conflates *not modelled yet* with
+  *un-oracle-able* — the representation extension is deferred, not out of method. Pulled when a desk needs a
+  multi-currency book marked in one reporting currency (the natural meeting point with the LICHTERS
+  cross-currency-basis entry). The Money mixing guard stays the backstop until then: cross-currency netting
+  is **explicit and oracled**, never silent.

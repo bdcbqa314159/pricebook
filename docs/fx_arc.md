@@ -106,7 +106,12 @@ Product-pull throughout — each tranche is a product worth having that drags in
   (non-telescoping); the RR/BF decomposition (RR skews, BF convexifies — each its own companion); the
   zero-RR/zero-BF → flat-smile → GK reduction with a skewing/convexifying companion. This is where FX's smile
   departs from the equity/commodity smile: delta-space and convention-dependent.
-- **FX4 — the first non-equity analytic greek set (Clark ch 3.2 greeks-in-terms-of-deltas).** Risk an FX
+- **FX4 — the first non-equity analytic greek set. DONE (T114, v0.116.0).** Delta/gamma/vega/theta and the
+  **dual rho** (domestic +0.643 / foreign −0.747 — opposite sign, distinct magnitude), with R2.1's
+  `finite_difference_greek` reused **unmodified** as the FD companion (the proof R2's framework is
+  currency-general) and the coverage map now showing an fx greek row. Greek closed forms from **Wystup
+  §1.2.3** (the spec mis-cited Clark ch 2, which has no greeks — logged in the register). `currency_curve_bump`
+  a §6 sibling of `curve_bump`. vanna/volga deferred to FX5. Risk an FX
   option: FX delta/gamma/vega and the **two rhos** (domestic and foreign), plus vanna/volga for the smile.
   The coverage-map tranche — it fills the `STATUS.md` non-equity greek gap. Oracles: the **R2.1 generic FD
   greek** (`risk/finite_difference.py` — reused unchanged, which is the currency-general test of R2's
@@ -114,7 +119,14 @@ Product-pull throughout — each tranche is a product worth having that drags in
   domestic curve and in the foreign curve move the price through distinct channels — a structure the equity
   single-rho cannot test; the `r_d ≠ r_f` premise is load-bearing here); the convention-consistency of the
   analytic FX delta with FX2's delta map. Mirrors `risk/analytic_greeks.py:equity_option_delta`'s shape.
-- **FX5 — the capstone: an FX book under the smile, risk + scenario (ties R1–R3 together, currency-general).**
+- **FX5 — the capstone. DONE (T115, v0.117.0 — the FX arc CLOSES).** A mixed FX book (EURUSD + GBPUSD,
+  shared quote currency) priced (GK + smile), risked and stressed, composing R1–R3 with **no new pricing
+  code** — the stronger claim, since `attribution.py` computes the spot×vol cross term by finite-differencing
+  `book_greek`, so vanna/volga stay deferred (nothing consumes them, §6). Residual rate 6–11 across three
+  halvings, T100 regime honoured. The sweep hardened the greek-layer invariant-6 guard FX5's settled oracle
+  hadn't reached. Finding ruled (0580): a *cross-payout* book (pairs with different quote currencies) →
+  `to_go_deeper` (oracle-able cross-currency MtM), **not** out_of_method. Ties R1–R3 together, currency-general.
+  **The original line:** the capstone: an FX book under the smile, risk + scenario (ties R1–R3 together, currency-general).
   A mixed FX book (a GK vanilla + a struck option priced off the FX3 smile), its greeks (FX4), and a
   scenario/P&L (R3's machinery, now currency-general — a spot shock, a vol-surface shock, and a **two-rate**
   curve shock, which a single-rate book never exercised). The "risk an FX position" demonstration and the
