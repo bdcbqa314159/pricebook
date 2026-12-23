@@ -6,6 +6,30 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.119.1] — 2026-12-23
+
+### T118 · A Windows-only test failure on `main`, fixed — a POSIX-only assertion about paths
+
+The PR/`main` tier contract working exactly as ruled: R4.1 passed the PR tier (ubuntu, `--fast`) and
+failed `tests (windows-latest)` **on `main`**, which §9 says is the accepted trade — "a Windows-only
+failure surfaces on `main`, not on the PR: pause, branch, fix."
+
+**The defect was mine and it is a small lesson about premises.** T117's new oracle for the §7
+path-leak fix asserted `row.path.startswith("/")` as its premise — *"the mutation's own path is
+absolute, which is the hazard"*. On windows-latest an absolute path is `C:\...`, so the premise read
+false and the test failed. **A POSIX-only assertion inside the test that guards path handling**: the
+premise was about *absoluteness*, and only one of its two spellings is portable.
+
+Fixed with `Path(row.path).is_absolute()`, and the leak assertion strengthened to check structurally
+(the parent path must not appear in the rendered row) as well as by the two literals `verify.py
+locators` forbids — so it no longer depends on which OS produced the row.
+
+**Swept for siblings rather than assuming it was the only one:** `git grep` for `startswith("/")` and
+the other POSIX-only path idioms across `tests/` and `src/` returns nothing but this fix's own comment.
+One instance, not a family.
+
+No floor change (no tests added or removed); the fix is one assertion made portable.
+
 ## [0.119.0] — 2026-12-23
 
 ### T117 · R4.1 — the lifecycle shell and settlement; **L6 opens**

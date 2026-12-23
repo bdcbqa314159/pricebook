@@ -274,10 +274,17 @@ def test_the_emitted_row_is_REPO_RELATIVE_because_an_absolute_path_is_a_7_LEAK(
     """
     row = counted_sweep.single_killer_sites()[0]
     absolute = row.as_row()
-    assert row.path.startswith("/"), "the mutation's own path is absolute, which is the hazard"
+    # **`Path.is_absolute()`, not a `/` prefix** — the first version of this line asserted
+    # `row.path.startswith("/")` and failed on windows-latest, where an absolute path is `C:\...`.
+    # A POSIX-only assertion inside the test that guards path handling is its own small lesson: the
+    # premise was about *absoluteness*, and only one of the two spellings of that is portable.
+    assert Path(row.path).is_absolute(), "the mutation's own path is absolute, which is the hazard"
 
     relative = row.as_row(root=Path(row.path).parent)
+    # The leak is any absolute path, named here by the two literals `verify.py locators` forbids and
+    # checked structurally as well, so the assertion does not depend on which OS produced the row.
     assert "/Users/" not in relative and "/home/" not in relative, relative
+    assert not Path(row.path).parent.as_posix() in relative, relative
     assert relative != absolute
     assert "planted.py" in relative and f":{row.line}" in relative
 
