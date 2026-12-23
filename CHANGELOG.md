@@ -6,6 +6,74 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.118.0] — 2026-12-23
+
+### T116 · Re-audit #13's remediation — the audit's own instrument, fixed where it was prose
+
+The FX arc closed clean: **13 findings, 0 oracle holes** (FX arc 10/10 killed, invariant-6 **47/47**
+tree-wide, oldest tree 5/5). Two of the thirteen were about the **re-audit instrument** rather than
+the library, and this is their remediation.
+
+#### F-13.10 — a label is not a locatable site
+
+The single-killer table is a **cross-re-audit regression** ("was 1, now 16"), and a count is
+comparable only if the *same fragment* is mutated. For five re-audits the entry *"T26 Leg B numéraire
+divisor"* was carried as prose; at #13 that description was read as `engine/swaption_mc.py`'s
+`annuity / numeraire_bond` — a **different** numéraire division — which read **8** killers against the
+**16** recorded at #12, one step from reporting a false weakening of a previously-shipped-hole guard.
+At the real site (`risk/mc_exposure.py`'s `relatives.append(value / bond_end)`) it dies to exactly
+**1**, which is what re-audits #2, #3, #4 and #6 all recorded: single **by design**. So #12's figure
+was measured against a different site too — the same mis-targeting, one re-audit earlier and
+unnoticed, and Cowork has corrected that row.
+
+The data was never missing — a `Mutation` carries its path, line and fragment — only the *emission*
+was prose. So `SweepResult.single_killer_sites()` now returns `SingleKillerSite(label, path, line,
+fragment, killers)` with an `as_row()` for the audit log, and the format is recorded in that log's
+header where the table lives. **A row is not a description to be interpreted but the inputs to
+reproduce the measurement.** It refuses a verdict-only result for the same reason `single_killers()`
+does: a verdict run carries `-x` and reports one `FAILED` line however many tests would have failed,
+so counting from it is a false-positive machine.
+
+This is the committed-instrument lesson one level up — *a standing obligation that stays
+uninstrumented gets re-implemented until it fails* — and this table was the last part of the re-audit
+carried as prose.
+
+#### F-13.12 — the independence pattern defeating itself
+
+A **stale** `analysis/` worktree was found sitting at an old commit: gitignored, so invisible to every
+gate and to `git status`, and a reviewer opening it would have reviewed **an old commit while
+reporting on the current one**. §9 names the directory; what is load-bearing is *pointing at current
+`main`*, and only that half is checkable by looking.
+
+A review sweep now declares itself — `Verdict(reviewing=True)` — and the instrument **refuses a tree
+that is not at `main`, naming the branch it found** (§4's refusal clause: a reviewer told only "not at
+main" learns nothing, because the whole failure mode is believing a stale tree is current). **Opt-in
+by necessity, not oversight:** the same `sweep` runs inside an ordinary tranche where `root` is the
+working repo on a feature branch, so an unconditional check would refuse every per-tranche run — the
+instrument cannot know why it is being run, so the declaration is what gets checked. The stale
+worktree itself was removed in-flight during the re-audit.
+
+#### Register cleanups
+
+* **The absent-asset `to_go_deeper` entry is struck as CONSUMED** — T103 built exactly its
+  ruling-in-principle (`AssetNotInMarket` as a typed L1 sibling, tolerated per trade at L5 by
+  `where_applicable`, R2.1's single-trade loudness unchanged). Verified against the tree before
+  striking (§5 read-before-asserting — an entry claiming work is owed when it is done is the same
+  defect class as one claiming a source was built against when it was not), and kept as a
+  one-paragraph closure record rather than deleted, so the route's *disposition* stays findable.
+* **`STATUS.md`'s curated reading refreshed.** It still said *"FX is the one untouched asset class…
+  deferred past R3"*. It now reads that the FX arc **closed at T115** and that **equity and FX are both
+  carried end to end** — price → greeks → scenario/P&L — with what remains on the 1.0 "risk a
+  position" line being **coverage, not machinery**. The mechanical greek table already shows the `fx`
+  row, so the claim is detected rather than asserted.
+
+**F-13.3 was ruled a made decision rather than a deferral**: the two spot-bump factories share a real
+shape at two consumers, and the decision is **extract at the named-imminent third** — the
+commodity-spot bump that R3.3's standing tripwire already forces a conversation about. Recorded as
+decided-with-a-reason, not deferred by default.
+
+Floor 3775 → **3781**.
+
 ## [0.117.0] — 2026-12-21
 
 ### T115 · FX5 — the capstone: an FX book priced, risked and stressed, composing R1–R3 with no new code
