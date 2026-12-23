@@ -135,12 +135,16 @@ the same re-audit that wrote it; the generator found the fourth function on its 
 | Counterparty / XVA | ●● | — |
 
 **Reading:** pricing is broad and deep; calibration is broader than it looks (curves, SVI, Heston, HW,
-CEV, copula, JY). **FX is the one untouched asset class** — the literature-arc swing, now **deferred past
-R3** (Bernardo ruled the structural track continues first). For greeks and risk, read the generated table:
-**R2 is complete — the full analytic first- and second-order greek set now exists** (delta, gamma, vega,
-theta, rho, vanna, volga, cross-gamma), analytic + finite-difference + MC-estimate, plus book-level and
-bucketed (key-rate) risk. The "risk a position" line of 1.0 is real at the greek level; scenario/stress and
-P&L attribution (R3) are what remain of "risk".
+CEV, copula, JY). **FX is built — the arc closed at T115** (vanilla/Garman–Kohlhagen, the delta
+conventions and the delta↔strike map, the market smile recovered from ATM/RR/strangle quotes, the first
+non-equity greek set with the **dual rho**, and a mixed FX book priced, risked and stressed end to end).
+For greeks and risk, read the generated table above — it now carries an **fx** row beside equity, which
+is the coverage gap closing where it can be *detected* rather than claimed. **R2 is complete** (delta,
+gamma, vega, theta, rho, vanna, volga, cross-gamma — analytic + finite-difference + MC-estimate, plus
+book-level and bucketed key-rate risk) and **R3** (scenario/stress and P&L attribution) closed at T102.
+So the 1.0 "risk a position" line is demonstrated **end to end for two asset classes**: equity and FX are
+carried all the way through price → greeks → scenario/P&L. What remains on that line is **coverage**, not
+machinery — the per-class greeks beyond equity and FX are product-pulls, not a missing framework.
 
 ## The representation layer — the known gap (why it can feel like a catalog)
 At the pricer level this is a genuine library: one dispatch spine, one `price` contract, a shared,
@@ -177,7 +181,7 @@ presentation break (README + bibliography + Pages) slots before R3.
 - [x] **Value** a position against any provider's market data (mark-to-market) — R1.4 `MtMReport`, across all asset classes
 - [x] **Risk** a position — the machinery: greeks (R2), scenario/stress **and** P&L attribution (R3), all built and proven
 - [x] **Provider-agnostic by design** (§0 — the library owns the representation; providers adapt into it)
-- [ ] **Desk-complete** (price + calibrate + greeks + risk) for the chosen asset classes — **the open work**: greek *coverage* is equity-only today (FX in progress, FX4 next); the framework is general, the per-class greeks are pull-by-interest
+- [ ] **Desk-complete** (price + calibrate + greeks + risk) for the chosen asset classes — **the open work**: **equity and FX** are carried end-to-end (the generated table's greek column shows both); the remaining asset classes have pricing and calibration but not yet greeks, and those are product-pulls rather than a missing framework
 - [ ] Statistical-oracle tier ruled (needed for VaR backtesting / time-series) — §4 extension, open (R5)
 
 *(Scorecard refreshed 0575 to reflect R1–R3 merged; the fuller curated refresh is re-audit #13's (4) pass at the FX arc close.)*

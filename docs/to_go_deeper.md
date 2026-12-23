@@ -542,20 +542,16 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   Kirk-cross-gamma entry (0500), so the two land together. The premise it unlocks: the two-underlying
   cross-gamma term in the explain, scenario-exercised rather than FD-only.
 
-- **Absent-asset refusal: a scenario naming an asset a trade's model never carries must be TOLERATED per
-  trade, not a bare `KeyError` (deferred 0542, T102 finding 4).** "This factor is absent" has two routes
-  and only one is tolerated: an absent **field** (`CommoditySpreadModel` has no `volatility`) raises
-  `FactorNotApplicable`, which `where_applicable`/`applied_to` tolerate **per model** and refuse **per
-  book**; an absent **asset** (shocking `ACME` where a model's snapshot has no equities) raises a plain
-  **`KeyError`** at the L1 narrowing, which **neither tolerates** — it propagates, so a mixed book cannot
-  survive a stress naming an asset one of its models has never heard of. The `KeyError` is right for a
-  single-trade greek (a genuinely malformed request, R2.1 pins it loud) and wrong for a mixed book.
-  **Ruling in principle (0542):** mirror R3.1's `CurveNotBumpable` decision — raise a **typed sibling** at
-  the L1 asset-narrowing (NOT overloading `FactorNotApplicable`, NOT a bare `KeyError`, NOT changing R2.1's
-  single-trade loudness); L5 book aggregation tolerates it **per trade** (zero contribution to that factor),
-  the single-trade greek path still surfaces it. A bare `except KeyError` at L5 would swallow real bugs,
-  which is why Code raised rather than took it. A small **L1/L5 contract tranche**, mechanism at build;
-  flagged for **re-audit #12** to place (small enough to slot before FX if the coverage map agrees).
+- **Absent-asset refusal — CONSUMED, struck at re-audit #13 (deferred 0542 from T102 finding 4; BUILT
+  at T103).** The ruling-in-principle was: a typed sibling at the L1 asset narrowing, neither
+  overloading `FactorNotApplicable` nor leaving a bare `KeyError`, tolerated **per trade** at L5 book
+  aggregation while the single-trade greek path stays loud. **T103 built exactly that** —
+  `market/bump.py`'s `AssetNotInMarket(KeyError)` as the third absence, with
+  `risk/book_greeks.py:where_applicable` catching `(FactorNotApplicable, AssetNotInMarket)` and R2.1's
+  single-trade loudness unchanged. Verified against the tree at re-audit #13 before striking
+  (read-before-asserting, §5 — a register entry claiming work is owed when it is done is the same
+  defect class as one claiming a source was built against when it was not). Kept as this one-paragraph
+  record rather than deleted, so the route's *disposition* is findable: the entry is closed, not lost.
 
 - **The drifted-duplication watch — a duplication whose copies have DIVERGED is a defect, not cleanup
   (recorded 0552, from the T104 instance).** Ruled a **watch** rather than a clause: it is the first

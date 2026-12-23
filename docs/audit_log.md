@@ -14,6 +14,28 @@ not inline here. So the prose ending at #4 is **not** staleness — read the tab
 to compute the cadence. *(Recorded after two consecutive misreads, 0413/0414, both computing the counter
 from the narrative tail instead of the table.)*
 
+**Recording a single-killer: file + exact fragment, instrument-emitted (ruled 0585, F-13.10).** A
+single-killer entry is a **cross-re-audit regression** — "was 1, now 16" — and a count is comparable only
+if the *same fragment* is mutated. A **label is not a locatable site**: for five re-audits the entry
+*"T26 Leg B numéraire divisor"* was carried as prose, and at #13 that description was read as
+`engine/swaption_mc.py`'s `annuity / numeraire_bond` — a **different** numéraire division, 8 killers
+against the 16 recorded at #12 — one step from reporting a false weakening of a previously-shipped-hole
+guard. At the real site (`risk/mc_exposure.py`'s `relatives.append(value / bond_end)`) it dies to exactly
+**1**, which is what #2/#3/#4/#6 all recorded: single **by design**. The #12 figure was measured against a
+different site too.
+
+So a row carries `path:line`, the exact fragment, the count and the label, and it is **emitted by the
+sweep** (`SweepResult.single_killer_sites()` / `SingleKillerSite.as_row()`), never retyped — the
+committed-instrument lesson one level up: *a standing obligation that stays uninstrumented gets
+re-implemented until it fails*, and this table was the last part of the re-audit carried as prose.
+
+**And the independence half is now asserted, not described (F-13.12).** §9 says the review tree points at
+current `main`; a **stale** `analysis/` worktree was found at an old commit, gitignored and so invisible to
+every gate, which would have had a reviewer reviewing an old commit while reporting on the current one. A
+review sweep now declares itself (`Verdict(reviewing=True)`) and the instrument **refuses a tree that is
+not at `main`, naming the branch it found**. Opt-in by necessity: the same sweep runs inside an ordinary
+tranche on a feature branch, so an unconditional check would refuse every per-tranche run.
+
 | re-audit | at version | tranche | findings | notes |
 |---|---|---|---|---|
 | — | — | — | — | mechanism established 2026-11-07 (cadence 11, Bernardo). |

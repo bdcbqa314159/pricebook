@@ -256,5 +256,5 @@ def test_the_table_REFUSES_a_VERDICT_ONLY_result_rather_than_reporting_an_empty_
         tests=(str(tests),),
         root=tmp_path,
     )
-    with pytest.raises(ValueError, match="counting"):
+    with pytest.raises(ValueError, match="did not count killers"):
         verdict_only.single_killer_sites()
