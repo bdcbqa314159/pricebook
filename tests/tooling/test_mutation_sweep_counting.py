@@ -197,3 +197,64 @@ def test_the_COUNTING_mode_drops_the_early_exit_flag() -> None:
 
     assert "-x" in _PYTEST
     assert "-x" not in _PYTEST_COUNTING
+
+
+def test_the_single_killer_table_is_LOCATABLE_not_just_a_LABEL(
+    counted_sweep: SweepResult,
+) -> None:
+    """F-13.10 (re-audit #13) — **a label is not a locatable site, and a count that cannot be re-run
+    is not a regression.**
+
+    `single_killers()` returns labels, and labels are what the audit log has carried for five
+    re-audits: the entry *"T26 Leg B numéraire divisor"*. At #13 that description was read as
+    `engine/swaption_mc.py`'s `annuity / numeraire_bond` — a **different** numéraire division — which
+    read 8 killers against the 16 recorded at #12, one step from reporting a false weakening of a
+    previously-shipped-hole guard. At the **real** site (`risk/mc_exposure.py`'s
+    `relatives.append(value / bond_end)`) it dies to exactly 1, which is what re-audits #2, #3, #4
+    and #6 all recorded: single **by design**. So #12's figure was measured against a different site
+    too — the same mis-targeting, one re-audit earlier and unnoticed.
+
+    The data was never missing: a `Mutation` carries its path, line and fragment. Only the
+    *emission* was prose. So the table is **instrument-emitted** — the committed-instrument lesson
+    one level up: a standing obligation that stays uninstrumented gets re-implemented until it fails.
+    """
+    rows = counted_sweep.single_killer_sites()
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert row.label == "caught: the sum became a difference"
+    assert row.path.endswith("planted.py"), row.path
+    assert row.line == 2 and row.fragment == "a + b", row
+    assert row.killers == 1
+
+    # The whole point: the row carries enough to RE-RUN the identical mutation next re-audit, which
+    # is the only way its count is comparable with this one.
+    assert Mutation(Path(row.path), row.line, row.fragment, "a - b", row.label)
+
+
+def test_the_table_EXCLUDES_a_survivor_and_a_well_covered_mutation(
+    counted_sweep: SweepResult,
+) -> None:
+    """Both boundaries, or the table is merely a mutation list. A survivor died to **no** tests
+    (a different thing from one) and a multi-killer mutation survives either test's deletion, so
+    neither belongs in a table of single points of failure."""
+    labels = {row.label for row in counted_sweep.single_killer_sites()}
+    assert "not caught: addition commutes" not in labels      # the survivor
+    assert labels == set(counted_sweep.single_killers())      # and it agrees with the label view
+
+
+def test_the_table_REFUSES_a_VERDICT_ONLY_result_rather_than_reporting_an_empty_one(
+    tmp_path: Path,
+) -> None:
+    """§9's two-mode rule applied to the emitter. A verdict run carries `-x` and reports one
+    `FAILED` line however many tests would have failed, so every kill reads as a single-killer — a
+    false-positive machine. An emitter answering "no single-killers" from such a run would be worse
+    than one that refuses, which is the charter's own reasoning for `single_killers()` and must hold
+    for the locatable form too."""
+    module, tests = _planted_tree(tmp_path)
+    verdict_only = sweep(
+        [Mutation(module, 2, "a + b", "a - b", "caught")],
+        tests=(str(tests),),
+        root=tmp_path,
+    )
+    with pytest.raises(ValueError, match="counting"):
+        verdict_only.single_killer_sites()
