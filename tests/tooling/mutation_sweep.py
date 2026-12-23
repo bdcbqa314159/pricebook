@@ -124,6 +124,25 @@ class Mutation:
 
 
 @dataclass(frozen=True)
+class SingleKillerSite:
+    """One single-killer oracle, recorded so the next re-audit can **re-run the same mutation**.
+
+    `path`, `line` and `fragment` are exactly a `Mutation`'s addressing, which is the point: a row is
+    not a description to be interpreted but the inputs to reproduce the measurement.
+    """
+
+    label: str
+    path: str
+    line: int
+    fragment: str
+    killers: int
+
+    def as_row(self) -> str:
+        """A markdown table row for `docs/audit_log.md`, so the record is emitted, never retyped."""
+        return f"| `{self.path}:{self.line}` | `{self.fragment}` | {self.killers} | {self.label} |"
+
+
+@dataclass(frozen=True)
 class SweepResult:
     """What a sweep found — and it cannot be read as a survivor count alone.
 
@@ -148,6 +167,44 @@ class SweepResult:
     #: the one obligation T52 left out. An obligation that is standing but uninstrumented will be
     #: re-implemented until it fails.
     killers: Mapping[str, tuple[str, ...]] | None = None
+    #: The mutations this result scored, kept so a single-killer row can name a **locatable site**
+    #: rather than a label (F-13.10, re-audit #13). The data was never missing — a `Mutation` carries
+    #: its path, line and fragment — only the emission was prose.
+    mutations: tuple["Mutation", ...] = ()
+
+    def single_killer_sites(self) -> tuple["SingleKillerSite", ...]:
+        """Single-killer oracles as **locatable sites**: path, line, fragment, label, count.
+
+        **Why this exists, and why the label form was not enough (F-13.10).** The audit log's
+        single-killer table is a cross-re-audit regression — "was 1, now 16" — and a count is
+        comparable only if the *same fragment* is mutated. For five re-audits the table carried
+        *"T26 Leg B numéraire divisor"* as prose; at re-audit #13 that description was read as
+        `engine/swaption_mc.py`'s `annuity / numeraire_bond`, a **different** numéraire division,
+        which read 8 killers against the 16 recorded at #12 — one step from reporting a false
+        weakening of a previously-shipped-hole guard. At the real site (`risk/mc_exposure.py`'s
+        `relatives.append(value / bond_end)`) it dies to exactly 1, as #2/#3/#4/#6 all recorded:
+        single **by design**. #12's figure was measured against a different site too.
+
+        So the table is emitted by the instrument, from the mutation it actually applied. It is the
+        committed-instrument lesson one level up: *a standing obligation that stays uninstrumented
+        gets re-implemented until it fails*, and this table was the last part of the re-audit carried
+        as prose.
+
+        Refuses a verdict-only result for the same reason `single_killers` does.
+        """
+        singles = set(self.single_killers())        # raises on a verdict-only run, as it must
+        by_label = {m.label: m for m in self.mutations}
+        return tuple(
+            SingleKillerSite(
+                label=label,
+                path=str(by_label[label].path),
+                line=by_label[label].line,
+                fragment=by_label[label].old,
+                killers=1,
+            )
+            for label in sorted(singles)
+            if label in by_label
+        )
 
     def single_killers(self) -> tuple[str, ...]:
         """Labels whose mutant died to **exactly one** test — §9's single-point-of-failure oracles.
@@ -242,6 +299,32 @@ def _tree_digest(root: Path) -> str:
 
 
 @lru_cache(maxsize=None)
+def _refuse_unless_at_main(root: Path) -> None:
+    """Refuse a **review** sweep whose tree is not at `main` — F-13.12's durable guard.
+
+    The refusal **names what it found**, per §4's refusal-oracle clause: a reviewer told only "not at
+    main" learns nothing, because the entire failure mode is believing a stale tree is a current one.
+    So the branch (or detached commit) is in the message.
+    """
+    head = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        cwd=root, capture_output=True, text=True,
+    )
+    if head.returncode != 0:
+        raise ValueError(
+            f"a review sweep must run against `main`, but {root} is not a git tree, so there is "
+            "nothing to check it against"
+        )
+    branch = head.stdout.strip()
+    if branch != "main":
+        raise ValueError(
+            f"a review sweep must run against `main`; {root} is at `{branch}`. §9 runs a re-audit "
+            "from a tree pointed at CURRENT main for independence, and a stale tree reviews an old "
+            "commit while reporting on the current one -- the independence pattern defeating itself "
+            "(F-13.12: a stale `analysis/` worktree, gitignored and so invisible to every gate)"
+        )
+
+
 def _verified_baseline(tests: tuple[str, ...], root: str, digest: str, timeout: float) -> None:
     """Run the chosen tests unmutated and refuse to proceed unless they pass.
 
@@ -381,6 +464,17 @@ class Verdict:
     #: Count every killer rather than stopping at the first. Slower, and the only way to find a
     #: single-killer oracle.
     count_killers: bool = False
+    #: Declares this sweep a **re-audit review**, which must run against `main` (F-13.12, re-audit
+    #: #13). §9 runs a re-audit from a separate tree "pointed at current `main`" for independence,
+    #: and a **stale** `analysis/` worktree was found sitting at an old commit — gitignored, so
+    #: invisible to every gate and to `git status`, and a reviewer opening it would have reviewed an
+    #: old commit while believing it reviewed `main`: the independence pattern defeating itself.
+    #:
+    #: Opt-in by necessity rather than oversight. The same `sweep` runs inside an ordinary tranche
+    #: where `root` is the working repo on a feature branch, so an unconditional check would refuse
+    #: every per-tranche sweep. The instrument cannot know why it is being run, so a review declares
+    #: itself and the declaration is what gets checked.
+    reviewing: bool = False
     #: For a **generated** mutation set: the number of sites enumerated independently. A mismatch
     #: refuses before any verdict is read (§9, F-12.9). `None` for a hand-listed set.
     enumerated: int | None = None
@@ -432,6 +526,9 @@ def sweep(
             "never produced to apply."
         )
 
+    if reading.reviewing:
+        _refuse_unless_at_main(root)
+
     baseline_digest = _tree_digest(root)
     _verified_baseline(tuple(tests), str(root), baseline_digest, timeout)
 
@@ -482,4 +579,5 @@ def sweep(
         not_applied=tuple(not_applied),
         errored=tuple(errored),
         killers=killers,
+        mutations=tuple(mutations),
     )

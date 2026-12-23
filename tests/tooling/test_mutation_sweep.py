@@ -279,3 +279,65 @@ def test_a_GENERATED_set_that_UNDER_ENUMERATES_is_REFUSED_before_any_verdict(tmp
     # and a HAND-LISTED set omits the declaration: there is no second enumeration to disagree with,
     # so requiring one would be ceremony rather than a guard
     assert Verdict().enumerated is None
+
+
+class TestAREVIEWSweepMustRunAgainstMAIN:
+    """F-13.12 (re-audit #13) — §9's independence pattern defeating itself.
+
+    A **stale** `analysis/` worktree was found sitting at an old commit: gitignored, so invisible to
+    every gate and to `git status`, and a future re-audit opening it would have reviewed **an old
+    commit while believing it reviewed `main`**. §9 names the directory; what is load-bearing is
+    *pointing at current `main`*, and only that half is checkable by looking at the tree.
+
+    **Opt-in by necessity, not oversight.** The same `sweep` runs inside an ordinary tranche where
+    `root` is the working repo on a feature branch, so an unconditional assertion would refuse every
+    per-tranche sweep. A review therefore *declares itself*, and the declaration is what is checked —
+    which is the honest shape: the instrument cannot know why it is being run.
+    """
+
+    def test_a_review_sweep_REFUSES_a_tree_that_is_not_at_main(self) -> None:
+        """`TOOLING` lives in the working repo, which during a tranche is on a feature branch — so
+        this is the real condition the stale worktree hid, not a simulated one."""
+        import subprocess
+
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=TOOLING, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        if branch == "main":
+            pytest.skip("this repo is on main; the refusal is exercised on a tranche branch")
+
+        with pytest.raises(ValueError, match="main"):
+            sweep(
+                [_mutation(_line_of("return 2.0 * x + 1.0"), "2.0", "2.5", "x")],
+                tests=CHECK,
+                root=TOOLING,
+                verdict=Verdict(reviewing=True),
+            )
+
+    def test_an_ORDINARY_sweep_on_the_same_tree_is_UNAFFECTED(self, mixed: SweepResult) -> None:
+        """The premise that keeps the check from being a blanket one: every per-tranche sweep runs on
+        a feature branch and must not be refused. `mixed` swept this very tree without `reviewing`
+        and scored four verdicts, which is the assertion."""
+        assert mixed.applied == 3 and mixed.killed == 1
+
+    def test_the_refusal_names_WHAT_IT_FOUND_not_merely_that_it_refused(self) -> None:
+        """§4's refusal-oracle clause: a reviewer handed "not at main" needs to know *which* commit it
+        was looking at, because the whole failure mode is believing a stale tree is a current one."""
+        import subprocess
+
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=TOOLING, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        if branch == "main":
+            pytest.skip("this repo is on main; the refusal is exercised on a tranche branch")
+
+        with pytest.raises(ValueError) as refusal:
+            sweep(
+                [_mutation(_line_of("return 2.0 * x + 1.0"), "2.0", "2.5", "x")],
+                tests=CHECK,
+                root=TOOLING,
+                verdict=Verdict(reviewing=True),
+            )
+        assert branch in str(refusal.value), str(refusal.value)
