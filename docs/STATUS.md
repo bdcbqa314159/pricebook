@@ -13,10 +13,11 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3781** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **12** whole-tree re-audits
+- **Verification:** **3794** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
+- **Shell (L6, stateful):** 1
 
 **Greeks and book-level risk are DETECTED, not asserted** — the columns below are derived from the risk layer, so they cannot drift. A hand-curated greeks cell said "Black MC only" and was wrong on this instrument's first run.
 

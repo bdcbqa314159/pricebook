@@ -6,6 +6,89 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.119.0] — 2026-12-23
+
+### T117 · R4.1 — the lifecycle shell and settlement; **L6 opens**
+
+The first stateful layer, and the imperative shell §0 has promised from the start around the pure
+core. It is also the one dimension of "risk a position" the 1.0 line still lacked: **over its life**. A
+position has been markable (R1), riskable (R2) and stressable (R3) for twenty tranches; until now it
+could not *remember* anything.
+
+`src/pricebook/shell/` — `LifecycleBook(request, valuation_date, realized)`, `advance(book, to,
+market)`, `total_mark(book)`. The `LAYER` map already reserved `shell: 6`, so `acyclic` enforces the
+discipline for free: **L6 remembers, never computes** — it holds state and calls the L4 engine for
+every number, and nothing below it imports it, which is what keeps §3's statelessness validation (the
+parallel suite) intact above a layer that is deliberately stateful. The generated status page gains a
+detected **`Shell (L6, stateful): 1`** row, so the layer appears on the scoreboard because it exists
+rather than because someone wrote it down.
+
+#### The anchor's FORM was a build finding — obligation-not-form earning its place again
+
+The spec named the obligation ("value is conserved across the settle") and left the form to the build.
+The form the mathematics supplies is **not** an exact identity at the pay date, because **invariant 6
+excludes a flow due *on or before* the valuation date**: the moment the book stands at the pay date the
+engine has already dropped the flow, so there is no instant at which it sits in the mark at par to be
+conserved against.
+
+What holds is a **limit**: as the valuation date approaches the pay date from below, the clean mark
+approaches `realized + clean`, and the gap is the interval's time value — closing at **first order**.
+Measured: halving the gap halves the error, ratios **1.999, 2.000, 2.000, 2.000** over 16 → 1 days, and
+at one day out the gap is **133.32** against a book of 1,216,465 at 4% — one day's carry on the whole
+book, to the cent. So the anchor is the **rate** (the T25 detector, now at the shell), and a flat band
+would have absorbed exactly the defect the oracle exists to catch.
+
+#### Two errors of mine, both measured to the cent before being fixed
+
+* **The shell advanced the snapshot's `valuation_date` but left the curve anchored at the old date.**
+  A `DiscountCurve` carries its own anchored time measure, so `df(pay)` read **0.990185** rather than
+  `1` and conservation failed by **2,453.63** — exactly `250,000 × (1 − 0.990185)`. The shell cannot
+  fix that by re-anchoring: re-deriving market data *is* computing, which §2 forbids at L6 and §0's
+  pluggability forbids in principle (a provider supplies the snapshot; the library does not synthesise
+  one). So **`advance` takes the market as of where the book is going**, and `_remarketed` substitutes
+  it into each model without deriving anything.
+* **The first conservation test compared the interval, not the instant** — the very near-miss the spec
+  warned about. Both halves are now asserted: the rate above, and that the interval is *not* conserved
+  (time value accrues), so the distinction is a measurement rather than a comment.
+
+#### Mutation sweep: applied 7/7, killed 7, survived 0, no single-killers
+
+It took three rounds, and each round found something real:
+
+* **A survivor: the credited cash ignoring the trade's sign and units.** Every trade in the first
+  fixture was `LONG` at `units=1.0`, so `sign × units` is `+1 × 1` and both factors were invisible —
+  the "a one makes a factor invisible" shape, in the layer's first fixture. Fixed with a **short** leg
+  at a non-unit size, so the second settle now *reduces* cash, which a sign-blind shell cannot
+  reproduce. Dies to 3.
+* **The backwards-advance refusal was a single-killer** → a second, distinct test rewinds past an
+  *intermediate* settle (where un-remembering discards cash from two settles, and a shell comparing
+  only against the most recent step would wrongly allow it). Now 2.
+* **The total dropping realized cash then became a single-killer** → a second test on a book that
+  **already holds cash before any advance**, because the rate oracle is structurally blind to it: a
+  total that silently dropped realized still converges, to a different limit, at the same rate, with
+  the carry check scaling along with it. The rate says the shape is right and cannot say the total is
+  complete. Now 2.
+
+#### A §7 leak caught on the new emitter's first real use
+
+T116's `SingleKillerSite.as_row()` emitted an **absolute** path — `/Users/<name>/work/pricebook/src/…`
+— because a `Mutation` carries one. `verify.py locators` forbids `/Users/` and `/home/` in any tracked
+file, and §7 calls a path a **provenance leak**. An audit-log row is a tracked file, so the emitter
+built to stop the table being retyped would have been the thing that leaked a home path into it.
+`as_row(root=…)` now renders repo-relative, leaving an unrelated path alone rather than mangling it
+(a console print is not a tracked file, and silent truncation would hide which tree was swept).
+
+#### Also
+
+`_remarketed` **reuses** `risk/bumps.py:_rebuilt` rather than re-deriving it: that helper single-homes
+the awkward fact that this tree has no `Priceable` protocol, so a model's dataclass-ness is a runtime
+fact rather than a typed one. A second copy would be the F-11.1 drifted-duplicate shape, and it would
+drift — this one would not know about a future non-dataclass model that the other refused. And a
+`# type: ignore` in the new frozen-ness test was replaced with the tree's established loose-alias
+pattern; the `debt` gate caught it, as it caught the identical slip at T109.
+
+Floor 3781 → **3794**.
+
 ## [0.118.0] — 2026-12-23
 
 ### T116 · Re-audit #13's remediation — the audit's own instrument, fixed where it was prose
