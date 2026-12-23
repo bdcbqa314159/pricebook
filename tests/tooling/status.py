@@ -175,6 +175,7 @@ class Inventory:
     models: int
     engines: int
     products: int
+    shell: int
     registry_pairs: int
     engines_by_class: dict[str, int] = field(default_factory=dict)
     greeks_by_class: frozenset[str] = frozenset()
@@ -269,6 +270,7 @@ def survey(
         models=len(_modules(root / "models")),
         engines=len(engines),
         products=len(_modules(root / "products")),
+        shell=len(_modules(root / "shell")),
         registry_pairs=registry_pairs,
         engines_by_class=dict(sorted(by_class.items())),
         greeks_by_class=frozenset(greeks),
@@ -436,6 +438,10 @@ def mechanical_rows(
         f"- **Engines:** {inventory.engines}, dispatching **{inventory.registry_pairs}** "
         "`(product, model)` pairs",
         f"- **Products:** {inventory.products}",
+        # The L6 row, which begins at R4.1 (tranche 117). Detected like every other count,
+        # so the first stateful layer appears on the scoreboard because it EXISTS rather
+        # than because someone remembered to write it down.
+        f"- **Shell (L6, stateful):** {inventory.shell}",
         "",
         "**Greeks and book-level risk are DETECTED, not asserted** — the columns below are derived "
         "from the risk layer, so they cannot drift. A hand-curated greeks cell said \"Black MC "

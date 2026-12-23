@@ -137,9 +137,27 @@ class SingleKillerSite:
     fragment: str
     killers: int
 
-    def as_row(self) -> str:
-        """A markdown table row for `docs/audit_log.md`, so the record is emitted, never retyped."""
-        return f"| `{self.path}:{self.line}` | `{self.fragment}` | {self.killers} | {self.label} |"
+    def as_row(self, root: Path | None = None) -> str:
+        """A markdown table row for `docs/audit_log.md`, so the record is emitted, never retyped.
+
+        **`root` makes the path repo-relative, and that is a §7 requirement rather than tidiness.**
+        A `Mutation` carries an absolute path, so an emitted row reads
+        `/Users/<name>/work/pricebook/src/...` — a **home-directory path in a tracked file**, which
+        `verify.py locators` forbids outright (no `/Users/`, no `/home/`, in any tracked file) and
+        which §7 calls a provenance leak: it reveals where a copy lives and what sits beside it,
+        information a citation neither carries nor needs. Caught on this emitter's first real use, in
+        R4.1's sweep, before a row reached the log.
+
+        Without `root` the path is left as-is, because a console print is not a tracked file and
+        silently truncating would hide which tree was swept.
+        """
+        shown = self.path
+        if root is not None:
+            try:
+                shown = str(Path(self.path).relative_to(root))
+            except ValueError:
+                shown = self.path
+        return f"| `{shown}:{self.line}` | `{self.fragment}` | {self.killers} | {self.label} |"
 
 
 @dataclass(frozen=True)

@@ -258,3 +258,30 @@ def test_the_table_REFUSES_a_VERDICT_ONLY_result_rather_than_reporting_an_empty_
     )
     with pytest.raises(ValueError, match="did not count killers"):
         verdict_only.single_killer_sites()
+
+
+def test_the_emitted_row_is_REPO_RELATIVE_because_an_absolute_path_is_a_7_LEAK(
+    counted_sweep: SweepResult, tmp_path_factory
+) -> None:
+    """Found on the emitter's **first real use** (R4.1's sweep), before a row reached the log.
+
+    A `Mutation` carries an absolute path, so an emitted row reads
+    `/Users/<name>/work/pricebook/src/...`. `verify.py locators` forbids `/Users/` and `/home/` in
+    **any** tracked file, and §7 calls a filename-with-path a **provenance leak** — it reveals where a
+    copy lives and what sits beside it, which a citation neither carries nor needs. An audit-log row
+    is a tracked file, so the emitter that exists to stop the table being retyped must not be the
+    thing that leaks a home path into it.
+    """
+    row = counted_sweep.single_killer_sites()[0]
+    absolute = row.as_row()
+    assert row.path.startswith("/"), "the mutation's own path is absolute, which is the hazard"
+
+    relative = row.as_row(root=Path(row.path).parent)
+    assert "/Users/" not in relative and "/home/" not in relative, relative
+    assert relative != absolute
+    assert "planted.py" in relative and f":{row.line}" in relative
+
+    # a root the path does not live under leaves it alone rather than mangling it: a console print is
+    # not a tracked file, and silently truncating would hide which tree was swept
+    elsewhere = row.as_row(root=tmp_path_factory.mktemp("unrelated"))
+    assert elsewhere == absolute
