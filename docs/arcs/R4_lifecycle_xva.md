@@ -17,6 +17,16 @@ validation (§9's parallel suite) still holds for everything below L6, and the s
 that each step's state is **immutable** (a reprice at step *t* is reproducible; §3's no-mutation lifted to
 the shell).
 
+**Market-as-a-parameter — RULED at R4.1 build (0591), and it shapes every R4 tranche.** `advance(book, to,
+market)` takes the market **as of where the book is going** — the caller supplies the snapshot at *t*, the
+shell never re-anchors a curve. This is not a design choice but a **§2 + §0 consequence**: re-deriving
+market data to a new valuation date *is* computing, which §2 forbids at L6, and §0's provider-agnostic
+contract says the library does not own market-data construction — the provider supplies "the market at *t*."
+So every lifecycle step is **"advance to *t* under the market at *t*"**: the shell contributes the remembered
+**state** (realized cash, observed fixings, exercise history), never the market. *(Found at build: moving
+`valuation_date` while keeping the curves made `df(pay) = 0.990185` not 1, and conservation failed by the
+carry — the shell cannot fix that without computing.)*
+
 **It also completes the 1.0 "risk a position" line in the one dimension still missing: over its LIFE.**
 R1–R3 represent, value and risk a position *at an instant*; R4 is the position *through time* — and
 XVA-on-position (CVA/FVA on a live netting set, not a single trade) is the book-level credit/funding risk a
