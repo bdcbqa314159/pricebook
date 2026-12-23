@@ -295,3 +295,55 @@ A single test/tooling remediation tranche after the sweep (the T45/T59/T65/T94/T
 hardening the sweep's single-killers earn and the register cleanups (the consumed absent-asset entry, the
 STATUS scorecard refresh). Then the track opens **R4** — its arc plan and first spec are mine at that point.
 Findings + rulings land in this file; the audit_log row is updated when the sweep completes.
+
+---
+
+## (5) COWORK RULINGS — the 13 findings dispositioned (0585, 2026-12-23)
+
+**Headline: 0 oracle holes.** FX arc 10/10 killed, invariant-6 **47/47 tree-wide**, oldest tree 5/5 with
+F-1.2's three ψ sites defended. Two findings are about the re-audit **instrument**, not the library; one
+Code fixed in-flight. A clean literature-arc close.
+
+**F-13.13 — the F-12.9 clause working; no action, celebrated.** The `generated == enumerated` check I ruled
+in at #12 **fired on its first use**: an AST enumeration read 47 against 46 generated, and the missed site
+(`inflation.py:134`, a **bare-assignment** invariant-6 guard — `principal_due = not is_historical(...)`) was
+beyond *both* shapes #12's generator knew. A generator's blind spot is invisible from inside it, which is
+exactly why the clause exists; it caught a form nobody had seen, the module's own comment recording the cost
+(a linker marked 1,015,000 against a true 0 under the slip). Generator extended, 47/47, verdict read only
+then. The clause earned its place one re-audit after it was written.
+
+**F-13.10 — RULED, remediation (the one that makes a FUTURE re-audit less reliable).** The single-killer
+table records a **label, not a locatable site**, so a count is comparable across re-audits only by luck — and
+it was not: #12's "numéraire divisor now reads 16" was measured against `swaption_mc.py`'s
+`annuity/numeraire_bond` (a *different* division, 8 killers), while the real #2 site, `mc_exposure.py`'s
+`value/bond_end`, is **single-by-design at 1** (as #2/#3/#4/#6 recorded). The #12 audit_log row is corrected.
+Fix: **the single-killer table records the file + exact fragment per entry, instrument-emitted** (the sweep
+already addresses sites positionally — the committed-instrument lesson: "a standing obligation that is
+uninstrumented gets re-implemented until it fails," and this table is the last part of the re-audit carried
+as prose). The format note lands in the audit_log table's own header; **not a §9 edit** (the table lives in
+audit_log.md) — flagged to Bernardo if he wants it in §9. Remediation.
+
+**F-13.12 — affirm the fix, add the guard to the instrument.** The stale `analysis/` worktree (reviewing an
+old commit while believing it reviewed `main` — the independence pattern defeating itself, invisible because
+gitignored) was removed in-flight. The durable fix: **the sweep asserts its worktree HEAD equals `main`
+before trusting the review** — the location is named in the charter, but *pointing at current `main`* is the
+load-bearing part and the only one checkable. Remediation (the sweep instrument).
+
+**F-13.3 — the two spot-bump factories: a MADE §6 decision, not a default deferral.** `fx_spot_bump(pair)`
+and `equity_spot_bump(asset)` share a genuine shape (a keyed factory wrapping a `bumped_<class>_spot`
+rebuild) at two consumers — rule-of-two's decision point. The decision, made here: **extract at the
+named-imminent third** (the commodity-spot bump, already R3.3's tripwire target), because the third settles
+the generic's degrees of freedom (what varies beyond the key type and the `bumped_fn`); the trigger is
+mechanical (that tranche extracts the shared factory). Recorded as a decision with a reason, per §6's
+"whether it generalises is decided at the second real consumer" — decided, deferred one step, not punted.
+
+**(2)'s six no-action findings affirmed:** the shared Black core has not diverged (4 defs, one home, 14
+importers across five classes), `fx_greeks` transcribes Wystup (imports no Black), `currency_curve_bump`-as-
+sibling is behaviourally real, FX vanna/volga pending a consumer (not overdue), no FX/equity smile
+duplication.
+
+**Remediation = one test/tooling tranche** (the T45/T59/T65/T104 precedent): F-13.10 (the locatable-site
+single-killer table + the audit_log header note), F-13.12 (the worktree-at-`main` assertion in the sweep),
+and the register cleanups (strike the T103-consumed absent-asset `to_go_deeper` entry; the STATUS curated
+"FX in progress" note → "equity + FX, FX carried end-to-end"). Then the track opens **R4** — its arc plan
+and first spec are mine.
