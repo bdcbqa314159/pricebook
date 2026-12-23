@@ -100,6 +100,46 @@ projection filter to 2, so FX4's input-population fix (a projection curve per cu
 mirror direction as its own test) did close the survivor and did not leave a single-killer. **No
 action.**
 
+### (1.2) MEASURED — the PROACTIVE invariant-6 run, tree-wide
+
+**F-13.13 — F-12.9's `generated == enumerated` clause fired on its first use, and found a THIRD guard
+form.** The clause was written at re-audit #12 because that generator silently dropped 8 of 36 sites —
+every *comprehension* guard, exactly where the premium-schedule filters live — so a "36/36 killed"
+would have been a clean sheet over 28. Here the comparison is against an **AST walk** (which cannot
+miss a syntactic form, unlike a line-shape filter): **47 call sites enumerated, 46 generated**, and the
+clause refused the verdict.
+
+The missed site is `engine/inflation.py:134` —
+
+    principal_due = not is_historical(schedule.dates[-1], vd)
+
+— a **bare assignment**, neither an `if ...:` nor a comprehension, so beyond *both* shapes F-12.9
+recorded. Dropping that guard means never excluding a historical principal, and the module's own
+comment records what that costs: *"the linker was marked at 1,015,000 against a true 0 under the slip,
+and nothing noticed."* Generator extended to the assignment form; 47/47 generated, and only then was
+the sweep allowed to run.
+
+**Result: enumerated 47, generated 47, applied 47/47, killed 47, survived 0.** Every
+invariant-6 / historical-flow guard in `src/` is defended — the tenth degenerate-fixture shape that bit
+at T40, T42 and T44b does not have a fourth instance waiting. The proactive run is now **three for
+three** (re-audit #4's first run, #12's 36, this one's 47) and the count rises only because the tree
+does.
+
+**Mode: VERDICT-ONLY for these 47, deliberately, and the single-killer question is therefore
+REFUSED rather than answered "none".** §9 makes counting a separate mode because a verdict run carries
+`-x` and reports every kill as one `FAILED` line, so counting from it is a false-positive machine. Over
+47 sites, counting costs hours (no early exit) for information this scope item did not ask: the standing
+proactive run asks *has any invariant-6 guard become unguarded*, which is a verdict. The single-killer
+table was measured separately in (1.4) against the entries the register actually records. A first
+counting run was started and stopped once its cost became clear; the worktree was verified clean after
+the kill, since a kill bypasses the sweep's `finally` restore.
+
+**The lesson is about the clause, not this generator.** F-12.9 made the comparison mandatory precisely
+because a generator's blind spot is invisible from inside it — and the proof is that the blind spot
+this time was a form *nobody had seen before*, which no amount of care about comprehensions would have
+caught. An enumeration that shares the generator's notion of "what a guard looks like" is not an
+independent one; an AST walk does not share it.
+
 ### (1.4) MEASURED — the oldest tree and the single-killer table
 
 **Result: applied 5/5, killed 5, survived 0 — no single-killers among them.**
