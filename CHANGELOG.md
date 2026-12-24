@@ -6,6 +6,73 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.120.0] — 2026-12-24
+
+### T119 · R4.2 — the remembered fixing, and an R4.1 defect it found
+
+The second thing a position carries through its life. R4.1 gave the shell a realized-cash account for
+settled flows; this gives it an **observed fixing**. A reset is a *projection* before its fixing date
+and a **fact** after it, so the shell owns the fact the way it owns cash: observe at the step that
+crosses the reset, remember, and overlay the remembered print on any later mark.
+
+**Why it is a lifecycle event rather than a market datum**, and why R4.1's ruling forces it: a later
+market is a *projection*. It may **restate** a past print — statistical offices revise — and a
+remembered fact must not follow a revision. Remembering a fact is not computing (§2); projecting one
+is, and that stays the provider's (market-as-a-parameter, R4.1's ruling, carried).
+
+#### The anchor is a DISTINCTION, as R4.1's was
+
+The composition ("overlay the remembered print, then mark") **telescopes** — both routes read the same
+series — so it is the guard. The teeth are that observed and re-read give **different** marks, which
+is only true under a **fixing surprise**: the fixture's observed print is 112.0 against a later
+restatement of 118.0, a 5.4% gap that the swap's payout carries linearly into the leg. Without that
+premise the two are indistinguishable and the mutation this tranche exists to kill survives — the τ=1
+family specialised to a fixing.
+
+#### An R4.1 defect, found by R4.2's fixture
+
+R4.1 set `realized = settled`, the cumulative amount due by the new date. Correct for a book opening
+at **zero** — which every R4.1 fixture did — and it **silently discarded** any cash a book already
+held: a book seeded with 123,456 lost it on the first advance. **No R4.1 oracle could see it, because
+no R4.1 fixture both held opening cash *and* advanced** — the degeneracy was in the fixtures' shared
+shape rather than in any one of them, which is the F-1.2 systemic-convention family appearing in the
+layer's first tranche.
+
+Losing value without saying so is the worst thing a shell can do. The credit is now an **increment**
+derived from the two dates (what is due by `to` minus what was due at the book's current date), and
+both R4.1 properties survive *because* it is a difference of derived cumulatives: re-advancing adds
+exactly zero, and a sequence telescopes to one advance. All three are asserted together in
+`tests/L6/test_lifecycle_shell.py`, where the defect belongs.
+
+#### A guard implemented twice, which is why a mutation survived
+
+The first version enforced observe-once **twice** — the filter skipped a month already seen, and the
+merge then let the seen print win anyway — so a mutation removing either was a no-op and **survived
+the suite**. Two mechanisms for one rule is a defect waiting to be found: neither is testable while
+the other stands, and the day one is "simplified away" the rule leaves with it. Collapsed to a single
+guard (the merge order), with the filter now speaking only about facts-versus-projections — one
+condition, one reason, each killable. The reversed merge order now dies to 3.
+
+#### Mutation sweep: applied 11/11, killed 11, survived 0, no single-killers
+
+Covering both tranches' surface. Beyond the survivor above, two single-killers each got a **distinct**
+second killer rather than another assertion in the same test:
+
+* the fact-versus-projection boundary → a **second index with a different publication lag**, so a
+  shell that got the boundary right for one lag by comparing against the wrong date fails;
+* "the remembered print wins" → a test reading the series the shell actually **hands the engine**,
+  so a shell with the right mark and the wrong state is caught.
+
+#### A test premise of mine that was simply wrong
+
+The first version asserted that a book advanced before any reset remembers **nothing**. It does not,
+and should not: the fixture's series already carries prints from 2025 and January 2026 that are
+**facts at the book's start**, and remembering a fact is the layer's whole job. The real distinction
+is past-versus-future, and the test now pins that — a future reference month is never observed,
+whatever the index's lag.
+
+Floor 3794 → **3805**.
+
 ## [0.119.1] — 2026-12-23
 
 ### T118 · A Windows-only test failure on `main`, fixed — a POSIX-only assertion about paths
