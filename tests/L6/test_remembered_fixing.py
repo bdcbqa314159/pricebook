@@ -241,12 +241,30 @@ def test_the_INJECTION_composition_is_a_GUARD_because_it_TELESCOPES():
     assert through_shell.pv.amount == pytest.approx(directly.pv.amount, rel=1e-12)
 
 
-def test_a_book_with_NO_crossed_reset_remembers_NOTHING():
-    """The other half of the premise: "past → observed" has to be distinguishable from "future →
-    projected", or the shell is freezing the whole series rather than remembering a fact. A book
-    advanced to before any reset must carry no observed prints at all."""
-    early = advance(_book(), START + timedelta(days=5), _market(START + timedelta(days=5)))
-    assert not early.observed, early.observed
+def test_a_FUTURE_print_is_NOT_observed_while_a_PAST_one_is():
+    """The other half of the premise: "past → observed" must be distinguishable from "future →
+    projected", or the shell is freezing the series rather than remembering a fact.
+
+    **The first version of this test asserted the wrong thing** — that a book advanced before any
+    reset remembers *nothing*. It does not, and should not: the series already carries prints from
+    2025 and January 2026 that are **facts at the book's start**, and remembering a fact is the
+    layer's whole job. What must never be observed is a print whose reference month is still in the
+    **future**, because that is a projection the provider owns.
+    """
+    early_date = START + timedelta(days=5)
+    early = advance(_book(), early_date, _market(early_date))
+    remembered = dict(early.observed[INDEX].prints)
+
+    # the past prints ARE facts and are remembered
+    assert remembered[date(2025, 1, 1)] == pytest.approx(98.0)
+    assert remembered[date(2026, 1, 1)] == pytest.approx(105.0)
+    # the reset's own month and beyond are still in the future -- projections, not facts
+    assert date(2026, 4, 1) not in remembered, remembered
+    assert date(2026, 7, 1) not in remembered, remembered
+
+    # and that is what keeps the distinction live: the same book advanced PAST the reset remembers it
+    crossed = advance(_book(), RESET, _market(RESET, OBSERVED_LEVEL))
+    assert date(2026, 4, 1) in dict(crossed.observed[INDEX].prints)
 
 
 # =============================================================================================
@@ -278,3 +296,52 @@ def test_an_UNPRICEABLE_book_is_a_FAILURE_VALUE_even_with_prints_remembered():
         realized=Money(0.0, EUR),
     )
     assert isinstance(total_mark(book), PricingFailure)
+
+
+def test_the_FUTURE_PRINT_boundary_holds_for_a_SECOND_index_too():
+    """The **second killer** for the fact-versus-projection boundary, which the sweep flagged as a
+    single-killer (§9 records those because a later *test* deletion silently reopens the hole).
+
+    Distinct by construction: a second index with a **different publication lag** resolves to a
+    different reference month, so a shell that happened to get the boundary right for one lag — by
+    comparing against the wrong date, say — fails here. The lag is the thing most likely to be wrong
+    in a month comparison, and one index cannot discriminate it.
+    """
+    other = InflationIndex(name="CPI", publication_lag=1, interpolation=IndexInterpolation.FLAT)
+    future_month = date(2027, 1, 1)
+    market = MarketSnapshot(
+        valuation_date=RESET,
+        curves=_market(RESET).curves,
+        fixings={
+            INDEX: _series(OBSERVED_LEVEL),
+            other: FixingSeries(prints={date(2026, 1, 1): 100.0, future_month: 130.0}),
+        },
+    )
+    crossed = advance(_book(), RESET, market)
+
+    assert date(2026, 1, 1) in dict(crossed.observed[other].prints), "the past print is a fact"
+    assert future_month not in dict(crossed.observed[other].prints), (
+        "a print whose reference month is still in the future is a PROJECTION, not a fact, "
+        "whatever the index's lag"
+    )
+
+
+def test_the_REMEMBERED_print_wins_over_the_PROVIDERS_in_the_STATE_as_well_as_the_MARK():
+    """The **second killer** for "the remembered print wins", which the sweep flagged as a
+    single-killer.
+
+    Distinct from the anchor, which compares *marks*: this reads the series the shell actually hands
+    the engine, so a shell that produced the right mark while laying the provider's print over its own
+    — right answer, wrong state — is caught. The two fail together today and would not after any
+    refactor that changed where the merge happens.
+    """
+    at_reset = advance(_book(), RESET, _market(RESET, OBSERVED_LEVEL))
+    later = advance(at_reset, LATER, _market(LATER, RESTATED_LEVEL))
+
+    handed = later.request.assignment[ZeroCouponInflationSwap].market.fixings[INDEX]
+    assert dict(handed.prints)[date(2026, 4, 1)] == pytest.approx(OBSERVED_LEVEL), (
+        "the engine must be handed the OBSERVED print, not the provider's restatement"
+    )
+    # and the provider's own later prints that the shell never observed are still there, untouched --
+    # the shell overlays what it owns, it does not replace the market
+    assert date(2026, 7, 1) in dict(handed.prints)
