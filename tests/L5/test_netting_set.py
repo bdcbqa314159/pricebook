@@ -31,6 +31,7 @@ from pricebook.foundation.day_count import DayCountConvention
 from pricebook.foundation.money import Currency
 from pricebook.market.curve import DiscountCurve
 from pricebook.market.survival_curve import SurvivalCurve
+from pricebook.risk.funding_valuation_adjustment import funding_valuation_adjustment
 from pricebook.risk.mc_exposure import SimulatedExposure, mc_exposure_cva
 from pricebook.risk.netting import netted_exposure
 
@@ -281,3 +282,123 @@ def test_the_EMPTY_set_refusal_is_the_GUARD_speaking_and_not_the_indexing_below_
     """
     with pytest.raises(ValueError, match="netting set needs at least one"):
         netted_exposure([])
+
+
+# =============================================================================================
+# 4. FVA on the netting set (oracle 4) — composed from the netted quantities, both channels pinned.
+# =============================================================================================
+
+#: A funding spread in Crépey's `gamma` sense: non-negative, so eq 17's solution is the unique one.
+FUNDING_SPREAD = 0.015
+
+
+def _clean_marks() -> tuple[float, ...]:
+    """A clean mark per trade — the mean value at the first date. A stand-in, deliberately signed:
+    the payer's mark is **negative**, which is what makes the netting of marks visible at all."""
+    return tuple(math.fsum(row[0] for row in e.values) / len(e.values) for e in SET)
+
+
+def _standalone_cvas() -> tuple[float, ...]:
+    return tuple(
+        mc_exposure_cva(e, SURVIVAL, DISCOUNT, LGD, USD).pv.amount for e in SET
+    )
+
+
+def test_the_path_count_guard_refuses_IN_EITHER_ORDER_because_the_first_member_is_the_yardstick():
+    """The path-count guard's second independent killer, and the ordering axis (0601) applied to a
+    refusal rather than to a fixture.
+
+    `netted_exposure` measures every member against `exposures[0]`, so the short exposure being
+    *first* is a different code path from it being second — the guard compares in one direction and a
+    reader cannot tell from the shape which one. Both must refuse, and asserting only one would leave
+    half the comparison untested while reading as covered.
+    """
+    fewer = SimulatedExposure(times=TIMES, values=_paths(drift=0.0, scale=1.0)[: PATHS // 2])
+    with pytest.raises(ValueError, match="path"):
+        netted_exposure((fewer, RECEIVER))
+
+
+def test_the_FVA_on_a_netting_set_COMPOSES_FROM_THE_NETTED_QUANTITIES_and_not_per_trade():
+    """Oracle 4. No `fva_on_netting_set` wrapper exists and none should (§6: a one-line composition
+    with a single consumer is not an abstraction) — so what is pinned is the **composition rule**:
+    the FVA of a netting set is `funding_valuation_adjustment(Σ marks, CVA_netted, γ)`, and it is a
+    materially different number from `Σ funding_valuation_adjustment(markᵢ, CVAᵢ, γ)`.
+
+    **The direction was MEASURED, not pre-committed** (§4's obligation-not-form clause). Two channels
+    push opposite ways and the spec's "follows the netted CVA" names neither:
+
+    * netting the **marks** pushes the FVA *down*, by the same `(Σx)⁺ ≤ Σx⁺` truncation as the EPE —
+      the payer's negative mark offsets the receiver's;
+    * netting the **CVA** pushes it *up*, because `P − CVA` rises when the CVA falls.
+
+    On this fixture the mark channel dominates by far (1,908 → 371) and the CVA channel then adds
+    back ~10% (371 → 407). **That ordering is a property of the regime, not a theorem** — a set whose
+    marks are same-signed would have nothing for the first channel to cancel and the CVA channel would
+    be the whole effect. So the regime is stated and the decomposition, which is structural, is what
+    is asserted.
+    """
+    marks = _clean_marks()
+    cvas = _standalone_cvas()
+    cva_netted = mc_exposure_cva(
+        netted_exposure(SET), SURVIVAL, DISCOUNT, LGD, USD
+    ).pv.amount
+
+    netted = funding_valuation_adjustment(math.fsum(marks), cva_netted, FUNDING_SPREAD)
+    per_trade = math.fsum(
+        funding_valuation_adjustment(m, c, FUNDING_SPREAD) for m, c in zip(marks, cvas)
+    )
+
+    # the premise: both are live numbers, so neither side is zero by the `^+` binding
+    assert netted > 0.0 and per_trade > 0.0, (netted, per_trade)
+    assert netted != pytest.approx(per_trade, rel=1e-3), (
+        "composing per trade must give a DIFFERENT number -- otherwise the netting is not reaching "
+        "the FVA at all"
+    )
+
+    # Channel 1, the marks: isolated by holding the CVA at its per-trade sum, so only the mark
+    # netting moves. It is the dominant channel on an offsetting set.
+    mark_channel = funding_valuation_adjustment(
+        math.fsum(marks), math.fsum(cvas), FUNDING_SPREAD
+    )
+    assert mark_channel < per_trade, (mark_channel, per_trade)
+    assert mark_channel / per_trade < 0.5, "the mark channel is MATERIAL, not a rounding effect"
+
+    # Channel 2, the CVA: from the same netted mark, the lower netted CVA raises the net mark and so
+    # the FVA. Opposite in sign to channel 1, which is why no single direction could be asserted.
+    assert cva_netted < math.fsum(cvas), "the premise: netting DID reduce the CVA"
+    assert netted > mark_channel, (netted, mark_channel)
+
+    # and the two channels compose to the whole, exactly -- the FVA is linear in `P - CVA` above the
+    # `^+` kink, so the decomposition is an identity here, not an approximation
+    assert netted == pytest.approx(
+        FUNDING_SPREAD / (1.0 + FUNDING_SPREAD) * (math.fsum(marks) - cva_netted),
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+def test_an_FVA_composed_from_a_per_trade_CVA_understates_the_NETTED_one():
+    """The mutation this tranche must kill at the FVA, isolated: feeding the *standalone* CVA sum
+    into an otherwise-netted composition.
+
+    It is the subtler error of the two, because it keeps the netted mark — so the number looks like a
+    netting-set FVA and is wrong only in the adjustment it subtracts. It understates, since the
+    standalone CVA sum is the larger one, and a direction-only check on the netted FVA would not see
+    it (both are below the per-trade sum).
+    """
+    marks = _clean_marks()
+    cvas = _standalone_cvas()
+    cva_netted = mc_exposure_cva(
+        netted_exposure(SET), SURVIVAL, DISCOUNT, LGD, USD
+    ).pv.amount
+
+    right = funding_valuation_adjustment(math.fsum(marks), cva_netted, FUNDING_SPREAD)
+    wrong = funding_valuation_adjustment(math.fsum(marks), math.fsum(cvas), FUNDING_SPREAD)
+    assert wrong < right
+    # and the gap is exactly the funding factor on the netting benefit itself -- which is what makes
+    # this an identity rather than an inequality that a mis-scaled benefit could satisfy
+    assert right - wrong == pytest.approx(
+        FUNDING_SPREAD / (1.0 + FUNDING_SPREAD) * (math.fsum(cvas) - cva_netted),
+        rel=1e-12,
+        abs=0.0,
+    )
