@@ -356,3 +356,33 @@ def test_the_TOTAL_IS_realized_PLUS_clean_and_a_book_that_HELD_cash_before_shows
     assert total.pv.currency == USD
     # the premise: the cash is a material share of the total, so dropping it is not a rounding matter
     assert 777_000.0 > 0.3 * abs(total.pv.amount)
+
+
+def test_ADVANCING_a_book_that_ALREADY_HOLDS_CASH_does_not_DISCARD_it():
+    """**An R4.1 defect, found by R4.2's fixture and fixed there — pinned here, where it belongs.**
+
+    R4.1 set `realized = settled`, the cumulative amount due by the new date. That is correct for a
+    book opening at zero, which every R4.1 fixture did — and it **silently discarded** any cash a book
+    already held: a book seeded with 123,456 lost it on the first advance. No R4.1 oracle could see it
+    because no R4.1 fixture both **held opening cash and advanced**; the degeneracy was in the
+    fixtures' shared shape, not in any one of them (the F-1.2 systemic-convention family, in the
+    layer's first tranche).
+
+    Losing value without saying so is the worst thing a shell can do, so the credit is now an
+    increment derived from the two dates — and the two R4.1 properties are asserted here alongside it,
+    because an increment is exactly what could break them.
+    """
+    seeded = LifecycleBook(
+        request=_request(START), valuation_date=START, realized=Money(123_456.0, USD)
+    )
+    after = advance(seeded, FIRST_PAY, _market(FIRST_PAY))
+    assert after.realized.amount == pytest.approx(123_456.0 + 3.0 * 250_000.0, rel=1e-12)
+
+    # idempotent: re-advancing adds exactly zero, not another settle
+    again = advance(after, FIRST_PAY, _market(FIRST_PAY))
+    assert again.realized.amount == pytest.approx(after.realized.amount, rel=1e-12)
+
+    # and path-independent: the increments telescope to one advance
+    direct = advance(seeded, SECOND_PAY, _market(SECOND_PAY))
+    stepwise = advance(after, SECOND_PAY, _market(SECOND_PAY))
+    assert stepwise.realized.amount == pytest.approx(direct.realized.amount, rel=1e-12)

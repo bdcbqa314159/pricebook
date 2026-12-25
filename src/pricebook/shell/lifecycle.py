@@ -41,13 +41,16 @@ Provenance:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from pricebook.engine.pricing_request import value
+from pricebook.foundation.inflation import InflationIndex
 from pricebook.foundation.money import Money
 from pricebook.foundation.results import PricingFailure, PricingResult
 from pricebook.foundation.time_measure import is_historical
+from pricebook.market.fixing_series import FixingSeries
 from pricebook.market.snapshot import MarketSnapshot
 from pricebook.products.cash import FixedCashflow
 from pricebook.products.pricing_request import PricingRequest
@@ -76,6 +79,13 @@ class LifecycleBook:
     request: PricingRequest
     valuation_date: date
     realized: Money
+    #: The index prints this book **observed** at the step that crossed their fixing date (R4.2).
+    #: A reset is a projection before its fixing date and a **fact** after it, so the shell owns the
+    #: fact the way it owns realized cash: a later market is a projection and may *restate* a past
+    #: print, and a remembered fact must not follow a revision. Empty until a reset is crossed, which
+    #: is what keeps "past → observed" distinguishable from "future → projected" — a shell that
+    #: pre-filled this would be freezing the series rather than remembering anything.
+    observed: Mapping[InflationIndex, FixingSeries] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.request.as_of != self.valuation_date:
@@ -84,6 +94,21 @@ class LifecycleBook:
                 f"{self.request.as_of}: a shell that marks at one date and settles at another is the "
                 "defect pairing the two exists to prevent"
             )
+
+
+def _due_between(product: object, after: date, through: date) -> Money | None:
+    """The cash a product pays **after** `after` and on or before `through`, or `None` for none.
+
+    The window is what makes the credit an increment rather than a restatement, so a book that
+    already holds cash keeps it (see `advance`). Both bounds use the same `is_historical` predicate,
+    so "settled" means exactly one thing at both ends and the two cannot drift apart.
+    """
+    due_now = _due(product, through)
+    if due_now is None:
+        return None
+    if _due(product, after) is not None:
+        return None          # already settled before this book's current date
+    return due_now
 
 
 def _due(product: object, through: date) -> Money | None:
@@ -131,9 +156,20 @@ def advance(book: LifecycleBook, to: date, market: MarketSnapshot) -> LifecycleB
             "received money it did"
         )
 
+    # **Incremental, not absolute — an R4.1 defect R4.2's fixture found.** R4.1 set
+    # `realized = settled`, where `settled` is the cumulative amount due by `to`. That is correct for
+    # a book opening at zero, which every R4.1 fixture did, and it **silently discards** any cash a
+    # book already held: a book seeded with 123,456 lost it on the first advance. Losing value without
+    # saying so is the worst defect a shell can have, and no R4.1 oracle could see it because no R4.1
+    # fixture both held opening cash *and* advanced.
+    #
+    # So the increment is derived from the two dates — what is due by `to` minus what was due by the
+    # date the book already stands at — and added to what it holds. Both R4.1 properties survive
+    # because the increment is a *difference of derived cumulatives*: re-advancing to the same date
+    # adds exactly zero (idempotent), and a sequence of advances telescopes to one (path-independent).
     settled = Money(0.0, book.realized.currency)
     for trade in book.request.position.trades:
-        amount = _due(trade.product, to)
+        amount = _due_between(trade.product, book.valuation_date, to)
         if amount is None:
             continue
         # The direction and size are the trade's, exactly as `trade_value` applies them to a PV --
@@ -143,11 +179,69 @@ def advance(book: LifecycleBook, to: date, market: MarketSnapshot) -> LifecycleB
             trade.direction.sign * trade.units * amount.amount, amount.currency
         )
 
+    observed = _observed_through(book.observed, market, to)
     return LifecycleBook(
-        request=replace(book.request, as_of=to, assignment=_remarketed(book.request, market)),
+        request=replace(
+            book.request,
+            as_of=to,
+            assignment=_remarketed(book.request, _with_observed(market, observed)),
+        ),
         valuation_date=to,
-        realized=settled,
+        realized=book.realized + settled,
+        observed=observed,
     )
+
+
+def _observed_through(
+    already: Mapping[InflationIndex, FixingSeries],
+    market: MarketSnapshot,
+    to: date,
+) -> Mapping[InflationIndex, FixingSeries]:
+    """The prints this book has observed, extended with those now historical under `market`.
+
+    **Observe once.** A print already remembered is never overwritten, which is the whole of what
+    "a fixing is a fact after its fixing date" means operationally: a later market may *restate* it
+    (statistical offices revise), and following the revision would make the shell's memory a
+    projection again. So the earlier observation wins, and the only prints added are ones this book
+    had not seen.
+
+    Only reference months on or before `to` are observed — a future print in the supplied series is a
+    **projection**, not a fact, and taking it would freeze the curve rather than remember a reset.
+    """
+    # **One guard, not two.** A first version enforced observe-once *twice* — the filter skipped a
+    # month already seen, and the merge then let `seen` win anyway — so a mutation removing either
+    # was a no-op and **survived the suite**. Two mechanisms for one rule is the shape §6 calls a
+    # defect waiting to be found: neither is testable while the other stands, and the day one is
+    # "simplified away" the rule quietly leaves with it. So the merge order is the single guard
+    # (`seen` last, so the remembered print wins), and the filter speaks only about *facts versus
+    # projections* — one condition, one reason, each killable.
+    extended = dict(already)
+    for index, series in market.fixings.items():
+        facts = {month: level for month, level in series.prints.items() if month <= to}
+        if not facts:
+            continue
+        seen = dict(extended[index].prints) if index in extended else {}
+        extended[index] = FixingSeries(prints={**facts, **seen})
+    return extended
+
+
+def _with_observed(
+    market: MarketSnapshot, observed: Mapping[InflationIndex, FixingSeries]
+) -> MarketSnapshot:
+    """`market` with this book's remembered prints laid **over** its own.
+
+    The shell supplies state it owns; it does not re-derive market data (§2, and R4.1's
+    market-as-a-parameter ruling). The remembered print wins where the two disagree — that is the
+    point — while every print the shell has not observed comes from the provider untouched, so future
+    resets still project.
+    """
+    if not observed:
+        return market
+    merged = dict(market.fixings)
+    for index, series in observed.items():
+        provider = dict(merged[index].prints) if index in merged else {}
+        merged[index] = FixingSeries(prints={**provider, **dict(series.prints)})
+    return replace(market, fixings=merged)
 
 
 def _remarketed(request: PricingRequest, market: MarketSnapshot) -> dict:

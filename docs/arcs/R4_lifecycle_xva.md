@@ -52,6 +52,14 @@ desk actually carries.
    Reuses `ExposureProfile`/`mc_exposure_cva`/`SimulatedExposure` and the collateralised capstone (T58).
 4. **The standing premises carry** — invariant 6 (now the stateful version), the settled/zero premise, a
    non-degenerate book (trades with different exposures/signs), each shock/step in a measured regime.
+5. **R4 standing premise — a lifecycle fixture holds NON-ZERO OPENING remembered-state before the event
+   (ruled 0596, R4.2).** A shell test must advance a book that already holds realized cash *and* observed
+   fixings, so any lifecycle step that must **preserve** prior state (not discard or overwrite it) is
+   exercised. R4.1 shipped a silent-value-loss defect — `advance` set `realized = settled`, discarding a
+   book's opening cash — invisible because **every** R4.1 fixture (and its sweep) opened at zero cash: the
+   degeneracy was in the fixtures' shared *shape*, the F-1.2 systemic-convention family in L6's first
+   tranche. This is the R4 analogue of the straddle premise: a shell event that transforms state is only
+   tested against a book whose state is non-trivial to begin with.
 
 ## The tranche spine (order; ruled per-tranche at build)
 - **R4.1 — the lifecycle shell primitive + settlement (value conservation).** Open **L6**: a stateful book
