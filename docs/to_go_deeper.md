@@ -608,3 +608,18 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   multi-currency book marked in one reporting currency (the natural meeting point with the LICHTERS
   cross-currency-basis entry). The Money mixing guard stays the backstop until then: cross-currency netting
   is **explicit and oracled**, never silent.
+
+- **WATCH: redundant enforcement hides a mutation — the third sibling (0596, R4.2).** When one behaviour is
+  enforced/produced by **more than one place**, a mutation to either survives because the other covers it,
+  and the mutation sweep is **blind** to it (each copy is individually well-killed). R4.2's observe-once was
+  enforced *twice* — a filter (skip a seen month) **and** the merge order (the seen print wins) — so removing
+  either was a no-op; collapsed to one guard, the reversed merge order then dies to 3. This is the **third**
+  instance of a family, each a distinct sub-shape: **(a)** two redundant *fixes* for one hole, the masking
+  one a convenience (T103 finding 4, 0548 — the refusal-oracle clause's masked-by-convenience variant);
+  **(b)** two *copies* that **diverged**, sweep-blind (the drifted-duplication watch, 0550/0552); **(c)** two
+  *mechanisms* for one rule that **agree perfectly**, and the agreement is exactly what hides the hole (this
+  one). Remedy is always §6 **single-home** (or, where two genuinely must coexist, oracle the level they
+  differ — the refusal-oracle clause). **Not yet a clause** — the remedy is §6 and the detection is the
+  §4 refusal-oracle family, both already in the charter — but a **fourth** instance consolidates the three
+  sub-shapes into one §4/§6 clause: *a behaviour enforced in two places hides a mutation to either, and the
+  sweep cannot see it; single-home it.*
