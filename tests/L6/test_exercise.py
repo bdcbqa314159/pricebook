@@ -229,3 +229,53 @@ def test_exercise_RETURNS_NEW_STATE_and_does_not_mutate_the_book_it_was_given():
     exercise(original, OPTION, ENTERED, _decision(EXERCISING_STATE))
     assert tuple(t.product for t in original.request.position.trades) == before
     assert original.realized == OPENING_CASH
+
+
+def test_the_faithfulness_gate_also_refuses_a_HAND_BUILT_continue_verdict():
+    """The **second killer** for the faithfulness gate, which the sweep flagged as a single-killer.
+
+    Distinct from the engine-sourced refusal above: that one proves the shell honours what the
+    induction actually said, this one proves the gate reads the *decision* rather than recognising a
+    particular state — a caller constructing a continue verdict by hand is refused identically, which
+    is what "there is no shape for the lie to take" has to mean.
+    """
+    fabricated = ExerciseDecision(exercise_value=1.0, continuation_value=2.0)
+    assert not fabricated.exercise
+    with pytest.raises(ValueError, match="continuation"):
+        exercise(_book(), OPTION, ENTERED, fabricated)
+
+    # and the boundary is `>=`, so a dead heat EXERCISES -- the induction's own `max` convention, not
+    # a second rule invented at the shell
+    tie = ExerciseDecision(exercise_value=2.0, continuation_value=2.0)
+    assert tie.exercise
+    assert exercise(_book(), OPTION, ENTERED, tie).request.position.trades
+
+
+def test_the_NAMED_trade_is_exercised_even_when_it_is_NOT_the_FIRST_holding():
+    """The **second killer** for "exercise the trade that was named", which the sweep flagged as a
+    single-killer.
+
+    The fixture above holds the option first, so a shell exercising the *first* holding happens to be
+    right — the "a one makes a factor invisible" shape wearing a position's clothes. Here the option
+    sits **second**, so position-in-the-tuple and identity-of-the-trade disagree and only one of them
+    gives the right answer.
+    """
+    reordered = LifecycleBook(
+        request=PricingRequest(
+            position=Position(
+                trades=(
+                    Trade(product=OTHER, units=2.0, direction=LONG),
+                    Trade(product=OPTION, units=1.0, direction=LONG),
+                ),
+                currency=USD,
+            ),
+            assignment=_book().request.assignment,
+            as_of=EXERCISE_DATE,
+        ),
+        valuation_date=EXERCISE_DATE,
+        realized=OPENING_CASH,
+        observed=OPENING_FIXINGS,
+    )
+    after = exercise(reordered, OPTION, ENTERED, _decision(EXERCISING_STATE))
+    held = [trade.product for trade in after.request.position.trades]
+    assert held == [OTHER, ENTERED], held
