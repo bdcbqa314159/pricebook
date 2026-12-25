@@ -23,7 +23,11 @@ shell never re-anchors a curve. This is not a design choice but a **§2 + §0 co
 market data to a new valuation date *is* computing, which §2 forbids at L6, and §0's provider-agnostic
 contract says the library does not own market-data construction — the provider supplies "the market at *t*."
 So every lifecycle step is **"advance to *t* under the market at *t*"**: the shell contributes the remembered
-**state** (realized cash, observed fixings, exercise history), never the market. *(Found at build: moving
+**state** (realized cash, observed fixings, exercise history), never the market. **Generalised at R4.3 (0599) into the L6 through-line: the shell takes the engine's
+COMPUTED quantities as INPUTS — the market (R4.1), the exercise decision (R4.3), and the exposure/CVA
+(R4.4 to come) — and contributes only REMEMBERED STATE (realized cash, observed fixings, the transitions
+it has recorded). Anything the shell would have to *compute* is an input instead; anything it *remembers*
+is its own. That single line is what keeps L6 "remembers, never computes."** *(Found at build: moving
 `valuation_date` while keeping the curves made `df(pay) = 0.990185` not 1, and conservation failed by the
 carry — the shell cannot fix that without computing.)*
 
@@ -62,13 +66,17 @@ desk actually carries.
    tested against a book whose state is non-trivial to begin with.
 
 ## The tranche spine (order; ruled per-tranche at build)
-- **R4.1 — the lifecycle shell primitive + settlement (value conservation).** Open **L6**: a stateful book
+- **R4.1 — the lifecycle shell primitive + settlement. DONE (T117, v0.119.x).** Conservation is a
+  first-order limit, not an exact identity (invariant 6 excludes the flow at the pay date — obligation-not-form
+  caught it); `advance(book, to, market)` market-as-a-parameter. A shipped defect (advance discarded opening
+  cash) was found at R4.2 and fixed. Open **L6**: a stateful book
   that advances its valuation date, settling due cashflows into a **realized-cash** account it remembers.
   The oracle is **value conservation** across a settle (realized + clean mark conserved to the notional's
   scale) plus the composition identity (advance-then-mark = mark-at-*t*-with-the-flow-historical, invariant
   6 made stateful). Reuses R1 `Position`/`MtMReport` + `is_historical`; the shell imports the engine, never
   the reverse.
-- **R4.2 — fixing observation.** A floating fixing observed at its fixing date is **remembered**, so a later
+- **R4.2 — fixing observation. DONE (T119, v0.120.0).** The shell observes a reset at its date and overlays
+  it on later marks (past→observed, future→projected); the fixing surprise gives the anchor teeth. A floating fixing observed at its fixing date is **remembered**, so a later
   reprice reads the observed fixing, not a projected one. Oracle: the observed-fixing reprice equals the
   snapshot carrying that fixing in `market.fixing_series` (reuse); the "remember a fixing" lifecycle event.
 - **R4.3 — exercise / early termination.** An option/Bermudan exercised transitions to its exercise value;

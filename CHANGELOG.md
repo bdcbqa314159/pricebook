@@ -6,6 +6,70 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.121.0] — 2026-12-25
+
+### T120 · R4.3 — early exercise: the first event that changes what a book HOLDS
+
+R4.1 settled flows into cash and R4.2 remembered a fixing; both changed what a book *holds* without
+changing *what it is*. Exercise replaces one trade with another — and the discipline that makes it
+shell work rather than engine work is that **the shell does not decide**.
+
+#### Decision-as-an-input, and a spec-level gap that produced it
+
+The spec asked the shell to read the Bermudan induction's decision *and* hold the exercising trade in
+a `Position`. **Those are two vocabularies with no bridge, by design:** `BermudanTerms` +
+`HullWhiteParams` carries the clean decision but has **no product** and is not `@register`ed, while
+`BermudanSwaption` (keyed by `SwapSpan`, LMM indices) is holdable but has only an MC policy.
+`BermudanTerms`' docstring says `SwapSpan` is "LMM vocabulary and meaningless here", so the gap is
+deliberate. Raised rather than guessed through — the T22/T54/T55 shape at the reuse-anchor level.
+
+**Ruled (Cowork 0599): the decision is an INPUT, the sibling of market-as-a-parameter**, and the
+correct scope rather than a narrowing. Deciding a policy is *computing*, which §2 forbids at L6
+exactly as it forbids re-anchoring a curve. The two declined routes (a holdable HW Bermudan; a
+`SwapSpan`↔`BermudanTerms` bridge) went to `to_go_deeper`.
+
+The through-line Cowork drew from it is the keeper, and it shapes R4.4/R4.5: **the shell takes the
+engine's computed quantities as inputs (the market, the exercise decision, the exposure to come) and
+contributes only remembered state (realized cash, observed fixings, recorded transitions).** Anything
+it would have to compute is an input; anything it remembers is its own.
+
+#### Decision-as-an-input is not decision-UNCHECKED
+
+`exercise` takes the engine's own `ExerciseDecision` and **refuses one whose `exercise` is false**. A
+caller cannot hand the shell an exercise the induction would not have made, because the only thing it
+accepts is the induction's own verdict — **structural rather than asserted, so there is no shape for
+the lie to take.** The `>=` boundary is the induction's own `max` convention, reported rather than
+re-decided, so a dead heat exercises and the shell carries no second rule.
+
+#### The extraction, proved a pure refactor by bit-identity
+
+`ExerciseDecision(exercise_value, continuation_value)` and `exercise_decision(...)` are new **named
+surface** on `engine/hw_bermudan.py`: the decision was a local closure inside the induction, and §4's
+reachability rule (T18's, for this very engine) says to extract a buried step so a test can reach it.
+`price_hw_bermudan` now optionally records each date's continuation closure, and the prices are
+**byte-for-byte unchanged** across four exercise counts — which §4 allows as the purity proof
+precisely because the extraction preserved operation order. T18's 25 oracles stayed green throughout.
+
+*(One revert on the way: a first scripted edit nested the extracted body inside the pricer rather than
+beside it. The bit-identity check caught it in minutes — the purity proof doing its job, and a
+reminder that over-broad text surgery is this author's recurring defect.)*
+
+#### Mutation sweep: applied 5/5, killed 5, survived 0, no single-killers
+
+Two single-killers each got a **distinct** second killer:
+
+* the faithfulness gate → a **hand-built** continue verdict is refused identically, proving the gate
+  reads the *decision* rather than recognising a particular state;
+* "exercise the trade that was named" → a fixture holding the option **second**, because the first
+  fixture had it first and a shell exercising the *first* holding was accidentally right — the "a one
+  makes a factor invisible" shape wearing a position's clothes.
+
+The R4 opening-state premise (0596) is honoured at the event it was ruled for: the book holds
+non-zero cash **and** fixings across the transition, and both are asserted preserved — exercise
+changes what the book *is*, which is where state is most easily dropped on the floor.
+
+Floor 3805 → **3814**.
+
 ## [0.120.0] — 2026-12-24
 
 ### T119 · R4.2 — the remembered fixing, and an R4.1 defect it found

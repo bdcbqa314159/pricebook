@@ -81,6 +81,7 @@ Provenance:
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from pricebook.foundation.quadrature import standard_normal_nodes
@@ -244,8 +245,61 @@ def swap_value(
     return (1.0 - final) - terms.strike * annuity
 
 
+@dataclass(frozen=True)
+class ExerciseDecision:
+    """What the induction decided at one exercise date: both values, and which won.
+
+    **Named surface because a lifecycle shell must READ the decision, never re-derive it** (R4.3).
+    §2 draws the line — L6 remembers, never computes — so the shell cannot carry an exercise rule of
+    its own; and §4's "a bound on a price cannot see the algorithm that produced it" applies one layer
+    up, because a shell exercising *sub-optimally* still produces a plausible book. T18 extracted this
+    induction's steps for exactly that reason; this extracts its decision.
+
+    `exercise` is the induction's own comparison, reported rather than recomputed, so the shell and
+    the pricer cannot disagree about what was optimal.
+    """
+
+    exercise_value: float
+    continuation_value: float
+
+    @property
+    def exercise(self) -> bool:
+        """Whether exercising here is optimal — `max`'s own comparison, not a second rule."""
+        return self.exercise_value >= self.continuation_value
+
+
+def exercise_decision(
+    params: HullWhiteParams,
+    terms: BermudanTerms,
+    discount: CurveHandle,
+    state: float,
+    at: float,
+) -> ExerciseDecision:
+    """The induction's decision at exercise date `at`, in state `state`.
+
+    Runs the **same** induction the price is built from — one implementation, so a shell reading the
+    decision reads the decision the price used. A second rule written beside it would be the
+    redundant-enforcement shape R4.2's watch records, and worse: the two could disagree while only
+    the price was oracled.
+    """
+    if at not in terms.exercises:
+        raise ValueError(
+            f"{at} is not an exercise date of this Bermudan ({terms.exercises}): there is no "
+            "decision to read where the holder has no right to exercise"
+        )
+    continuations: dict[float, Callable[[float], float]] = {}
+    price_hw_bermudan(params, terms, discount, continuation_at=continuations)
+    return ExerciseDecision(
+        exercise_value=max(swap_value(params, terms, state, at, discount), 0.0),
+        continuation_value=continuations[at](state),
+    )
+
+
 def price_hw_bermudan(
-    params: HullWhiteParams, terms: BermudanTerms, discount: CurveHandle
+    params: HullWhiteParams,
+    terms: BermudanTerms,
+    discount: CurveHandle,
+    continuation_at: dict[float, Callable[[float], float]] | None = None,
 ) -> float:
     """`Berm(0)` by exact backward induction - eq (3.30), per unit notional.
 
@@ -329,7 +383,35 @@ def price_hw_bermudan(
                 continuation = _values[lower] * (1.0 - weight) + _values[lower + 1] * weight
             return max(exercise_value(state, _now), continuation)
 
+        # **The continuation alone, recorded so an interior decision is readable** (R4.3,
+        # §4/T18 reachability). `rolled` takes the `max` and so cannot say *which* leg won;
+        # a shell that must read the induction's decision — never re-derive it (§2) —
+        # needs the continuation beside the exercise value. Bound as defaults for the same
+        # late-binding reason `rolled` is, and computed from the SAME `continuations` list,
+        # so recording it cannot perturb the price: `price_hw_bermudan` is bit-identical
+        # before and after this line, which the oracle asserts.
+        def interpolated(
+            state: float, _grid=grid, _values=continuations, _step=step
+        ) -> float:
+            if state <= _grid[0]:
+                return _values[0]
+            if state >= _grid[-1]:
+                return _values[-1]
+            position = (state - _grid[0]) / _step
+            lower = int(position)
+            weight = position - lower
+            return _values[lower] * (1.0 - weight) + _values[lower + 1] * weight
+
+        if continuation_at is not None:
+            continuation_at[now] = interpolated
+
         value_function = rolled
+
+    if continuation_at is not None:
+        # The LAST exercise date has no continuation — the value there IS the exercise value — so a
+        # zero says exactly that, and the decision reduces to "exercise if in the money". Recorded
+        # rather than left absent, because an absent key reads as "not an exercise date".
+        continuation_at.setdefault(last, lambda _state: 0.0)
 
     first = terms.exercises[0]
     if len(terms.exercises) == 1:

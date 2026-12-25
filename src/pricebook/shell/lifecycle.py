@@ -53,6 +53,7 @@ from pricebook.foundation.time_measure import is_historical
 from pricebook.market.fixing_series import FixingSeries
 from pricebook.market.snapshot import MarketSnapshot
 from pricebook.products.cash import FixedCashflow
+from pricebook.engine.hw_bermudan import ExerciseDecision
 from pricebook.products.pricing_request import PricingRequest
 from pricebook.risk.bumps import _rebuilt
 
@@ -265,6 +266,65 @@ def _remarketed(request: PricingRequest, market: MarketSnapshot) -> dict:
         product_type: (_rebuilt(model, market=market) if hasattr(model, "market") else model)
         for product_type, model in request.assignment.items()
     }
+
+
+def exercise(
+    book: LifecycleBook,
+    exercised: object,
+    entered: object,
+    decision: ExerciseDecision,
+) -> LifecycleBook:
+    """`book` with `exercised` replaced by `entered` — the first event that changes what a book HOLDS.
+
+    R4.1 settled flows into cash and R4.2 remembered a fixing; both changed what a book *holds*
+    without changing *what it is*. This replaces one trade with another, and the discipline that keeps
+    it shell work rather than engine work is that **the shell does not decide**.
+
+    **Decision-as-an-input, the sibling of market-as-a-parameter (ruled 0599).** Deciding an exercise
+    policy is *computing*, which §2 forbids at L6 exactly as it forbids re-anchoring a curve. So the
+    caller supplies the engine's verdict and the shell performs the transition. The general line this
+    came from: **the shell takes the engine's computed quantities as inputs and contributes only
+    remembered state.**
+
+    **And it is not decision-UNCHECKED.** The parameter is the engine's own `ExerciseDecision` — the
+    type `exercise_decision` returns, carrying both values — and a decision whose `exercise` is false
+    is refused. A caller therefore cannot hand the shell an exercise the induction would not have
+    made, because the only thing it accepts is the induction's own verdict. Structural rather than
+    asserted, which is the stronger form: there is no shape for the lie to take.
+
+    The entering trade **inherits the exercised one's size and direction** — a transition, not a new
+    position taken at a size nobody chose — and every other holding, the realized cash and the
+    observed fixings are carried through untouched (the R4 opening-state premise, 0596: this is the
+    event where state could most easily be dropped on the floor).
+    """
+    if not decision.exercise:
+        raise ValueError(
+            f"the engine's decision at this state is to hold: a continuation value of "
+            f"{decision.continuation_value} exceeds the exercise value of "
+            f"{decision.exercise_value}, so exercising here is sub-optimal and the shell will not do "
+            "it — the decision is the engine's and the shell reads it, never overrides it"
+        )
+
+    trades = book.request.position.trades
+    matched = [trade for trade in trades if trade.product is exercised]
+    if not matched:
+        raise ValueError(
+            f"this book does not hold {type(exercised).__name__}, so there is nothing to exercise; "
+            "a shell that appended the entered trade anyway would grow a position nobody took"
+        )
+    original = matched[0]
+
+    replaced = tuple(
+        replace(trade, product=entered) if trade is original else trade for trade in trades
+    )
+    return LifecycleBook(
+        request=replace(
+            book.request, position=replace(book.request.position, trades=replaced)
+        ),
+        valuation_date=book.valuation_date,
+        realized=book.realized,
+        observed=book.observed,
+    )
 
 
 def total_mark(book: LifecycleBook) -> PricingResult | PricingFailure:
