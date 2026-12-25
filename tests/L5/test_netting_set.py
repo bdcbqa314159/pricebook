@@ -51,7 +51,7 @@ def _paths(drift: float, scale: float) -> tuple[tuple[float, ...], ...]:
     Analytic enough that the netted EPE can be computed independently, and random enough that the
     positive part is a real truncation rather than a sign nobody tests.
     """
-    rng = np.random.default_rng(SEED + int(drift * 1_000) + int(scale))
+    rng = np.random.default_rng(SEED + abs(int(drift)) + abs(int(scale)))
     draws = rng.standard_normal((PATHS, len(TIMES)))
     return tuple(tuple(drift + scale * z for z in row) for row in draws)
 
@@ -249,3 +249,35 @@ def test_a_set_with_DIFFERENT_PATH_COUNTS_is_REFUSED():
     fewer = SimulatedExposure(times=TIMES, values=_paths(drift=0.0, scale=1.0)[: PATHS // 2])
     with pytest.raises(ValueError, match="path"):
         netted_exposure((RECEIVER, fewer))
+
+
+def test_a_grid_that_matches_in_LENGTH_but_not_in_VALUES_is_still_refused():
+    """The grid guard's second independent killer, and the case where it is the *only* thing standing
+    between the caller and a plausible wrong number.
+
+    The refusal above uses a grid of a different *length*, which numpy would reject on shape anyway —
+    so it does not prove the guard is load-bearing. Here the grids have the same length and the same
+    path count: every shape matches, numpy sums happily, and the result is exposures at `4.0` netted
+    against exposures at `5.0`. Nothing downstream can detect it. That is the §4 domain question asked
+    of my own refusal oracle: the failure lives in the matching-shape case, so the oracle must look
+    there.
+    """
+    shifted = SimulatedExposure(times=(1.0, 2.0, 3.0, 5.0), values=PAYER.values)
+    with pytest.raises(ValueError, match="grid"):
+        netted_exposure((RECEIVER, shifted))
+
+
+def test_the_EMPTY_set_refusal_is_the_GUARD_speaking_and_not_the_indexing_below_it():
+    """The empty-set refusal's second killer, pinning *which* guard refuses (§4's refusal-identity
+    clause, T84/F-10.1).
+
+    With the refusal bypassed, `exposures[0]` raises `IndexError` — a refusal of sorts, and a caller
+    who merely caught `Exception` would see no difference. Requiring a `ValueError` whose message
+    names the netting set is therefore the pin: an `IndexError` does not match it and propagates, so
+    this fails on the bypass rather than passing on the accident.
+
+    Given a list rather than a tuple on purpose — the parameter is a `Sequence`, and a guard written
+    against one concrete type would be a second way to pass for the wrong reason.
+    """
+    with pytest.raises(ValueError, match="netting set needs at least one"):
+        netted_exposure([])
