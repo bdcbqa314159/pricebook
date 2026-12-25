@@ -6,6 +6,67 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.122.0] — 2026-12-25
+
+### T121 · R4.4 — XVA on a netting set: the EPE of the sum, not the sum of EPEs
+
+R4.1–R4.3 built the lifecycle shell. R4.4 is the arc's XVA half: lifting the credit and funding
+adjustment from a **single trade** (the T25–T29 arc) to the **netting set** a desk actually carries
+its counterparty risk on. The whole economic content of a netting agreement is that exposures
+**offset before** the positive part is taken, so the netted exposure is `EPE(Σ Vᵢ)` and never
+`Σ EPE(Vᵢ)`; because `(Σx)⁺ ≤ Σx⁺`, that is a benefit at every date and therefore in the adjustment.
+
+#### The netting set is an INPUT — the third consumer of the input-vs-remembered line
+
+R4.1 made the market a parameter, R4.3 made the exercise decision one, and this is the cleanest case
+of the same line, because the reason is **economic rather than mechanical**: a netting set is a legal
+agreement a desk *has*, not a number anyone derives. `netted_exposure` nets exactly the trades it is
+given and may never choose its own members — pinned by netting two different subsets of the same
+trades and requiring different answers, which an aggregation that filtered could not produce.
+
+#### Oracle 4's direction was MEASURED, not asserted — §4's obligation-not-form clause, fifth payoff
+
+The spec asked that the FVA "follow the netted CVA". It does not follow it in one direction: two
+channels oppose. Netting the **marks** pushes the FVA *down* (the same `(Σx)⁺ ≤ Σx⁺` truncation, the
+payer's negative mark offsetting the receiver's); netting the **CVA** pushes it *up*, because
+`P − CVA` rises when the CVA falls. On the founding fixture the mark channel dominates (1,908 → 371)
+and the CVA channel adds back ~10% (371 → 407) — and that ordering is a property of the regime, not a
+theorem, since a same-signed set gives the first channel nothing to cancel. So the committed oracle
+asserts the **decomposition**, which is structural, with the regime stated; both channel identities
+hold to 1e-12. A spec that had pre-committed a direction would have invited bending the build to it.
+
+#### The refusal oracles' own domain, found by asking where the failure lives
+
+The first refusal fixture used a grid of a different *length* — which numpy rejects on shape anyway,
+so it did not prove the grid guard was load-bearing at all. The dangerous mismatch is the
+**same-length, different-values** grid: every shape matches, the sum succeeds, and exposures at `4.0`
+net against exposures at `5.0` with nothing downstream able to detect it. That case is now the guard's
+second killer. The path-count guard likewise gained the **ordering** axis (0601) applied to a refusal
+rather than a fixture: `exposures[0]` is the yardstick, so the short member being first is a different
+comparison from it being second, and asserting one direction read as covered while half went untested.
+
+#### Verification
+
+- Mutation sweep over `risk/netting.py`: **applied 7/7, killed 7, survived 0, zero single-killers.**
+  The subject mutation (the positive part taken per trade) dies to 7 tests, the members-chosen-by-the-
+  aggregation mutation to 3, the wrong summation axis to 8; the refusal-identity mutant — the grid
+  guard rewritten to duplicate the path-count guard — dies to 2, which is what pins *which* guard
+  refuses (§4's T84/F-10.1 clause).
+- The netting benefit's **magnitude** is pinned against an independent per-path computation at
+  `rel=1e-12` (the T43 lesson — a benefit present but mis-scaled must die), not merely its direction;
+  the benefit is >25% of the standalone sum on the founding fixture.
+- The same-sign collapse is **demonstrated**, not claimed: with every trade the same sign the netted
+  and summed EPEs agree to `rel=1e-6`, so the offsetting premise is shown to do work.
+- The one-trade reduction is asserted **bit-exactly**, and its blindness asserted alongside it — the
+  two formulas provably agree at a set of one, which is why the companion is mandatory.
+
+### Added
+
+- `risk/netting.py` — `netted_exposure(exposures)`: the netting set's exposure, `Σ Vᵢ` per path per
+  date, with the positive part deliberately left to the estimator. Refuses an empty set (a zero would
+  read downstream as "no counterparty risk" — a number, and the wrong one) and a set that does not
+  share one simulation, naming which assumption failed.
+
 ## [0.121.0] — 2026-12-25
 
 ### T120 · R4.3 — early exercise: the first event that changes what a book HOLDS
