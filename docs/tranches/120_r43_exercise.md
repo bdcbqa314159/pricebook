@@ -6,26 +6,37 @@ an option exercised **early** transitions to the state it exercises into. The ne
 termination (an interior exercise date): exercise *at expiry* is just the payoff settling, which R4.1
 already does. Structural arc — oracle = the verified catalogue (the Hull-White Bermudan).
 
-## Why early exercise is the event, and the line it must not cross
-A Bermudan swaption exercising at an interior date `T_k` **enters the coterminal swap** (`BermudanTerms`):
-the option leaves the book and the underlying `InterestRateSwap` takes its place. The shell's job is to
-**observe** that transition and carry the new holding — **not to decide it.** The exercise decision
-(exercise iff the exercise value `E(T_k) = (PS(T_k))⁺` ≥ the continuation value `C(T_k)`) is a property of
-the engine's backward induction under the market at `T_k`; **re-deciding it in the shell would be
-computing**, which §2 forbids at L6, and deciding it under a *later* market would be wrong (market-as-a-
-parameter, the R4.1 ruling). So the shell asks the engine, at `T_k` under the market at `T_k`, "did this
-exercise, and into what, at what value?" and transitions accordingly.
+## RULED 0599 — DECISION-AS-AN-INPUT (Route 1), the sibling of market-as-a-parameter
+Code's 0598 blocker is real and it is my spec's reuse-anchor miss: the object that holds a clean exercise
+decision (`BermudanTerms` + Hull-White, now `exercise_decision`) is **not holdable in a `Position`**, and
+the object a book can hold (`BermudanSwaption`, LMM) has only an MC policy — two vocabularies with no
+bridge, **by design** (`BermudanTerms` is in times; `SwapSpan` is "meaningless here"). The T22/T54/T55
+shape at the reuse-anchor level, mine to have caught.
+
+**Ruling: the exercise decision is an INPUT to the shell, exactly as the market is (R4.1).** The shell is
+*told* "trade A exercised into trade B at value V," performs the **state transition**, and does **not**
+decide. This keeps §2 clean (deciding a policy is computing — forbidden at L6, like re-anchoring a curve),
+and it makes R4.3 about the genuinely-new L6 thing: **the book's holdings change while its remembered state
+is preserved.** The exact `exercise_decision` surface Code extracted is **not wasted** — it is the
+**verification**: the oracle proves the *supplied* decision is faithful to the engine's `exercise_decision`
+(the shell is told the truth, not a fiction), so decision-as-an-input is not decision-unchecked.
+
+**Routes 2 and 3 are DECLINED → `to_go_deeper`.** Route 2 (give the HW Bermudan a holdable product) is new
+pricing inside a shell tranche with no product pulling it (§6) — deferred until a consumer wants the
+clean-decision Bermudan holdable. Route 3 (a `SwapSpan` ↔ `BermudanTerms` bridge) re-opens a deliberate
+times-vs-indices boundary — deferred until a consumer needs the two connected. Neither is R4.3's to build.
 
 ## The obligation (NOT the mechanism — §4, obligation-not-form)
-- **The exercise decision and value are the ENGINE's, surfaced for the shell to read.** If the
-  decision/value at `T_k` is buried in the induction, **extract it into named surface** so a test — and the
-  shell — can reach it (the §4/T18 reachability rule: oracle the *steps*, here the exercise decision, not
-  only the price). Whether that surface already exists or R4.3 adds it is Code's call; the obligation is
-  that the shell **reads** the decision, never recomputes a policy.
+- **The decision and value are SUPPLIED (the engine's), and VERIFIED against `exercise_decision`.** The
+  shell reads `exercise(trade A) → (trade B, value V)` as an input; the oracle checks that a supplied
+  decision matches what the engine's `exercise_decision` gives for the same state/date (faithfulness), so a
+  caller cannot hand the shell an exercise the engine would not make. Which holdable exercising-trade +
+  decision-source the fixture uses to make that oracle cleanest (the exact HW path vs an MC-banded one) is
+  **Code's call** — the obligation is: supplied decision, verified faithful, shell transitions.
 - **The post-exercise book is the book with the option replaced by what it entered** (the coterminal
-  `InterestRateSwap` for a physically-settled swaption; cash for a cash-settled option — pick the catalogue
-  path that exists). `total_mark` of the post-exercise book, at `T_k` under the market at `T_k`, **equals**
-  the exercise value `E(T_k)`.
+  `InterestRateSwap` for a physically-settled swaption; cash for a cash-settled option — the catalogue path
+  that exists). `total_mark` of the post-exercise book, at `T_k` under the market at `T_k`, **equals** the
+  exercise value `V`.
 
 ## Oracles (RED-first, §4) — identities against the catalogue
 1. **The post-exercise book identity — the correctness anchor.** Exercising at `T_k` and marking the
@@ -39,10 +50,12 @@ exercise, and into what, at what value?" and transitions accordingly.
    sibling, for a state change rather than a cash settle). A mutation exercising **sub-optimally** (entering
    when `E < C`, or failing to enter when `E ≥ C`) breaks continuity — and this is the oracle that proves
    the shell **read the engine's decision** rather than a weaker rule of its own.
-3. **The decision is observed under the market at `T_k`, not re-decided later (§3 at L6, market-as-a-
-   parameter).** Re-marking the exercised book at a later date does not re-open the exercise (it is a fact,
-   like a settled flow or an observed fixing); and a mutation that lets the shell decide exercise under a
-   *later* advance's market must die. Idempotent: a book already exercised stays exercised.
+3. **The supplied decision is VERIFIED faithful to the engine, and the shell never re-decides (§3 at L6).**
+   The oracle checks the supplied `(exercise?, into what, value V)` equals the engine's `exercise_decision`
+   at that state/date — so the shell cannot be told a fiction — while the shell itself only transitions.
+   Re-marking the exercised book at a later date does not re-open the exercise (it is a fact, like a settled
+   flow or an observed fixing), and a mutation that lets the shell *compute* a decision (re-run a policy,
+   or decide under a later advance's market) must die. Idempotent: a book already exercised stays exercised.
 
 ## Degeneracy premises (§4 / §9)
 - **The option EXERCISES EARLY** — at an interior `T_k` (not the last date), ITM enough that the policy

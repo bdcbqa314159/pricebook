@@ -623,3 +623,16 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   §4 refusal-oracle family, both already in the charter — but a **fourth** instance consolidates the three
   sub-shapes into one §4/§6 clause: *a behaviour enforced in two places hides a mutation to either, and the
   sweep cannot see it; single-home it.*
+
+- **A holdable Hull-White Bermudan product, and/or a `SwapSpan`↔`BermudanTerms` bridge (deferred 0599, R4.3
+  routes 2/3).** The object with a *clean, exact* exercise decision (`BermudanTerms` + Hull-White, surfaced
+  as `exercise_decision` at R4.3) is **not holdable in a `Position`** (no product, not `@register`ed); the
+  holdable Bermudan (`BermudanSwaption`, LMM) has only an **MC policy**. The two are different vocabularies —
+  times vs LMM indices — with no bridge, **by design** (`BermudanTerms`'s own docstring calls `SwapSpan`
+  "meaningless here"). R4.3 sidestepped this by making the exercise decision an **input** (decision-as-a-
+  parameter, the market-as-a-parameter sibling), so neither route was needed. **Route 2** — give the HW
+  Bermudan a holdable product + `@register` — is a come-back-same-method pull, taken when a consumer wants
+  the exact-decision Bermudan *held* (not just priced); §6 asks which product pulls it, and none does yet.
+  **Route 3** — a `SwapSpan`↔`BermudanTerms` translation — is larger and re-opens the deliberate
+  times-vs-indices split; pulled only if a consumer needs the two connected. Oracle-able either way; not
+  pulled because decision-as-an-input gave R4.3 what it needed without new pricing.
