@@ -13,11 +13,11 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3832** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
+- **Verification:** **3846** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
-- **Shell (L6, stateful):** 1
+- **Shell (L6, stateful):** 2
 
 **Greeks and book-level risk are DETECTED, not asserted** — the columns below are derived from the risk layer, so they cannot drift. A hand-curated greeks cell said "Black MC only" and was wrong on this instrument's first run.
 
@@ -74,7 +74,7 @@
 | `Axis` | **yes** | a factor, its finite shock, and the step to differentiate it with (R3.2) |
 | `scenario_report` | **yes** | a mixed book under a named stress set — R3's capstone (R3.3) |
 
-**Lifecycle / XVA-on-position (R4) — 4 of 5 built.** The fourth structural column, and the one dimension of "risk a position" the other three cannot reach: **over its life**. L6 remembers — realized cash, an observed fixing, a recorded transition — and takes every computed quantity (the market, the exercise decision, the netting set) as an input rather than re-deriving it.
+**Lifecycle / XVA-on-position (R4) — 5 of 5 built.** The fourth structural column, and the one dimension of "risk a position" the other three cannot reach: **over its life**. L6 remembers — realized cash, an observed fixing, a recorded transition — and takes every computed quantity (the market, the exercise decision, the netting set) as an input rather than re-deriving it.
 
 | Piece | Built | What it is |
 |---|---|---|
@@ -82,7 +82,7 @@
 | `_observed_through` | **yes** | the remembered fixing: a fact outranks a later projection (R4.2) |
 | `exercise` | **yes** | early exercise: the first event that changes what a book HOLDS (R4.3) |
 | `netted_exposure` | **yes** | the netting set: the EPE of the SUM, the set an input (R4.4) |
-| `live_book_report` | — | the capstone: a book over its life, XVA marked at each step (R4.5) |
+| `live_book_report` | **yes** | the capstone: a book over its life, XVA marked at each step (R4.5) |
 
 **Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
 
