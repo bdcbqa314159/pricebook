@@ -21,6 +21,7 @@ from status import (
     CURATED_END,
     CURATED_START,
     DEFERRED_REPRESENTATION,
+    LIFECYCLE_ROSTER,
     REPRESENTATION_ROSTER,
     mechanical_rows,
     render,
@@ -475,3 +476,59 @@ def test_the_page_carries_NO_formula_or_source_content():
     mechanical = "\n".join(mechanical_rows(ROOT / "src" / "pricebook"))
     for forbidden in ("math.", "def ", "return ", "\\frac", "eq (", "§"):
         assert forbidden not in mechanical, (forbidden, mechanical[:400])
+
+
+def test_the_LIFECYCLE_roster_is_detected_and_its_FORECAST_row_reads_as_OWED(mutable_tree):
+    """R4's column (ruled by Cowork 0605), filled by presence like R1-R3 — and the forecast row is
+    the half that matters, because a roster listing only what exists would read "4 of 4 built" and so
+    "R4 done" while the capstone is owed.
+
+    The discriminating half, as for R1: the fixture tree declares **none** of the roster, so a
+    detector returning `True` by default fails here. Then one name is planted and exactly one row
+    flips, which is what proves detection is per-name rather than per-roster.
+    """
+    empty = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    assert set(empty.lifecycle.values()) == {False}, empty.lifecycle
+
+    (mutable_tree / "shell").mkdir(exist_ok=True)
+    (mutable_tree / "shell" / "lifecycle.py").write_text("def advance(book, to, market): ...\n")
+    one = survey(mutable_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    assert one.lifecycle["advance"] is True
+    assert one.lifecycle["exercise"] is False
+    assert one.lifecycle["live_book_report"] is False, (
+        "R4.5 is the FORECAST row -- it must read owed until the capstone lands, or the scoreboard "
+        "announces R4 complete one tranche early"
+    )
+
+
+def test_the_R4_column_counts_the_FORECAST_row_in_its_TARGET_and_not_in_its_BUILT(base_tree):
+    """The forecast row's arithmetic, which is where a scoreboard lies if it lies: the owed capstone
+    belongs in the denominator (so the column shows work remaining) and never in the numerator.
+
+    Asserted on the rendered rows rather than the survey, because the rendering is what a reader sees
+    and the two could disagree — the F-10.2 shape, where a deferred row's count behaviour went
+    unoracled because no fixture had the state that separates them.
+    """
+    rows = "\n".join(
+        mechanical_rows(base_tree, FIXTURE_CLASSES, FIXTURE_GREEKS, FIXTURE_RISK)
+    )
+    assert f"0 of {len(LIFECYCLE_ROSTER)} built" in rows, rows
+    assert "| `live_book_report` | — |" in rows, rows
+
+
+def test_NETTING_is_classified_CREDIT_against_the_REAL_tree_not_only_the_committed_page():
+    """`netting`'s classification, given a killer independent of the drift gate.
+
+    Dropping it from `RISK_MODULES` silently returns it to the unclassified list, and until now only
+    the committed-page comparison noticed — a single-killer, so deleting that one test would reopen
+    the hole with the suite green (§9). This reads the **real tree** through the renderer instead, so
+    the two killers fail for different reasons: one if the page drifts from the generator, this one if
+    the generator stops classifying.
+    """
+    rows = "\n".join(mechanical_rows(ROOT / "src" / "pricebook"))
+    credit = next(line for line in rows.splitlines() if line.startswith("| credit |"))
+    assert "`netting`" in credit, credit
+    unclassified = next(
+        line for line in rows.splitlines() if line.startswith("**Unclassified risk modules")
+    )
+    assert "`netting`" not in unclassified, unclassified

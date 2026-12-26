@@ -79,9 +79,18 @@ desk actually carries.
   it on later marks (past→observed, future→projected); the fixing surprise gives the anchor teeth. A floating fixing observed at its fixing date is **remembered**, so a later
   reprice reads the observed fixing, not a projected one. Oracle: the observed-fixing reprice equals the
   snapshot carrying that fixing in `market.fixing_series` (reuse); the "remember a fixing" lifecycle event.
-- **R4.3 — exercise / early termination.** An option/Bermudan exercised transitions to its exercise value;
+- **R4.3 — exercise / early termination. DONE (T120, v0.121.0).** Decision-as-an-input (the shell is
+  told the engine's `ExerciseDecision` and refuses a false one — faithfulness by TYPE), the book transitions
+  the exercised option into the swap it entered, preserving cash/fixings. Routes 2/3 (holdable HW Bermudan /
+  vocabulary bridge) → `to_go_deeper`.
+- **R4.3 (original line) — exercise / early termination.** An option/Bermudan exercised transitions to its exercise value;
   oracle = the engine's exercise value + the post-exercise book identity (reuse the Hull-White Bermudan).
-- **R4.4 — XVA-on-position (netting-set CVA/FVA).** Lift the single-trade XVA to a netting set over the
+- **R4.4 — XVA-on-position (netting-set CVA/FVA). DONE (T121, v0.122.0).** The EPE of the *sum*, the
+  netting benefit `CVA_netted ≤ Σ standalone` a requirement, the netting set an input the aggregation may not
+  choose. The FVA followed the netted CVA in *two opposing channels* (mark-netting down, CVA-netting up) —
+  oracle asserts the decomposition, not a direction (obligation-not-form, 5th). Third consumer of the
+  input-vs-remembered line.
+- **R4.4 (original) — XVA-on-position (netting-set CVA/FVA).** Lift the single-trade XVA to a netting set over the
   book's exposure; oracle = the single-trade reduction (exact) + the netting-benefit requirement. Reuses the
   whole XVA/exposure surface.
 - **R4.5 — the capstone: a live book over its life.** A book advanced through settlements, a fixing, and an
