@@ -108,6 +108,18 @@ not just acyclic** (`verify.py layers`): L0 is finance-free (no strikes, vols, p
 discounting *in code* — a docstring explaining finance context is fine). Products are frozen data;
 they do not price themselves — pricing lives in L4.
 
+**L6 "remembers, never computes", sharpened — the shell's INPUTS are the engine's OUTPUTS; its OWN
+contribution is remembered state (R4, ruled across the arc).** Anything the shell would have to *compute*
+it takes as a **parameter**, and everything it keeps is a **fact it was handed or observed** — never a
+number it derived. Four consumers made this one line, each a thing L6 could only have produced by
+computing, which §2 forbids there: the **market** at the step (R4.1 — re-anchoring a curve is computing),
+the **exercise decision** (R4.3 — re-running a policy is computing), the **netting set** (R4.4 — a legal
+agreement, not a derived set), and the **exposure** (R4.5 — the only way to shrink it is to recompute it).
+So **L5 computes, L6 selects**; the shell holds realized cash, observed fixings and recorded transitions,
+and the cleanest witness is that **observing a fixing moves the mark but leaves the exposure bit-for-bit
+unchanged** — remembering is not computing. *(R4.1/R4.3/R4.4/R4.5; the through-line recorded in
+`docs/arcs/R4_lifecycle_xva.md` at 0599, promoted to §2 at the fourth consumer, 0609.)*
+
 **Calibration splits by what it produces and what it inverts** — the one place the box above
 misleads, so it is spelled out. A **curve bootstrap** (market quotes → a curve, using only L0+L1 —
 T2's break-even inversion, T8's nominal par-swap bootstrap) produces *market data* and is **L1**
@@ -384,6 +396,21 @@ not an oracle. Ruled principles:
   `None`-dated book identically; F-10.1 the measured second instance — two "cannot be summed" currency
   guards, a mutation rewriting one survives, dormant only until engines populate `accrued`. Graduated
   from watch to clause at re-audit #10, the second-instance rule.)*
+- **The refusal-oracle clause GENERALISES: a behaviour enforced in two places hides a mutation to either,
+  and the sweep is blind because each copy is individually well-killed. Single-home it.** The guard case
+  above is one sub-shape of a family that reached four instances across the arcs, so it is now one clause:
+  wherever one outcome is produced or enforced redundantly, a mutation to one site survives — the other
+  covers it — and no mutation sweep can see it, since each site dies to the composed path. The sub-shapes:
+  **(a)** two redundant *fixes* for one hole, the masking one a convenience (T103-f4 — oracle the level they
+  differ); **(b)** two *copies* that **diverged** (the drifted-duplication, 0550/0552); **(c)** two
+  *mechanisms* for one rule that **agree perfectly**, the agreement hiding the hole (R4.2 observe-once);
+  **(d)** a *guard* redundant with an existing refusal, its mutation leaving an indistinguishable refusal —
+  **and on the test side a loose `match=` is the enabler**, since a pattern accepting several phrasings
+  cannot tell which guard fired (R4.5 — a draft ordering-check fully equivalent to `advance`'s existing
+  backward-step refusal, both its mutations surviving a `match="forwards|backwards|order"`). The remedy is
+  always §6 **single-home** (delete the redundant site, or where two genuinely must coexist, oracle the
+  level they differ and pin the refusal to *one* site's exact phrasing). *(Graduated from the 0596
+  to_go_deeper watch at its fourth instance, R4.5/0609 — the "a fourth consolidates" trigger set at 0596.)*
 - **Degenerate fixtures, and mutation as the proof a test has power.** The commonest form of a domain
   that excludes the failure is a fixture whose key parameter sits where it cannot be seen — `τ=1`
   (the accrual invisible), a flat curve (interpolation invisible), a single period or node (a

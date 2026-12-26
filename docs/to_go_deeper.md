@@ -609,7 +609,7 @@ rulings, which is where §1 says a deferred-but-oracle-able route lives. See fin
   cross-currency-basis entry). The Money mixing guard stays the backstop until then: cross-currency netting
   is **explicit and oracled**, never silent.
 
-- **WATCH: redundant enforcement hides a mutation — the third sibling (0596, R4.2).** When one behaviour is
+- **GRADUATED TO A §4 CLAUSE (0609, R4.5 the fourth instance) — redundant enforcement hides a mutation.** (Was a watch from 0596.) When one behaviour is
   enforced/produced by **more than one place**, a mutation to either survives because the other covers it,
   and the mutation sweep is **blind** to it (each copy is individually well-killed). R4.2's observe-once was
   enforced *twice* — a filter (skip a seen month) **and** the merge order (the seen print wins) — so removing
