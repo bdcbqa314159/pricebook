@@ -66,6 +66,24 @@ comparison from it being second, and asserting one direction read as covered whi
   date, with the positive part deliberately left to the estimator. Refuses an empty set (a zero would
   read downstream as "no counterparty risk" — a number, and the wrong one) and a set that does not
   share one simulation, naming which assumption failed.
+- **The R4 roster on the generated status page** (ruled by Cowork 0605 at step 4). R4 is a whole new
+  1.0 dimension — risk a position *over its life* — and R1–R3 each have a roster, so `netting` sitting
+  in the unclassified-risk list was the right interim and the wrong resting place. Five rows, detected
+  by presence: settlement (R4.1), the remembered fixing (R4.2), early exercise (R4.3), the netting set
+  (R4.4), and **the capstone as a forecast row** (R4.5) — which is the half that matters, since a
+  roster listing only what exists would read "4 of 4 built" and so "R4 done" while the capstone is
+  owed. `netting` leaves the unclassified list into credit's book-level risk.
+
+  **One row keys on a PRIVATE name, and that is a finding rather than a convenience.** R4.1 and R4.3
+  added public surface (`advance`, `exercise`); R4.2 added none — its whole capability is the
+  `observed` field plus the observe-once rule buried in `_observed_through`. The field is not a sound
+  key (`observed:` is also a local annotation in `mc_path_engine` and a parameter in `mc_exposure`, so
+  a global scan false-positives twice). So the row keys on the private helper deliberately: its
+  failure mode on a rename is a false `—`, which under-claims, and the drift gate then forces the fix.
+  Adding public surface so a row could light up would be gaming the detector — the same shape as
+  gaming the `slow` gate. Raised to Cowork at 0606: the buried guard arguably *should* be named
+  surface (§4's "extract a buried step so a test can reach it" — it is exactly where T119's
+  double-guard defect lived), but that is a ruling, not a status fix.
 
 ## [0.121.0] — 2026-12-25
 
