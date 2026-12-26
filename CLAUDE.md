@@ -483,7 +483,17 @@ not an oracle. Ruled principles:
   literal that is simply right for the fixture chosen. Eleventh appearance of the family, and the
   first where the degeneracy is a **shared literal between fixture and reference** rather than a
   property of the fixture alone. *(F-7.1, re-audit #7; closed at T65 with a February fixture whose
-  reference derives the month length.)* Mutation is also the
+  reference derives the month length.)* **And the degeneracy can be in an element's POSITION standing in
+  for its IDENTITY — in a fixture's collection, or in a guard's own comparison.** Where a per-trade event
+  or a guard keys off *where* an element sits (the trade under test first in the tuple; `exposures[0]` as a
+  guard's yardstick), a mutation that confuses position with identity passes while the fixture looks full:
+  exercising "the first holding" is accidentally right when the option is first, and a path-count guard
+  comparing against `exposures[0]` is only half-tested when the short member is never anywhere but first.
+  Put the element-under-test **not first** by default, and exercise a guard's comparison in **both orders** —
+  the premise is "position is independent of identity here", asserted by a fixture that separates them.
+  Twelfth appearance, and the first in **two** sub-shapes at once: a *fixture's* collection (R4.3, the
+  option-first exercise — the axis named at 0601) and a *guard's* comparison (R4.4, the netting path-count
+  yardstick — the widening that earned the clause). *(Ruled by Cowork 0605; R4.3/R4.4.)* Mutation is also the
   **mandatory recovery when pre-registration
   was missed** — the empirical proof of power that RED-first would otherwise have given, never a
   licence to skip RED-first. **A surviving mutant is a hole — unless it is an *equivalent mutant*,
