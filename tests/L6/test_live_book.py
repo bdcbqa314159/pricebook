@@ -30,13 +30,13 @@ import pytest
 from pricebook.engine.hw_bermudan import BermudanTerms, ExerciseDecision, exercise_decision
 from pricebook.foundation.day_count import DayCountConvention
 from pricebook.foundation.money import Currency, Money
-from pricebook.market.curve import CurveKey, CurveRole, CurveSet, DiscountCurve
-from pricebook.market.fixing import FixingSeries
-from pricebook.market.inflation_index import IndexInterpolation, InflationIndex
-from pricebook.market.snapshot import MarketSnapshot
+from pricebook.foundation.cashflow import Cashflow
+from pricebook.foundation.inflation import IndexInterpolation, InflationIndex
+from pricebook.market import CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
+from pricebook.market.fixing_series import FixingSeries
 from pricebook.market.survival_curve import SurvivalCurve
-from pricebook.models.discounting import DiscountingModel
-from pricebook.products.cash import Cashflow, FixedCashflow
+from pricebook.models.discounting_model import DiscountingModel
+from pricebook.products.cash import FixedCashflow
 from pricebook.products.position import Position
 from pricebook.products.pricing_request import PricingRequest
 from pricebook.products.trade import Trade, TradeDirection
@@ -65,7 +65,12 @@ OPENING_FIXINGS = {INDEX: FixingSeries(prints={date(2025, 7, 1): 103.5})}
 #: The print this life OBSERVES at the second step — dated inside the life, so it is a projection at
 #: the first step and a fact at the second. A fixture whose every print predates the book would
 #: observe nothing, which is the F-1.2 systemic shape at a fixing rather than a premium schedule.
-OBSERVED_PRINT = {INDEX: FixingSeries(prints={**OPENING_FIXINGS[INDEX].prints, FIX: 107.25})}
+#: Prints are keyed by REFERENCE MONTH (the first of the month), so the print this life observes is
+#: dated to the month the second step crosses into, not to the step's own date.
+OBSERVED_MONTH = date(2026, 10, 1)
+OBSERVED_PRINT = {
+    INDEX: FixingSeries(prints={**OPENING_FIXINGS[INDEX].prints, OBSERVED_MONTH: 107.25})
+}
 
 #: The holdings. Plain cashflows, as R4.3 chose, so the oracle reads the *composition* rather than two
 #: pricers' agreement. `SETTLING` pays inside the life; `OPTION` is exercised into `ENTERED`; `OTHER`
@@ -144,10 +149,12 @@ def _decision() -> ExerciseDecision:
     )
 
 
-#: Each step's exposure set. **They SHRINK across the life**, which is the premise oracle 2 needs: the
-#: settled coupon's exposure falls away at the pay date and the exercised option's is replaced by the
-#: entered trade's. The offsetting pair (a payer against the receivers) keeps R4.4's netting benefit
-#: live at every step.
+#: Each step's exposure set. **They CHANGE materially across the life** — which is the premise oracle 2
+#: needs, and note it is *change*, not shrinkage: the settled coupon's exposure falls away at the pay
+#: date (a tenfold drop in the netted CVA), while the exercise replaces a strongly offsetting leg with
+#: a weaker one and the CVA rises again. The offsetting pair keeps R4.4's netting benefit live at every
+#: step, and the fact that the benefit *falls* at the exercise is exactly why "shrinks as the book
+#: lives" turned out not to be a law.
 def _exposures_at_open() -> dict[Trade, SimulatedExposure]:
     return {
         TRADE_OTHER: _exposure(+140_000.0),
@@ -166,7 +173,8 @@ def _exposures_after_settlement() -> dict[Trade, SimulatedExposure]:
 
 
 def _exposures_after_exercise() -> dict[Trade, SimulatedExposure]:
-    """The option's exposure is replaced by the entered trade's — shorter-dated, so smaller."""
+    """The option's exposure is replaced by the entered trade's — shorter-dated and so **less
+    offsetting**, which is what makes the netted exposure (and the CVA) rise at this step."""
     return {
         TRADE_OTHER: _exposure(+140_000.0),
         TRADE_SETTLING: _exposure(0.0, scale=1.0),
@@ -247,16 +255,20 @@ def test_each_steps_CVA_equals_the_R44_netting_CVA_over_the_trades_THEN_HELD():
 # 2. The correctness anchor — the LIVED state, not inception.
 # =============================================================================================
 
-def test_the_XVA_REFLECTS_THE_LIVED_BOOK_and_SHRINKS_across_the_life():
+def test_the_XVA_REFLECTS_THE_LIVED_BOOK_and_sits_MATERIALLY_BELOW_the_INCEPTION_one():
     """Oracle 2 — the anchor, and the one claim that does not telescope.
 
-    At each step the CVA is taken on the book as it then stands, so a settled coupon's exposure has
-    left and an exercised option's has been replaced. The mutation to kill computes the XVA on the
-    **inception** book — which is what "risk a position over its life" exists to forbid.
+    **The spec said the exposure "shrinks as the book lives". It does not, and the measurement is the
+    finding** (§4's obligation-not-form clause, carried as the spec itself asked). Across this life the
+    netted CVA runs `4,662 (inception) → 432 → 432 → 2,051`: the settlement drops it tenfold, and the
+    **exercise raises it back**, because exercising replaced a strongly offsetting leg with a weaker
+    one and the netting benefit fell with it. A monotone-decrease assertion would have been false here
+    and, worse, would have been *made true* by picking an entered trade that happened to offset more —
+    bending the fixture to the spec's guess.
 
-    Asserted as a strict decrease across the three steps *and* against the inception number, because
-    either alone is weak: a monotone sequence that happened to start at the inception value would
-    satisfy the first, and a single step below inception would satisfy the second.
+    What is true, and what the mutation to kill actually violates, is that **every step reflects the
+    lived book**: each sits materially below the inception number, and none equals it. Asserted per
+    step rather than on the sequence, so a report that used the inception book at any *one* step fails.
     """
     steps = live_book_report(_book(), _life(), CREDIT)
     cvas = [step.credit_adjustment.amount for step in steps]
@@ -270,10 +282,31 @@ def test_the_XVA_REFLECTS_THE_LIVED_BOOK_and_SHRINKS_across_the_life():
     ).pv.amount
 
     assert all(c > 0.0 for c in cvas), cvas
-    assert cvas[0] < inception, (cvas[0], inception)
-    assert cvas[-1] < cvas[0], cvas
-    # and MATERIALLY so, or the mutation using inception exposures survives (the premise below)
-    assert cvas[-1] / inception < 0.75, (cvas[-1], inception)
+    for index, cva in enumerate(cvas):
+        assert cva < 0.75 * inception, (index, cva, inception)
+
+    # the direction PER EVENT, measured and reported rather than asserted as a law: the settlement
+    # removes a leg from the exposure, the exercise re-adds a weaker-offsetting one
+    assert cvas[0] < 0.2 * inception, "the settlement should drop it by much more than noise"
+    assert cvas[2] > 2.0 * cvas[1], "the exercise RAISES it -- the spec's 'shrinks' is not a law"
+
+
+def test_OBSERVING_A_FIXING_moves_the_MARK_and_leaves_the_EXPOSURE_untouched():
+    """A structural fact sharper than the spec's framing, and it falls straight out of the L6 line:
+    observing a print changes what the book **remembers**, not what it is **exposed to**.
+
+    So across the fixing step the mark moves and the CVA is bit-for-bit unchanged. That asymmetry is
+    worth pinning because it discriminates: a report that recomputed exposures from the market at each
+    step — the §2 violation this module exists to avoid — would move the CVA here too.
+    """
+    steps = live_book_report(_book(), _life(), CREDIT)
+
+    assert steps[1].mark.pv.amount != pytest.approx(steps[0].mark.pv.amount, rel=1e-9), (
+        "the premise: the fixing step must move the mark, or the asymmetry is vacuous"
+    )
+    assert steps[1].credit_adjustment.amount == steps[0].credit_adjustment.amount, (
+        "observing a fixing changed the exposure -- the exposures are an INPUT, not re-derived"
+    )
 
 
 def test_the_LIVED_and_INCEPTION_books_give_MEASURABLY_DIFFERENT_exposures():
@@ -384,7 +417,7 @@ def test_the_OPENING_STATE_survives_the_WHOLE_sequence_not_merely_one_event():
     assert current.realized.amount == pytest.approx(OPENING_CASH.amount + 480_000.0, rel=1e-12)
     # and the opening fixing print is still remembered beside the one observed during the life
     assert current.observed[INDEX].prints[date(2025, 7, 1)] == 103.5
-    assert current.observed[INDEX].prints[FIX] == 107.25
+    assert current.observed[INDEX].prints[OBSERVED_MONTH] == 107.25
     assert len(steps) == 3
 
 
@@ -410,13 +443,103 @@ def test_an_EMPTY_life_is_REFUSED_rather_than_reporting_nothing():
         live_book_report(_book(), (), CREDIT)
 
 
-def test_events_running_BACKWARDS_in_time_are_REFUSED():
-    """A life runs forwards. `advance` refuses to step backwards on its own, but the capstone can say
-    *which step* broke the order, and an out-of-order sequence is a caller error worth naming at the
-    sequence level rather than surfacing as a single step's complaint."""
+def test_a_life_running_BACKWARDS_is_refused_BY_ADVANCE_which_owns_the_invariant():
+    """The ordering refusal, pinned to the guard that actually owns it.
+
+    The first draft of this module re-checked the ordering itself, and the sweep killed the idea: both
+    mutations of that guard **survived**, because `advance` caught the same input and produced an
+    indistinguishable refusal — two *agreeing* mechanisms, the shape R4.2 paid for and §4's
+    refusal-identity clause names. The guard is gone; the behaviour is unchanged and still oracled,
+    here, against `advance`'s own message rather than a loose alternation that either guard matched.
+
+    The match string is deliberately `advance`'s exact phrasing: that is what makes this a
+    refusal-IDENTITY oracle rather than an outcome-only one, so re-introducing a duplicate guard in
+    this module would fail here instead of passing silently.
+    """
     backwards = (
         LifeEvent(to=FIX, market=_market(FIX), exposures=_exposures_after_settlement()),
         LifeEvent(to=PAY, market=_market(PAY), exposures=_exposures_after_settlement()),
     )
-    with pytest.raises(ValueError, match="forwards|backwards|order"):
+    with pytest.raises(ValueError, match="cannot advance backwards from"):
         live_book_report(_book(), backwards, CREDIT)
+
+
+def test_a_step_whose_MARK_CANNOT_BE_PRODUCED_is_REFUSED_not_reported_with_a_zero():
+    """The fourth refusal, and the one pyright found rather than the spec.
+
+    `total_mark` returns `PricingResult | PricingFailure`, and a step whose mark failed has **no
+    funding base**. Continuing would mean inventing one: reporting the step with a zero FVA would say
+    "costs nothing to fund" where the truth is "could not be valued" — R2's distinction, and exactly
+    the confusion `total_mark` itself refuses to make. So the life refuses, naming the step.
+
+    The book here holds a product with no model assigned, which is the ordinary way a mark fails.
+    """
+    unpriceable = LifecycleBook(
+        request=PricingRequest(
+            position=Position(trades=(TRADE_OTHER,), currency=USD),
+            assignment={},
+            as_of=START,
+        ),
+        valuation_date=START,
+        realized=OPENING_CASH,
+        observed=OPENING_FIXINGS,
+    )
+    life = (
+        LifeEvent(to=PAY, market=_market(PAY), exposures={TRADE_OTHER: _exposure(+140_000.0)}),
+    )
+    with pytest.raises(ValueError, match="cannot be marked"):
+        live_book_report(unpriceable, life, CREDIT)
+
+
+def test_funding_the_TOTAL_mark_would_overstate_the_FVA_by_the_FUNDING_FACTOR_ON_THE_CASH():
+    """The FVA base's second independent killer, as a magnitude identity rather than a comparison.
+
+    The per-step check above pins the committed number; this pins the *size of the error* the rejected
+    choice would make — `γ/(1+γ) · realized`, exactly, because the FVA is linear in `P − CVA` above the
+    `⁺` kink and the realized cash enters that base additively. An identity rather than an inequality,
+    so a wrongly-scaled funding base cannot satisfy it the way a direction-only check would (T43).
+
+    It also shows *why* the choice matters rather than asserting that it does: the error grows with
+    every settlement, so a book that lives longer is funded more wrongly.
+    """
+    steps = live_book_report(_book(), _life(), CREDIT)
+
+    current = _book()
+    for step, event in zip(steps, _life()):
+        current = advance(current, event.to, event.market)
+        if event.exercise is not None:
+            current = exercise(
+                current, event.exercise.exercised, event.exercise.entered, event.exercise.decision
+            )
+        on_total = funding_valuation_adjustment(
+            step.mark.pv.amount, step.credit_adjustment.amount, FUNDING_SPREAD
+        )
+        overstatement = on_total - step.funding_adjustment.amount
+        assert overstatement == pytest.approx(
+            FUNDING_SPREAD / (1.0 + FUNDING_SPREAD) * current.realized.amount, rel=1e-12, abs=0.0
+        )
+        assert overstatement > 0.0, "the premise: there IS cash, so the two bases differ"
+
+
+def test_the_exposure_guard_also_catches_the_trade_the_EXERCISE_ENTERED():
+    """The missing-exposure guard's second killer, on the input class that actually bites.
+
+    An opening trade with no exposure is a caller oversight the first test covers. The **entered**
+    trade is the dangerous one: it does not exist until the exercise fires, so a caller who supplied an
+    exposure for every trade they *wrote down* still misses it — and the netting set would then be
+    short exactly the member the lifecycle event added, understating the CVA from the exercise onward.
+
+    A different input class, not a repetition: the first case fails at step 1, this one only at step 3,
+    and a guard placed before the exercise rather than after it would pass the first and fail this.
+    """
+    life = _life()[:2] + (
+        LifeEvent(
+            to=EXERCISE_DATE,
+            market=_market(EXERCISE_DATE, OBSERVED_PRINT),
+            # every OPENING trade is supplied; the entered one is not
+            exposures=_exposures_after_settlement(),
+            exercise=ExerciseEvent(exercised=OPTION, entered=ENTERED, decision=_decision()),
+        ),
+    )
+    with pytest.raises(ValueError, match="no exposure"):
+        live_book_report(_book(), life, CREDIT)
