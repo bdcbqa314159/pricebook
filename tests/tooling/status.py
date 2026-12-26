@@ -98,6 +98,31 @@ SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
     ("scenario_report", "a mixed book under a named stress set — R3's capstone (R3.3)"),
 )
 
+#: The R4 lifecycle / XVA roster — the structural track's FOURTH column (ruled by Cowork 0605).
+#: R4 is a whole new 1.0 dimension — risk a position *over its life* — and R1-R3 each have a roster,
+#: so leaving `netting` in the unclassified-risk list was the right interim and the wrong resting
+#: place. Detected by presence like every other roster, so it self-corrects as R4.5 lands.
+#:
+#: **One row's key is PRIVATE, and that is a finding rather than a convenience.** R4.1 added
+#: `LifecycleBook`/`advance`/`total_mark` and R4.3 added `exercise`, but R4.2 — the remembered fixing
+#: — added no public name at all: its whole capability is the `observed` field plus the observe-once
+#: rule buried in `_observed_through`. The field is not a sound key (`observed:` also appears as a
+#: local annotation in `mc_path_engine` and a parameter in `mc_exposure`, so a global scan
+#: false-positives twice, and class-scoping the detector is machinery a scoreboard row does not
+#: justify). So the row keys on the private helper, deliberately: its failure mode on a rename is a
+#: false `—`, which under-claims, and the drift gate then makes the page stale and forces the fix.
+#: The alternative — adding public surface so a row can light up — would be gaming the detector, the
+#: same shape as gaming the `slow` gate. Flagged to Cowork at 0606; it may well be that the buried
+#: observe-once guard *should* be named surface (§4's "extract a buried step so a test can reach it"
+#: — it is exactly where T119's double-guard defect lived), but that is a ruling, not a status fix.
+LIFECYCLE_ROSTER: tuple[tuple[str, str], ...] = (
+    ("advance", "settlement: a flow crossing the step becomes realized cash (R4.1)"),
+    ("_observed_through", "the remembered fixing: a fact outranks a later projection (R4.2)"),
+    ("exercise", "early exercise: the first event that changes what a book HOLDS (R4.3)"),
+    ("netted_exposure", "the netting set: the EPE of the SUM, the set an input (R4.4)"),
+    ("live_book_report", "the capstone: a book over its life, XVA marked at each step (R4.5)"),
+)
+
 GREEKS_ROSTER: tuple[tuple[str, str], ...] = (
     ("bumped_equity_spot", "the bump primitive: a perturbed factor is a new snapshot (R2.1)"),
     ("finite_difference_greek", "the generic FD greek over any priceable (R2.1)"),
@@ -148,6 +173,9 @@ RISK_MODULES: dict[str, str] = {
     "mc_exposure": "rates",
     "collateral": "rates",
     "collateralised_capstone": "rates",
+    # R4.4: netting is a CREDIT aggregation -- it feeds the CVA/FVA functional, which is
+    # already classified credit, and it leaves the unclassified list into R4's own roster row.
+    "netting": "credit",
     "sensitivities": "equity",
 }
 
@@ -187,6 +215,7 @@ class Inventory:
     #: asset class → the risk modules covering it, by name, so the cell cannot be vaguely right.
     risk_by_class: dict[str, tuple[str, ...]] = field(default_factory=dict)
     unclassified_risk: tuple[str, ...] = ()
+    lifecycle: dict[str, bool] = field(default_factory=dict)
     #: representation roster entry → whether that type exists in the tree yet.
     representation: dict[str, bool] = field(default_factory=dict)
     #: greeks roster entry → whether that capability exists in the tree yet (R2).
@@ -284,6 +313,7 @@ def survey(
         },
         greeks={name: name in declared_functions for name, _ in GREEKS_ROSTER},
         scenario={name: name in declared_functions for name, _ in SCENARIO_ROSTER},
+        lifecycle={name: name in declared_functions for name, _ in LIFECYCLE_ROSTER},
     )
 
 
@@ -504,6 +534,23 @@ def mechanical_rows(
     ]
     for name, description in SCENARIO_ROSTER:
         mark = "**yes**" if inventory.scenario.get(name) else "—"
+        lines.append(f"| `{name}` | {mark} | {description} |")
+    lifecycle_built = sum(
+        inventory.lifecycle.get(name, False) for name, _ in LIFECYCLE_ROSTER
+    )
+    lines += [
+        "",
+        f"**Lifecycle / XVA-on-position (R4) — {lifecycle_built} of {len(LIFECYCLE_ROSTER)} built.** "
+        "The fourth structural column, and the one dimension of \"risk a position\" the other three "
+        "cannot reach: **over its life**. L6 remembers — realized cash, an observed fixing, a "
+        "recorded transition — and takes every computed quantity (the market, the exercise decision, "
+        "the netting set) as an input rather than re-deriving it.",
+        "",
+        "| Piece | Built | What it is |",
+        "|---|---|---|",
+    ]
+    for name, description in LIFECYCLE_ROSTER:
+        mark = "**yes**" if inventory.lifecycle.get(name) else "—"
         lines.append(f"| `{name}` | {mark} | {description} |")
     if inventory.unclassified_risk:
         lines += [

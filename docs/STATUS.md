@@ -13,7 +13,7 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3829** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
+- **Verification:** **3832** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
@@ -24,7 +24,7 @@
 | Asset class | Engines | Greek fns | Book-level risk |
 |---|---|---|---|
 | commodity | 4 | — | — |
-| credit | 8 | — | `credit_valuation_adjustment`, `funding_valuation_adjustment`, `wrong_way_mc`, `wrong_way_risk` |
+| credit | 8 | — | `credit_valuation_adjustment`, `funding_valuation_adjustment`, `netting`, `wrong_way_mc`, `wrong_way_risk` |
 | equity | 7 | 4 | `equity_cva`, `sensitivities` |
 | fx | 1 | 5 | `fx_greeks` |
 | inflation | 5 | — | — |
@@ -74,7 +74,17 @@
 | `Axis` | **yes** | a factor, its finite shock, and the step to differentiate it with (R3.2) |
 | `scenario_report` | **yes** | a mixed book under a named stress set — R3's capstone (R3.3) |
 
-**Unclassified risk modules (10):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `netting`, `scenario`, `scenario_report`
+**Lifecycle / XVA-on-position (R4) — 4 of 5 built.** The fourth structural column, and the one dimension of "risk a position" the other three cannot reach: **over its life**. L6 remembers — realized cash, an observed fixing, a recorded transition — and takes every computed quantity (the market, the exercise decision, the netting set) as an input rather than re-deriving it.
+
+| Piece | Built | What it is |
+|---|---|---|
+| `advance` | **yes** | settlement: a flow crossing the step becomes realized cash (R4.1) |
+| `_observed_through` | **yes** | the remembered fixing: a fact outranks a later projection (R4.2) |
+| `exercise` | **yes** | early exercise: the first event that changes what a book HOLDS (R4.3) |
+| `netted_exposure` | **yes** | the netting set: the EPE of the SUM, the set an input (R4.4) |
+| `live_book_report` | — | the capstone: a book over its life, XVA marked at each step (R4.5) |
+
+**Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
 
 **Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- --8<-- [end:glance] -->
