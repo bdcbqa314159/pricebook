@@ -93,7 +93,11 @@ desk actually carries.
 - **R4.4 (original) — XVA-on-position (netting-set CVA/FVA).** Lift the single-trade XVA to a netting set over the
   book's exposure; oracle = the single-trade reduction (exact) + the netting-benefit requirement. Reuses the
   whole XVA/exposure surface.
-- **R4.5 — the capstone: a live book over its life.** A book advanced through settlements, a fixing, and an
+- **R4.5 — the capstone: a live book over its life. DONE (T122, v0.123.0 — R4 CLOSES at 5 of 5).** Mark +
+  netting CVA/FVA at every step on the LIVED book; **exposure-as-a-parameter** (L5 computes, L6 selects) the
+  §2 through-line's fourth consumer. "Shrinks as it lives" is NOT a law (an exercise can raise exposure by
+  weakening the netting) — anchor is every step materially below inception. FVA funds the **clean mark**, not
+  the total. Observing a fixing moves the mark, not the exposure. A book advanced through settlements, a fixing, and an
   exercise, with XVA-on-position marked at each step — "remember, value and risk a position over its life,"
   tying R1–R4. The structural analogue of the FX5 capstone, one layer up.
 

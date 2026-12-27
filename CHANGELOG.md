@@ -6,6 +6,86 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.123.0] — 2026-12-26
+
+### T122 · R4.5 — the capstone: a live book over its life. **R4 closes, 5 of 5.**
+
+A mixed `Position` carried through a **sequence** of lifecycle events — a settlement (R4.1), an
+observed fixing (R4.2), an early exercise (R4.3) — with the mark and the netting-set CVA/FVA (R4.4)
+taken at each step on the book *as it then stands*. It adds no pricing and no lifecycle primitive; its
+whole value is that the machinery holds across a sequence, which is the one dimension of "risk a
+position" that R1–R3 cannot reach. The generated R4 roster flips to **5 of 5** by detection, and the
+1.0 line gains its **over-its-life** dimension.
+
+#### Exposure-as-a-parameter — the spec's anchor forced a design the §2 line then decided
+
+The arc's anchor was that the exposure "shrinks as the book lives — a settled coupon leaves the
+exposure". But a settled cashflow **does not leave the position**: `advance` settles the *flow* into
+realized cash and the trade stays held, its remaining flows marking to zero under invariant 6. So the
+trade set alone cannot carry the lived state, and the only way L6 could shrink an exposure itself
+would be to **recompute** it — which §2 forbids there exactly as it forbids re-anchoring a curve.
+
+So a step's exposures arrive **with the step**, as its market does: market-as-a-parameter (R4.1) and
+decision-as-an-input (R4.3) extended once more. L5 computes exposures; L6 **selects** the ones
+belonging to the trades the book then holds, and composes. That makes the responsibility sharp enough
+to anchor: use *this* step's exposures over *this* step's holdings.
+
+#### "Shrinks as the book lives" is not a law — measured, and the fixture was not bent to it
+
+Across this life the netted CVA runs **4,662 (inception) → 432 → 432 → 2,051**. The settlement drops
+it tenfold; the **exercise raises it back**, because exercising replaced a strongly offsetting leg with
+a weaker one and the netting benefit fell with it. A monotone-decrease assertion would have been false
+here and — the worse outcome — could have been *made true* by choosing an entered trade that offset
+more, which is bending the fixture to the spec's guess. What is true, and what the named mutation
+actually violates, is that every step sits **materially below** the inception number and none equals
+it; asserted per step, so a report using the inception book at any one step fails. Sixth payoff of the
+obligation-not-form clause, and the spec asked for it explicitly this time.
+
+A sharper structural fact fell out beside it: **observing a fixing moves the mark and leaves the
+exposure bit-for-bit unchanged** (step 2's CVA is identical to step 1's). Remembering is not exposure,
+and a report that re-derived exposures from each step's market — the §2 violation this module avoids —
+would move it.
+
+#### The FVA funds the CLEAN mark, not the total — a choice the spec left open
+
+`total_mark` is `realized cash + the clean mark`, and realized cash needs no funding: it is money the
+book already holds. Funding the total would charge for that cash, and the error would **grow with
+every settlement** — backwards for a lifecycle report, and invisible on a book that never settles.
+Pinned twice: per step against the clean base, and as the exact overstatement the rejected choice
+would make (`γ/(1+γ) · realized`), so a wrongly-scaled base cannot satisfy a direction-only check.
+
+#### The sweep deleted a guard I had written — two *agreeing* mechanisms
+
+The first draft re-checked the event ordering itself. Both mutations of that guard **survived**:
+`advance` already refuses a backward step, and because it sets the book's `valuation_date` to `to`,
+"the previous step's date" *is* the book's own date — the two guards were fully equivalent, differing
+only in their message, so each mutation left an indistinguishable refusal behind. That is the
+*agreeing-mechanisms* shape (§4's refusal-identity clause and the redundant-enforcement lesson R4.2
+paid for), and the loose `match="forwards|backwards|order"` in my own test is what let it pass. The
+guard is gone; the behaviour is oracled against `advance`'s exact phrasing, so re-introducing a
+duplicate fails rather than passes silently.
+
+#### Verification
+
+- Mutation sweep over `shell/live_book.py`: **applied 7/7, killed 7, survived 0.** The spec's named
+  mutation — the netting set taken as the *supplied* set rather than the trades the book then holds —
+  dies to 4; advancing each step from inception to 2; the exercise never firing to 4; the FVA funded
+  on the total to 2; the missing-exposure skip to 2. Two single-killers remain, both plain refusals
+  with one natural test each (single-by-design, recorded per §9).
+- **pyright found a defect the spec did not**: `total_mark` returns `PricingResult | PricingFailure`
+  and the first draft read `.pv` unchecked, hidden by a lazy `mark: object` field annotation. A step
+  whose mark failed has no funding base, so the life now refuses and names the step — reporting a zero
+  FVA would say "costs nothing to fund" where the truth is "could not be valued".
+- The 0596 opening state asserted across settlement **and** fixing **and** exercise in one run — the
+  state no single-event R4 fixture had — and settlement/exercise proven idempotent when the life steps
+  again to the same date.
+
+### Added
+
+- `shell/live_book.py` (L6) — `live_book_report(book, events, credit)` with `LifeEvent`,
+  `ExerciseEvent`, `CreditTerms` and `LifeStep`. Composition only: nothing here re-derives a mark, an
+  exercise decision or an exposure.
+
 ## [0.122.0] — 2026-12-25
 
 ### T121 · R4.4 — XVA on a netting set: the EPE of the sum, not the sum of EPEs

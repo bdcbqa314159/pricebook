@@ -112,9 +112,16 @@ SCENARIO_ROSTER: tuple[tuple[str, str], ...] = (
 #: justify). So the row keys on the private helper, deliberately: its failure mode on a rename is a
 #: false `—`, which under-claims, and the drift gate then makes the page stale and forces the fix.
 #: The alternative — adding public surface so a row can light up — would be gaming the detector, the
-#: same shape as gaming the `slow` gate. Flagged to Cowork at 0606; it may well be that the buried
-#: observe-once guard *should* be named surface (§4's "extract a buried step so a test can reach it"
-#: — it is exactly where T119's double-guard defect lived), but that is a ruling, not a status fix.
+#: same shape as gaming the `slow` gate.
+#:
+#: **The exception is RULED (Cowork 0607), not Code's.** Raised at 0606 on §4's reachability rule —
+#: the buried observe-once guard is exactly where T119's double-guard defect lived — and ruled closed:
+#: §4 demands extraction only when a step is *unreachable* from a test, and observe-once **is**
+#: reachable through `advance` (the reversed-merge-order mutation dies to 3 since T119's single-guard
+#: fix). Reachable-through-a-composed-path is reachable, so §4 is satisfied and a public `observe`
+#: would be speculative surface with no consumer (§6). **Re-key only when a real consumer pulls
+#: observe-once into named surface** — none does, R4.5 included, since the capstone goes *through*
+#: `advance`. A watch, not an action.
 LIFECYCLE_ROSTER: tuple[tuple[str, str], ...] = (
     ("advance", "settlement: a flow crossing the step becomes realized cash (R4.1)"),
     ("_observed_through", "the remembered fixing: a fact outranks a later projection (R4.2)"),
