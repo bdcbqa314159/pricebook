@@ -199,3 +199,242 @@ Per the standing pattern (#5/#6/#7 precedent), the sweep's findings are ruled by
 test/tooling remediation tranche** (plus the §9 (4) STATUS scorecard refresh and any charter edit the sweep
 surfaces), after which the **R5 arc boundary opens**. Re-audit #14 is logged complete when that tranche
 lands. Code's (1)/(2) measurements append below.
+
+---
+
+# PASS (1) AND (2) — RESULTS (Code, 2026-12-27)
+
+Run from a `git worktree` at `main` (`b6c632b`), the committed `tests/tooling/mutation_sweep.py` with
+every guard armed. Every count is instrument-emitted.
+
+**Headline: 0 shipped mispricings, 4 findings, 3 of them real oracle holes** — the first re-audit since
+#10 to find holes rather than confirm their absence, and two of the three are in the *newest* layer
+while the third is in the audit's own instrument.
+
+## (1) Oracle power
+
+### 1. The L6 through-line — **applied 5/5, killed 5, survived 0, zero single-killers**
+
+The structural claim the arc rests on, and the one no prior re-audit could probe. Each mutation makes
+the shell **compute** what it should have been handed.
+
+| mutation | site | killers |
+|---|---|---|
+| the shell picks its own netting set, not the trades then held | `shell/live_book.py:134` | 4 |
+| `advance` ignores the passed market and keeps its own prints | `shell/lifecycle.py:183` | 8 |
+| the shell accepts a decision the induction would not have made | `shell/lifecycle.py:300` | 2 |
+| the netting set is the supplied set, not the trades then held | `shell/live_book.py:199` | 4 |
+| each step advances from inception, so the life never accumulates | `shell/live_book.py:178` | 2 |
+
+**The through-line holds under mutation.**
+
+### 2. XVA-on-position requirement + magnitude — **applied 4/4, killed 4, survived 0**
+
+| mutation | killers |
+|---|---|
+| **T43 scale-invariance:** the netted leg uniformly rescaled ×2 | 5 |
+| the positive part taken per trade (the netting benefit destroyed) | 8 |
+| the FVA funded on the mark less **inception** cash | 2 |
+| the FVA funded on the **total** mark | 2 |
+
+**T43's trap is shut:** a uniform ×2 rescaling dies to 5, so the netting oracle set is not wholly
+scale-invariant — the absolute-level pin (netted EPE against an independent per-path computation at
+`rel=1e-12`) does the work a par-reprice/ordering/linearity set could not. A **fifth** mutation in this
+area survived and is **F-14.2** below.
+
+### 3. Conservation and "shrinks is not a law" — **confirmed, by reading**
+
+No monotone-decrease assertion crept back: the only occurrence of "monotone" in
+`tests/L6/test_live_book.py` is the docstring explaining why none exists. The committed anchor is
+per-step materiality against inception, and no exact cross-step conservation identity is asserted.
+
+### 4. Proactive invariant-6, now STATEFUL — **applied 48/48, killed 48, survived 0**
+
+`generated == enumerated` **asserted at 48 before any verdict was read** (F-12.9's guard; 47 at #13,
+plus the shell's new site). The mutation is a faithful inversion — `is_historical(` → `not
+is_historical(` — valid in every syntactic position the predicate takes, so the generator needs none of
+the per-shape filters that mis-enumerated at #12 and #13.
+
+The stateful halves, swept separately: **the 0596 opening-state premise holds** (R4.1's shipped defect
+re-introduced — `realized = settled`, discarding opening cash — dies to **7**), and **observe-once
+holds** (a later projection overwriting a remembered print dies to **4**).
+
+### 5. The 12th degenerate shape — position standing in for identity — **holds**
+
+The netting grid yardstick re-pointed from `exposures[0]` to `exposures[-1]` dies to **4**. The premise
+is exercised where it was written.
+
+### 6. The redundant-enforcement family's first sweep — **a FIFTH instance found: F-14.4**
+
+### 7. The oldest tree + the single-killer table
+
+(see the table appended below)
+
+---
+
+# FINDINGS
+
+## F-14.1 — the F-13.12 guard checks the branch NAME, so it passes the stale tree it exists to refuse. **HOLE (the audit's own instrument)**
+
+`mutation_sweep._refuse_unless_at_main` asserts `git rev-parse --abbrev-ref HEAD == "main"`. The
+invariant it enforces is *the tree is at current main* — a statement about a **commit**. Checking the
+name fails in both directions, and the dangerous one is **demonstrated, not argued**:
+
+```
+branch name: main
+HEAD       : ce82ac2  (5 commits stale)
+real main  : b6c632b
+→ GUARD PASSED a tree 5 commits STALE
+```
+
+That is F-13.12's exact failure mode — a stale review tree reporting on a commit it is not at — walking
+through the guard written to prevent it. §4's "an oracle must contain the failure in its domain",
+committed against the audit's own instrument for the **third consecutive re-audit**.
+
+The mirror edge cost this run real time: a **detached** worktree at main's exact SHA — the only shape
+available when the build tree already has `main` checked out, since git refuses one branch in two
+worktrees — is **refused**, so the guard pushes the reviewer off the correct setup toward the looser one.
+
+**Proposed remediation:** compare commits, not names — `rev-parse HEAD` against `rev-parse main`, both
+reported in the refusal per the refusal-oracle clause. That accepts a detached tree at main and refuses
+a branch named `main` that has drifted, which is the invariant as stated.
+
+## F-14.2 — the R4.5 fixture settles ONCE, so "the FVA overstatement grows with every settlement" is prose, not an oracle. **HOLE (oracle domain)**
+
+Cowork's scope named this exactly ("not a one-step check — the error compounds, so a multi-settlement
+fixture is the non-degenerate one"). Measured:
+
+```
+realized cash at each REPORTED step:
+  2026-07-14   730,000.00
+  2026-10-12   730,000.00
+  2027-01-15   730,000.00
+```
+
+The single settling cashflow pays **before** the first reported step, so `current.realized` takes **one
+value** across the whole life. So the compounding claim — made in the module docstring and the CHANGELOG
+— is exercised by nothing, and the base is blind to any constant equal to that level: a hard-coded
+`Money(730_000.0, …)` in place of `current.realized` **survived the whole L6 suite**
+(`applied 1/1, killed 0, survived 1`).
+
+This is the F-7.1 family (a literal the chosen fixture happens to make correct) at a **lifecycle**
+quantity rather than a day-count one. Candidate **thirteenth degenerate-fixture shape**: *a remembered
+accumulator that takes a single value across every step that reads it* — distinct from the tenth
+(a schedule that never straddles), because here the event *does* fire; it simply fires once, and before
+the window the oracle looks through.
+
+**Proposed remediation:** a second settling cashflow dated between two reported steps, so realized cash
+takes ≥2 distinct values and the growth is measured rather than claimed.
+
+## F-14.3 — two C10-family pay-boundary sites do NOT compose the `is_historical` atom, and the standing sweep cannot see them. **(a) HOLE, (b) no action**
+
+The standing proactive run enumerates **call sites of the atom**, so a site that writes the comparison
+out is invisible to it: "48/48 tree-wide" is complete over *callers*, not over *the boundary*. This is
+C10's own T41b addendum recurring — *"'guarded — structurally' means divergence between callers is
+impossible, never that every site is a caller; counting the callers is part of re-deriving the row"* —
+and counting them is this re-audit's job. An AST sweep for date-boundary comparisons found two in the
+C10 family:
+
+- **(a) `shell/lifecycle.py:221` — `month <= to`, R4.2's observe-once filter (NEW this arc).** A print
+  on or before the book's new date is a *fact*: invariant 6's boundary applied to a fixing instead of a
+  flow. Flipping it to `month < to` **SURVIVED** the suite — so the boundary is not merely outside the
+  enumeration, it is **unoracled**. No fixture carries a print dated *exactly at* a step's date (every
+  print is strictly earlier), so `<` and `<=` are indistinguishable. The atom's own boundary test
+  (`tests/L0/test_valuation_boundary.py`) would have covered this site had it composed the atom.
+- **(b) `risk/collateralised_capstone.py:137` — `pay <= observed`** in the exposure walk (older tree).
+  Also a non-caller, but flipping it dies to **17**. Non-caller status is therefore not itself the
+  defect; the untested boundary at (a) is.
+
+**Proposed remediation for (a):** compose the atom (`is_historical(month, to)`) *and* add the boundary
+fixture — a print dated exactly at the step. Composing alone would move it inside the enumeration;
+the fixture is what makes the boundary oracled.
+
+## F-14.4 — `max(swap_value(...), 0.0)` is written TWICE, and dropping the floor from the decision copy survives. **HOLE — the FIFTH redundant-enforcement instance**
+
+`engine/hw_bermudan.py:293` (`exercise_decision`, what the shell reads) and `:322` (inside
+`price_hw_bermudan`'s own exercise helper, what the price is built from) hold the same expression. Both
+currently agree, which is sub-shape **(c)** of the new §4 clause — *agreeing mechanisms*. Dropping the
+floor from the decision copy **survived** `tests/L6/`, `tests/L5/` and `tests/L4/test_hw_bermudan.py`,
+because every price oracle exercises the induction's copy and the shell's decision tests do not
+discriminate on the floor.
+
+Measured consequence:
+
+```
+   state     swap_value      floored   decision.exercise
+   -0.03      -0.082031     0.000000               False
+   -0.01      -0.024941     0.000000               False
+     0.0       0.002448     0.002448               False
+    0.02       0.055018     0.055018                True
+```
+
+Unfloored, `exercise_value` is reported **negative** where the floor gives `0.0` — wrong, since the
+holder has a right and not an obligation. **No shipped mispricing:** the `exercise` verdict is unchanged
+(the continuation value is non-negative, so both forms say hold) and the shell refuses a false decision,
+so no wrong transition can occur. What is wrong is a **public field of `ExerciseDecision`** in states
+nothing currently reads — and it is not an equivalent mutant: §4 requires equivalence be *proved*
+bit-identical, and these outputs differ.
+
+**Proposed remediation:** §6 single-home — one `exercise_value` expression serving both the induction
+and the decision, so the floor cannot be dropped from one copy; plus a decision oracle in a
+negative-swap-value state, which no fixture currently supplies.
+
+## (2) Consistency & duplication — RESULTS
+
+- **Does L6 duplicate an L5 computation? No — measured.** `shell/live_book.py` contains exactly **one**
+  arithmetic operation of its own, `clean = mark.pv - current.realized`, and that is arithmetic on
+  remembered state (the §2 line's own vocabulary), not a re-derivation. Every other number it reports
+  comes from a call: `advance`, `exercise`, `total_mark`, `netted_exposure`, `mc_exposure_cva`,
+  `funding_valuation_adjustment`. The honest answer the scope asked for holds.
+- **The netting aggregation reuses the single-trade surface rather than re-implementing it.**
+  `risk/netting.py` holds `np.sum` and **no** `maximum`, `mean`, trapezoid or `.estimate()` — the
+  positive part and the EPE walk stay with `SimulatedExposure.estimate()` / `mc_exposure_cva`, so the
+  exact one-trade reduction is exact by construction, not by coincidence.
+- **No `exercise_decision` extraction drift — there is nothing to drift.** It *calls*
+  `price_hw_bermudan` with the `continuation_at` recorder, so one induction serves both price and
+  decision. (The duplication that *does* exist there is the exercise-value floor — F-14.4.)
+- **`_due_between` single-homes the invariant-6 predicate through `_due`**, so "settled" means one thing
+  at both ends of the window — the §4 clause's remedy already applied where the arc could most easily
+  have written two guards.
+- **No rule-of-two newly overdue.** R4 reused the XVA/exposure surface and R1's `Position`; nothing sits
+  at an unserved second consumer.
+
+## F-14.5 — a FOURTH `ψ` site, unswept by three prior re-audits, and F-1.2's ORIGINAL cause is still live at it. **HOLE (oracle domain)**
+
+Re-audits #1, #4 and #13 swept F-1.2's linker-accrual `ψ` and recorded **three** sites. There are
+**four**: `engine/yoy.py:152`, the annuity inside `yoy_par_rate`. Dropping `ψ` there **survived** the
+full suite, and the reason is the one F-1.2 was named for:
+
+```
+accruals (psi) in the par-rate fixture: [1.0, 1.0, 1.0, 1.0, 1.0]
+annuity weighted   = 4.5737696655
+annuity UNweighted = 4.5737696655   (ratio 1.000000)
+true par rate      = 0.00038514
+par with psi dropped = 0.00038514   (+0.000%)
+```
+
+**τ = 1 exactly.** The non-unit-`ψ` fixture that kills the two leg sites (`yoy_inflation_leg_value` at
+3 killers, `yoy_fixed_leg_value` at 2) **does not reach `yoy_par_rate`**, whose own schedule is annual
+ACT/365F — so `ψ` and `1.0` are the same number and the site is invisible for precisely the reason
+re-audit #1 recorded as the project's signature defect.
+
+And the surrounding oracles cannot help, by their own design:
+- the par-reprice is **explicitly telescoping** — its docstring says so (*"a consistency guard,
+  telescoping by nature, kept for that reason only"*);
+- the straddling-vs-truncated identity compares **two par rates computed the same way**, so it
+  telescopes with respect to `ψ` as well;
+- the only absolute check is the band `0.0 < par < 0.10`, which a few-percent error sits inside — and
+  at τ = 1 the error is not a few percent but **zero**.
+
+**No shipped mispricing:** the code is correct and the priced legs carry `ψ` and are oracled. What is
+missing is any oracle that would notice if it stopped.
+
+**Proposed remediation:** extend the existing non-unit-`ψ` fixture to `yoy_par_rate` — a semi-annual (or
+ACT/360) schedule so `ψ ≠ 1` — and pin the par rate against an independently weighted annuity, which
+does not telescope. One fixture closes the fourth site and the τ=1 premise at once.
+
+**Process note, worth as much as the finding:** the first attempt at this sweep used the fragment `psi`,
+which also matches inside `first_psi` — producing `first_1.0`, a syntax error. The instrument reported
+**ERRORED, not killed** (pytest exit 2), which is exactly the clause T52 built it for: by return code
+alone that run is indistinguishable from a test failure, and a false *kill* hides a hole the way a false
+green does. The site was re-addressed with a precise fragment rather than counted.
