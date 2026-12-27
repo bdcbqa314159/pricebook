@@ -266,9 +266,26 @@ is exercised where it was written.
 
 ### 6. The redundant-enforcement family's first sweep — **a FIFTH instance found: F-14.4**
 
-### 7. The oldest tree + the single-killer table
+### 7. The oldest tree + the single-killer table — **4 of 5 killed, 1 survived (F-14.5)**
 
-(see the table appended below)
+Re-audit #1's lesson applied to itself: the signature defect lives in the oldest instrument. The
+standing F-1.2 targets, **re-enumerated rather than inherited** — and the re-enumeration is the finding,
+because there are **four** `ψ` sites where three re-audits recorded three.
+
+| site | mutation | verdict |
+|---|---|---|
+| `engine/yoy.py:114` | the first period's accrual dropped | killed (3) |
+| `engine/yoy.py:126` | `yoy_inflation_leg_value`'s accrual dropped | killed (3) |
+| `engine/yoy.py:136` | `yoy_fixed_leg_value`'s accrual dropped | killed (2) |
+| `engine/yoy.py:152` | **`yoy_par_rate`'s annuity accrual dropped** | **SURVIVED → F-14.5** |
+| `risk/mc_exposure.py:259` | the T26 Leg B numéraire divisor inverted | killed (1) |
+
+The single-killer table, instrument-emitted and locatable by `path:line` + fragment (F-13.10's
+remediation working — the #12 "16" was a label, not a site):
+
+| site | fragment | killers | note |
+|---|---|---|---|
+| `src/pricebook/risk/mc_exposure.py:259` | `value / bond_end` | 1 | single-by-design, as #2/#3/#4/#6 recorded |
 
 ---
 
