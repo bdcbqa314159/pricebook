@@ -135,13 +135,28 @@ rigour does not drop; it gains a disciplined floor for the one place closed form
   (variance reduction — **importance sampling is new to the tree**, oracle-able by unbiasedness + ratio),
   ch 10 (rare-event / tail importance sampling). The derivation-rich handbook behind Jäckel; cross-checked
   against, not rebuilt, where the MC foundation already exists.
-- **A backtesting / coherent-risk-measure anchor — TO CONFIRM IN-HAND before R5.2's spec (§10
-  read-before-asserting).** The Kupiec POF and Christoffersen tests and the coherent-risk-measure axioms
-  (ES as the coherent companion to VaR) are standard, but the arc must cite a held source for them, not
-  assert from memory. Candidate: whether `PAGES-2018` or `CREPEY-2026` ch VIII (the ES economic-capital
-  chapter — its **definitions** are oracle-able closed forms even though its case-study *numbers* are
-  `out_of_method`) carries the coverage tests, else a source to acquire. **Cowork confirms at R5.2 spec
-  time; not assumed here.**
+- **The VaR / ES risk-measure DEFINITIONS — anchored by `CREPEY-2026` (`worked-from`).** Checked
+  2026-12-27: Crépey is the one held text on risk measures (subtitle "…Risk Measure…"; ch VIII is the
+  expected-shortfall economic-capital chapter). The honest boundary `out_of_method.md` already draws holds
+  here: the ES/VaR **definitions** (`VaR_α`, `ES_α = E[L | L ≥ VaR_α]`) are **oracle-able closed-form
+  functionals** — the same shape as the Bachelier positive part already in
+  `credit_valuation_adjustment.py` — even though the chapter's case-study *numbers* are `out_of_method`
+  (MC/ML, figures). So the definitions are citable; the simulation of them is the tier. The parametric
+  Gaussian quantile reuses `Φ⁻¹` (`ACKLAM-2000`, built T20a) and needs no finance source.
+- **The BACKTESTING coverage tests (Kupiec POF, Christoffersen) — NO dedicated source in hand (checked
+  2026-12-27); a real acquisition/derivation call for R5.2, flagged for Bernardo.** None of the held shelf
+  carries them: `PAGES-2018` is numerical probability (SDE rates, MC, quantization — no VaR/backtesting),
+  `KROESE` ch 6–8 is MCMC/estimation, and no QRM/risk-measures text (McNeil–Frey–Embrechts or similar) is
+  in-hand or even named-but-not-in-hand. Three routes, Bernardo's to pick when R5.2 is reached (not before —
+  R5.1 does not need it): **(a)** confirm `KROESE` ch 8 (estimation) prints the likelihood-ratio test
+  machinery the POF statistic is an instance of, and cite it (read-first, the T72 figure-only lesson);
+  **(b)** rule the coverage-test statistic **foundation-level / derivable** — the Kupiec POF LR is the
+  binomial likelihood-ratio `−2 ln Λ ~ χ²(1)`, elementary enough to derive-and-oracle like Box–Muller or
+  the `norm_cdf` tail, pinned by its known null, no finance source needed; or **(c)** acquire the standard
+  QRM reference. Most likely **(b)** — the test is elementary statistics, not a finance formula — but it is
+  a §4/§5 ruling (does a statistical test earn a foundation-level derivation the way a transcendental does?),
+  so it waits for the R5.2 spec, not assumed here. The §4 tier's (b) half (backtest-as-requirement-oracle)
+  stands regardless; this is only *which anchor* pins the test statistic.
 
 ## After R5
 
