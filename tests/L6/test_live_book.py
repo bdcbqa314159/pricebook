@@ -77,12 +77,23 @@ OBSERVED_PRINT = {
 #: persists untouched and is deliberately **first**, so neither the settling nor the exercising trade
 #: sits at index 0 (the §4 twelfth-shape position axis, Cowork 0605).
 SETTLING = FixedCashflow(cashflow=Cashflow(date=PAY, amount=Money(480_000.0, USD)))
+#: **A SECOND settlement, dated BETWEEN step 1 and step 2 — F-14.2 (re-audit #14).** With only the
+#: first cashflow the realized-cash account was `730,000.00` at *every* reported step: the single
+#: settlement landed before step 1, so the accumulator was non-zero (the 0596 premise was satisfied)
+#: and yet **constant across every step the oracle reads**. A hard-coded `Money(730_000.0, …)` in
+#: place of `current.realized` survived the whole L6 suite, so the claim that funding the total mark
+#: overstates the FVA *by a growing amount* was exercised by nothing. This one settles mid-life, so
+#: realized cash takes two distinct values across the three steps and the compounding is measured.
+SETTLING_LATER = FixedCashflow(
+    cashflow=Cashflow(date=PAY + timedelta(days=40), amount=Money(160_000.0, USD))
+)
 OPTION = FixedCashflow(cashflow=Cashflow(date=EXERCISE_DATE + timedelta(days=700), amount=Money(900_000.0, USD)))
 ENTERED = FixedCashflow(cashflow=Cashflow(date=EXERCISE_DATE + timedelta(days=400), amount=Money(640_000.0, USD)))
 OTHER = FixedCashflow(cashflow=Cashflow(date=EXERCISE_DATE + timedelta(days=900), amount=Money(310_000.0, USD)))
 
 TRADE_OTHER = Trade(product=OTHER, units=2.0, direction=LONG)
 TRADE_SETTLING = Trade(product=SETTLING, units=1.0, direction=LONG)
+TRADE_SETTLING_LATER = Trade(product=SETTLING_LATER, units=1.0, direction=LONG)
 TRADE_OPTION = Trade(product=OPTION, units=1.0, direction=LONG)
 #: The trade the exercise ENTERS. `exercise` builds it by `replace(trade, product=entered)`, so it
 #: inherits the exercised trade's units and direction — the caller must key its exposure by an equal
@@ -127,7 +138,8 @@ def _book() -> LifecycleBook:
     return LifecycleBook(
         request=PricingRequest(
             position=Position(
-                trades=(TRADE_OTHER, TRADE_SETTLING, TRADE_OPTION), currency=USD
+                trades=(TRADE_OTHER, TRADE_SETTLING, TRADE_SETTLING_LATER, TRADE_OPTION),
+                currency=USD
             ),
             assignment={FixedCashflow: DiscountingModel(market=_market(START))},
             as_of=START,
@@ -159,6 +171,7 @@ def _exposures_at_open() -> dict[Trade, SimulatedExposure]:
     return {
         TRADE_OTHER: _exposure(+140_000.0),
         TRADE_SETTLING: _exposure(+260_000.0),
+        TRADE_SETTLING_LATER: _exposure(+85_000.0),
         TRADE_OPTION: _exposure(-190_000.0),
     }
 
@@ -168,6 +181,7 @@ def _exposures_after_settlement() -> dict[Trade, SimulatedExposure]:
     return {
         TRADE_OTHER: _exposure(+140_000.0),
         TRADE_SETTLING: _exposure(0.0, scale=1.0),
+        TRADE_SETTLING_LATER: _exposure(+85_000.0),
         TRADE_OPTION: _exposure(-190_000.0),
     }
 
@@ -178,6 +192,7 @@ def _exposures_after_exercise() -> dict[Trade, SimulatedExposure]:
     return {
         TRADE_OTHER: _exposure(+140_000.0),
         TRADE_SETTLING: _exposure(0.0, scale=1.0),
+        TRADE_SETTLING_LATER: _exposure(0.0, scale=1.0),
         TRADE_OPTION: _exposure(-190_000.0),
         TRADE_ENTERED: _exposure(-60_000.0),
     }
@@ -285,10 +300,15 @@ def test_the_XVA_REFLECTS_THE_LIVED_BOOK_and_sits_MATERIALLY_BELOW_the_INCEPTION
     for index, cva in enumerate(cvas):
         assert cva < 0.75 * inception, (index, cva, inception)
 
-    # the direction PER EVENT, measured and reported rather than asserted as a law: the settlement
-    # removes a leg from the exposure, the exercise re-adds a weaker-offsetting one
-    assert cvas[0] < 0.2 * inception, "the settlement should drop it by much more than noise"
-    assert cvas[2] > 2.0 * cvas[1], "the exercise RAISES it -- the spec's 'shrinks' is not a law"
+    # the direction PER EVENT, measured and reported rather than asserted as a law: the settlements
+    # remove legs from the exposure, the exercise re-adds a weaker-offsetting one.
+    #
+    # **Re-measured at F-14.2, not loosened.** The second settlement changed the netting set, so the
+    # numbers moved (inception 4,662 → 6,464; the path 432 → 1,486 → 1,486 → 2,051). The *claims* are
+    # the same two claims and each still holds with margin; what changed is the fixture, not the code,
+    # and a threshold carried over from the old fixture would have been measuring the old one.
+    assert cvas[0] < 0.3 * inception, "the settlements should drop it by much more than noise"
+    assert cvas[2] > 1.2 * cvas[1], "the exercise RAISES it -- the spec's 'shrinks' is not a law"
 
 
 def test_OBSERVING_A_FIXING_moves_the_MARK_and_leaves_the_EXPOSURE_untouched():
@@ -414,7 +434,10 @@ def test_the_OPENING_STATE_survives_the_WHOLE_sequence_not_merely_one_event():
                 current, event.exercise.exercised, event.exercise.entered, event.exercise.decision
             )
     # the opening cash is still in there, plus the settled coupon
-    assert current.realized.amount == pytest.approx(OPENING_CASH.amount + 480_000.0, rel=1e-12)
+    # both settlements, not one: 480,000 at step 1 and 160,000 between steps 1 and 2 (F-14.2)
+    assert current.realized.amount == pytest.approx(
+        OPENING_CASH.amount + 480_000.0 + 160_000.0, rel=1e-12
+    )
     # and the opening fixing print is still remembered beside the one observed during the life
     assert current.observed[INDEX].prints[date(2025, 7, 1)] == 103.5
     assert current.observed[INDEX].prints[OBSERVED_MONTH] == 107.25
@@ -543,3 +566,44 @@ def test_the_exposure_guard_also_catches_the_trade_the_EXERCISE_ENTERED():
     )
     with pytest.raises(ValueError, match="no exposure"):
         live_book_report(_book(), life, CREDIT)
+
+
+def test_the_FVA_OVERSTATEMENT_GROWS_as_the_book_settles_the_compounding_claim():
+    """F-14.2 (re-audit #14) — the claim the old fixture could not express.
+
+    Funding the *total* mark charges for realized cash the book already holds, and the module docstring
+    says the error **grows with every settlement**. With a single settlement landing before the first
+    reported step, realized cash was `730,000.00` at every step: non-zero (so the 0596 opening-state
+    premise was satisfied) but **constant across every step the oracle reads**, so a hard-coded
+    `Money(730_000.0, …)` in place of `current.realized` survived the whole suite and the growth claim
+    was exercised by nothing. The thirteenth degenerate-fixture shape: *a remembered accumulator taking
+    one value across the steps that read it.*
+
+    With a second settlement between steps 1 and 2, realized cash runs `730,000 → 890,000 → 890,000`,
+    and the overstatement is `γ/(1+γ) · realized` at each step — so it must **rise** across the
+    settlement and then hold. Asserted as the exact identity at each step *and* as a strict increase,
+    because the identity alone was already true on the degenerate fixture.
+    """
+    steps = live_book_report(_book(), _life(), CREDIT)
+
+    overstatements = []
+    current = _book()
+    for step, event in zip(steps, _life()):
+        current = advance(current, event.to, event.market)
+        if event.exercise is not None:
+            current = exercise(
+                current, event.exercise.exercised, event.exercise.entered, event.exercise.decision
+            )
+        on_total = funding_valuation_adjustment(
+            step.mark.pv.amount, step.credit_adjustment.amount, FUNDING_SPREAD
+        )
+        overstatement = on_total - step.funding_adjustment.amount
+        assert overstatement == pytest.approx(
+            FUNDING_SPREAD / (1.0 + FUNDING_SPREAD) * current.realized.amount, rel=1e-12, abs=0.0
+        )
+        overstatements.append(overstatement)
+
+    # the premise that makes this non-degenerate, and that the pre-F-14.2 fixture failed: the
+    # accumulator must CHANGE across the steps the oracle reads
+    assert overstatements[1] > overstatements[0], overstatements
+    assert overstatements[2] == pytest.approx(overstatements[1], rel=1e-12, abs=0.0)
