@@ -1,0 +1,83 @@
+"""The `slow` gate's own oracle — the first it has ever had (tranche 125).
+
+The gate that bounds what every other file costs has had **no test**, which is the §4 domain question
+turned on the instrument layer again: it is the third instrument-domain finding's neighbour (F-7.3,
+F-13.10/F-13.12, F-14.1), and the "a fourth consolidates" trigger Cowork set at 0614 is why this file
+exists before a fourth arrives rather than after.
+
+**What is being fixed, and why it is NOT the relative ceiling.** OI-11 recorded the Windows gate
+flapping, and the proposed remedy was a *relative* ceiling — each file judged by its share of the run,
+so a slow runner would scale every file together. Four full-tier runs **refuted the premise**:
+
+    per-run median of the top-10:   6.80 / 7.15 / 7.75 / 7.10s   → spread 1.14x
+    most files, run to run:         1.08x - 1.24x
+    hw_bermudan:                    8.1 / 9.4 / 8.3 / **13.8**   → 1.70x its own baseline
+    bivariate_normal:               <6.2 ... **11.0** (0.55s locally, 105 tests, no numerical work)
+
+The runner is **not** uniformly slow — the baseline cluster barely moves. What happens is that **one
+file stalls, transiently and independently**, so normalising by the median cannot help: the median
+holds still while the stalling file's ratio spikes with its absolute time (1.38 / 1.45 / 1.42 / 1.94).
+A relative ceiling would have to sit above 1.94x median — looser than today's absolute 10s — to pass the
+worst run, at which point it catches nothing.
+
+So the fix matches the measured failure mode: **a file that breaches is timed once more, and the better
+reading decides.** A transient stall disappears; a genuinely slow file — the 60-70x regression this gate
+was built to catch — breaches both readings. It costs nothing on a green run, because only a breaching
+file is re-timed.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from verify import SLOW_TEST_CEILING_S, confirmed_over  # noqa: E402
+
+
+class TestABreachIsConfirmedByASecondReading:
+    """`confirmed_over` is the whole policy, as a pure function — so the decision is testable without
+    running the suite, which is what makes it a *named* step rather than a branch inside the loop
+    (§4's extract-so-a-test-can-reach-it rule)."""
+
+    def test_a_SINGLE_reading_under_the_ceiling_is_not_over(self) -> None:
+        assert confirmed_over([4.0], SLOW_TEST_CEILING_S) is False
+
+    def test_a_TRANSIENT_spike_is_NOT_a_breach_once_the_second_reading_disagrees(self) -> None:
+        """The measured failure mode: `hw_bermudan` at 13.8s against a 8.1-9.4s baseline, and
+        `bivariate_normal` at 11.0s against 0.55s locally. One stalled reading must not fail the gate."""
+        assert confirmed_over([13.8, 8.3], SLOW_TEST_CEILING_S) is False
+        assert confirmed_over([11.0, 6.2], SLOW_TEST_CEILING_S) is False
+
+    def test_a_GENUINELY_slow_file_breaches_BOTH_readings_and_still_fails(self) -> None:
+        """The half that matters, and the one a 'just retry it' change could quietly lose: the gate
+        exists because a per-path Python loop once made a file 60-70x its vectorised cost. That file
+        is slow on every reading, so re-timing does not rescue it."""
+        assert confirmed_over([42.0, 41.0], SLOW_TEST_CEILING_S) is True
+        assert confirmed_over([10.4, 10.1], SLOW_TEST_CEILING_S) is True
+
+    def test_the_BETTER_reading_decides_in_EITHER_order(self) -> None:
+        """Order-independence, asserted because the two readings are just samples — which one stalled
+        is not knowable, and a policy reading only the second would be a different (and worse) gate.
+        The position axis (§4's twelfth shape) applied to a pair of measurements."""
+        assert confirmed_over([13.8, 8.3], SLOW_TEST_CEILING_S) is False
+        assert confirmed_over([8.3, 13.8], SLOW_TEST_CEILING_S) is False
+
+    def test_an_EMPTY_reading_set_is_REFUSED_rather_than_passing_silently(self) -> None:
+        """No reading is not "fast" — it is a caller error. Returning `False` would read as "under the
+        ceiling", which is a verdict, and the wrong one; this is the same refusal shape as the empty
+        netting set and the empty mutation list."""
+        with pytest.raises(ValueError, match="at least one"):
+            confirmed_over([], SLOW_TEST_CEILING_S)
+
+    def test_the_BOUNDARY_is_strict_so_a_file_exactly_AT_the_ceiling_passes(self) -> None:
+        """The ceiling is a maximum, not a forbidden value — matching the gate's own `>` and the
+        `is_historical` convention that a boundary case belongs to the permissive side. Asserted
+        because `>` and `>=` are one character apart and the difference is invisible on any fixture
+        that does not sit exactly on the line (tranche 24's 41% lesson, one layer down)."""
+        assert confirmed_over([SLOW_TEST_CEILING_S], SLOW_TEST_CEILING_S) is False
+        assert confirmed_over([SLOW_TEST_CEILING_S + 0.1], SLOW_TEST_CEILING_S) is True
