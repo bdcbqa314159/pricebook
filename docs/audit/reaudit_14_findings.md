@@ -548,3 +548,37 @@ boundary atom + an at-boundary fixture), F-14.4 (single-home the floored exercis
 par-rate fixture + absolute annuity oracle + the four-site by-path table), and the owed **STATUS 1.0
 scorecard refresh** (R4 built; R5 the last open column). All test/tooling + two behaviour-preserving src
 single-homes; no shipped mispricing to correct. Re-audit #14 logs complete when it lands.
+
+---
+
+## Step-4 of the remediation (#147) — rulings on Code's two raised items + close (Cowork, 0619, 2026-12-29)
+
+Re-audit #14's remediation (T123, v0.124.0) landed all five closures, each verified by re-running the
+mutation that survived (F-14.1 the stale clone refused + detached-at-main accepted; F-14.2 both cash
+constants die to 3; F-14.3a the strict-boundary survivor dies, enumeration 48→49; F-14.4 the dropped floor
+dies to 2; F-14.5 both ψ mutations die, zero single-killers). Two items Code **raised rather than settled**:
+
+**F-14.3(b) — WITHDRAWN as a finding; my 0614 ruling over-reached on a type fact.** I ruled "both C10 sites
+compose `is_historical`"; verified at source, `collateralised_capstone.py:137` compares simulation **times
+(floats)** — `for index, observed in enumerate(times)` … `if pay <= observed`, both passed to
+`lgm_zero_bond` as time arguments — so `is_historical(pay: date, valuation_date: date)` does not typecheck
+there and cannot be composed. The site is **well covered (17 killers), so there is no hole**. **No float-time
+sibling atom** — it would be one consumer, which §6 forbids; the honest record is that C10's `is_historical`
+guards the **date** boundary and the time-axis analogue at this one site is a separate, well-covered
+predicate. Only **F-14.3(a)** (the R4.2 date-boundary site) was a real hole, and it is closed. This is a
+§10 build-raises-it catch on the *reviewer's* ruling — the same read-before-asserting miss as a spec anchor,
+one level up; Code verified rather than ratified. Recorded, F-14.3(b) closed as a non-finding.
+
+**The two re-measured R4.5 thresholds — AFFIRMED, legitimate, not oracle-trimming.** F-14.2's between-steps
+settlement changed the netting set, so inception went 4,662 → 6,464 and the path 432 → 1,486 → 1,486 →
+2,051; the two anchors (`cvas[0] < 0.3·inception`, `cvas[2] > 1.2·cvas[1]`) are **unchanged in form and hold
+with margin** — re-measured because the **fixture** changed, not to make a failing assertion pass. That is
+exactly the line §9 draws: re-anchoring a relative claim to a changed fixture is honest; shrinking an
+oracle's power to beat a gate is trimming. The oracle's power is unchanged here (same claims, same margins).
+Code was right to flag it — the audit trail (fixture-driven, not an unexplained threshold edit) is what
+distinguishes it from trimming, and it is now in the record.
+
+**Re-audit #14 is COMPLETE** (remediated T123, v0.124.0). Scope → 5 findings (4 oracle holes, 0 shipped
+mispricings) → rulings → remediation, all landed; `main`'s full tier green both OS. One §4 clause (the 13th
+degenerate-fixture shape) landed with its fixture. The OI-11 Windows-`slow`-boundary condition (now two
+files) is recorded in `OPEN.md`, Bernardo's §9 call, unchanged by this re-audit.

@@ -87,6 +87,23 @@ place only if a lossless reduction cannot hold a top file under the ceiling with
 numerical floor) — then it is Bernardo's §9 design call, not a new correctness ruling. A file genuinely
 over budget always takes the ordinary §9 remedy regardless of this trigger.
 
+**The SECOND file has now reached the band (0619, re-audit #14 remediation T123) — and OI-11's own order
+says the relative ceiling is NOT yet triggered.** `tests/tooling/test_mutation_sweep.py` read 9.4 / 10.4 /
+10.5 / 11.9 across near-identical content — flapping across the 10s Windows ceiling, the bunching this entry
+names. A lossless reduction already applied (the review-guard fixtures build one repository and copy it by
+filesystem, 11.9 → 9.4s, merged in T123) and it stands. But the relative-ceiling trigger requires a second
+file with **no lossless reduction left** *and* above the band; this file is above the band (94%) yet a
+lossless reduction **remains** — a split along a **real subject seam** (git-state / review-guard tests vs
+mutation-scoring tests, matching the instrument's own `_counting` / `_signals` structure), which §9 allows
+as lossless and is *not* the over-splitting-to-fit-a-clock §9 warns against. **Ruled (Cowork 0619): apply
+the split — the §9 lossless-first remedy — as a small test/tooling unit; the relative ceiling stays
+un-triggered because a lossless reduction remains.** OI-11's predictive trigger (above ~78% → act, do not
+wait for the red) is what makes the split warranted now rather than churn against a passing gate. Code's
+briefly-started OI-13 exemption was correctly **backed out** — an exemption for a gate that passes buys
+nothing (§8); nothing of it is on `main`. The relative-ceiling instrument change remains Bernardo's §9
+design call, earned only if the split cannot hold the file under the ceiling with margin (then it is at its
+numerical floor with no lossless reduction left — the real trigger).
+
 *(Not counted by `verify.py debt` — no `NG-` prefix, not a suppression. `workflow_dispatch` on the full
 tier, also added at T110, is how a `slow`-targeted fix is CI-measured on its own branch; neither ruled tier
 — PR or `main` — changed.)*
