@@ -6,6 +6,82 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.125.0] — 2026-12-29
+
+### T125 · the `slow` gate confirms a breach — and the relative ceiling was DECLINED on the measurement
+
+OI-11 has watched the Windows `slow` gate flap since T110, and T124's split (the lossless-first remedy)
+held its own file at 8.9–9.0s while the gate **still failed — on a different, unrelated file each run**.
+Bernardo ruled the relative ceiling: judge each file by its share of the run, so a slow runner scales
+everything together. **Extracting the four runs' full top-10s to derive its threshold refuted its premise
+before a line was written.**
+
+| | |
+|---|---|
+| per-run median of the top-10 | 6.80 / 7.15 / 7.75 / 7.10s — spread **1.14×** |
+| most files, run to run | **1.08× – 1.24×** |
+| `hw_bermudan` | 8.1 / 9.4 / 8.3 / **13.8** — 1.70× its own baseline |
+| `bivariate_normal` | <6.2 … **11.0** (0.55s locally, 105 tests, no numerical work) |
+
+The runner is **not** uniformly slow — the baseline cluster barely moves, so there is no run-wide slowdown
+to normalise away. **One file stalls, transiently and independently**, so the median holds still while the
+stalling file's *ratio* spikes along with its absolute time (1.38 / 1.45 / 1.42 / **1.94**). A relative
+ceiling would have had to sit above **1.94× median (≈13.8s)** to pass the worst run — looser than the
+absolute 10s it replaced — and would then have caught nothing. Building it would have been a faithful
+implementation of a refuted design, which §9's own measurement discipline exists to prevent.
+
+#### What was built instead: a breach is CONFIRMED, not assumed
+
+`confirmed_over(readings, ceiling)` — the better reading decides — and `readings_for(time_once, ceiling)`
+— time once, re-time **only** on a breach. A transient stall vanishes on the second reading; a genuinely
+slow file (the 60–70× regression this gate exists for) breaches both. **The threshold is unchanged**, so
+this is not a weakening: only confidence in the measurement improves. And it is **free on a green run** —
+a passing file is timed exactly once, asserted rather than claimed.
+
+`min` rather than "the second reading" because which sample stalled is not knowable; a policy reading only
+the last would be a different and worse gate (the position-vs-identity axis, §4's twelfth shape, applied
+to a pair of measurements).
+
+#### The gate that bounds every file's cost had never been tested
+
+`tests/tooling/test_slow_gate.py` is its **first oracle** — the instrument-domain gap F-14.1 made Cowork
+set a "fourth consolidates" trigger for, closed here before a fourth arrived. Both halves are named
+surface so a test can reach them without running the suite (§4), and the timer is injected so the tests
+assert the policy rather than the clock.
+
+**Sweep: applied 7/7, killed 7, survived 0.** The re-introduced bug (the *worse* reading deciding) dies to
+3; the fix-silently-absent mutation (a breach never re-timed) dies to 2; every-file-re-timed, which would
+break the cost claim, dies to 3. Four single-killers remain, three of them boundary cases where exactly one
+input distinguishes `>` from `>=` — single-by-design, the T94 precedent.
+
+#### Two suppressions were introduced and removed at the cause
+
+The first draft carried a `# noqa: E402` (a `sys.path` insert the directory's `conftest.py` already makes
+unnecessary — its docstring says so explicitly) and a `# type: ignore` (an attribute bolted onto a function,
+replaced by a small recording class). `verify.py debt` caught both. §7 forbids silencing a cause, and the
+gate is what made that non-optional rather than remembered.
+
+### Changed
+
+- `verify.py` — `confirmed_over`, `readings_for`; `slow_tests` re-times a breaching file and reports both
+  readings. Ceiling unchanged at 10.0s.
+- `OPEN.md` — OI-11 records the refuted premise, the four runs, and the remedy actually built.
+
+### Note on sequencing — and a reasoning error corrected before it shipped
+
+This was first built to land **before** T124, on the argument that T124's acceptance criterion (*both files
+comfortably under the ceiling on CI*) could not be evaluated while the gate flapped. **That argument was
+wrong**: the criterion had already been measured — `test_mutation_sweep.py` at 8.9 / 9.0s with the guard
+file never entering the top 10 — and what failed was the *run*, on `bivariate_normal` and `hw_bermudan`,
+files T124 never touches. "The run went red" had been conflated with "the criterion failed". Bernardo caught
+it; Cowork had ratified the framing because it came from Code.
+
+T124 therefore landed first (`0.124.1`), and this rebased onto it (`0.125.0`) — which also keeps version
+order and tranche order agreeing, where the reverse would have put T125 above T124 in this file. The
+narrative reads correctly in this order too: T124 records *"the split held and the gate still fails — the
+measurement, not the files, is what is broken"*, and T125 records the refutation and the remedy. The other
+way round puts the answer before the question.
+
 ## [0.124.1] — 2026-12-29
 
 ### T124 · the mutation-sweep tests split along their real subject seam (OI-11, lossless-first)
