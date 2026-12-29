@@ -218,7 +218,19 @@ def _observed_through(
     # projections* — one condition, one reason, each killable.
     extended = dict(already)
     for index, series in market.fixings.items():
-        facts = {month: level for month, level in series.prints.items() if month <= to}
+        # **Composing the atom, not restating it (F-14.3, re-audit #14).** This was written
+        # `month <= to` — the same comparison `is_historical` *is*, written out — which cost twice
+        # over: the site sat outside the standing proactive invariant-6 run (whose enumeration is
+        # the atom's CALL sites, so it was complete over callers and not over the boundary), and its
+        # own boundary went unoracled, a `<=`→`<` flip surviving the whole suite. The atom exists
+        # precisely so a divergence between consumers is inexpressible; a site that never looks the
+        # boundary up is outside that guarantee entirely (C10's T41b addendum, now on a fixing
+        # rather than a flow).
+        facts = {
+            month: level
+            for month, level in series.prints.items()
+            if is_historical(month, to)
+        }
         if not facts:
             continue
         seen = dict(extended[index].prints) if index in extended else {}
