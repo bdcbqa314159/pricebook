@@ -345,3 +345,49 @@ def test_the_REMEMBERED_print_wins_over_the_PROVIDERS_in_the_STATE_as_well_as_th
     # and the provider's own later prints that the shell never observed are still there, untouched --
     # the shell overlays what it owns, it does not replace the market
     assert date(2026, 7, 1) in dict(handed.prints)
+
+
+def test_a_print_dated_EXACTLY_AT_the_step_IS_observed_the_boundary_case() -> None:
+    """F-14.3 (re-audit #14) — the observe-once filter's boundary, which was unoracled.
+
+    The filter keeps prints with `month <= to`. Every fixture in this file dates its prints strictly
+    *before* the step, so `<` and `<=` were indistinguishable and flipping the comparison **survived
+    the whole suite** — the boundary case of the shell's own historical predicate, untested.
+
+    It is the same boundary invariant 6 draws for a flow (*a flow on or before `valuation_date` is
+    historical*), applied to a fixing: a print whose reference month **is** the step date is a fact as
+    of that step, not a projection. The site now composes `is_historical`, so the atom's own boundary
+    test covers it too — but composing alone would not have made this case *exercised*, which is why
+    the fixture is the other half of the fix.
+
+    The step is the first of a month because reference months are month-starts, so "dated exactly at
+    the step" is only expressible there.
+    """
+    at_boundary = date(2026, 8, 1)
+    series = FixingSeries(prints={date(2025, 1, 1): 98.0, at_boundary: 121.5})
+    market = MarketSnapshot(
+        valuation_date=at_boundary,
+        curves=CurveSet(
+            {
+                CurveKey(CurveRole.DISCOUNT, EUR): DiscountCurve.flat(at_boundary, 0.03, DC),
+                CurveKey(CurveRole.REAL, EUR): DiscountCurve.flat(at_boundary, 0.01, DC),
+            }
+        ),
+        fixings={INDEX: series},
+    )
+    book = LifecycleBook(
+        request=PricingRequest(
+            position=Position(trades=(Trade(product=SWAP, units=1.0, direction=LONG),), currency=EUR),
+            assignment={ZeroCouponInflationSwap: DiscountingModel(market=_market(START))},
+            as_of=START,
+        ),
+        valuation_date=START,
+        realized=Money(0.0, EUR),
+    )
+
+    advanced = advance(book, at_boundary, market)
+    assert at_boundary in advanced.observed[INDEX].prints, (
+        "a print dated exactly at the step is a FACT as of that step -- the `<=` boundary, which a "
+        "strict `<` would drop"
+    )
+    assert advanced.observed[INDEX].prints[at_boundary] == 121.5

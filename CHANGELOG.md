@@ -6,6 +6,97 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.124.0] — 2026-12-29
+
+### T123 · re-audit #14's remediation — four oracle holes closed, and two of them were in things built to prevent exactly that
+
+Re-audit #14 found **5 findings, 4 oracle holes, 0 shipped mispricings** — the first re-audit since #10 to
+find holes rather than confirm their absence. No `src/` defect reached `main`; every hole was a blind
+oracle, and two were in instruments written to stop the very thing they let through. All five land as one
+tranche (the #5/#6/#7 precedent): test/tooling plus two behaviour-preserving `src` single-homes.
+
+#### F-14.1 — the stale-tree guard checked the branch NAME, so it passed stale trees
+
+`_refuse_unless_at_main` was F-13.12's own remediation, and it asserted
+`rev-parse --abbrev-ref HEAD == "main"`. The invariant is about a **commit**. Demonstrated before fixing:
+a tree **five commits stale** whose branch was named `main` walked straight through — F-13.12's exact
+failure mode passing the guard built to prevent it, §4's contain-the-failure-in-its-domain rule committed
+against the audit's own instrument for the third consecutive re-audit. The mirror edge refused a *correct*
+detached tree at main's SHA, which is the only shape available when the build repo already holds `main`,
+so the guard pushed the reviewer off the correct setup toward the looser one.
+
+Now the check is HEAD's SHA against `origin/main`'s, with both reported in the refusal. Its known-answer
+tests run on **real git repositories** rather than mocks — the defect was a question about what `git`
+actually reports, so simulating `git` would reproduce the belief under test. Writing them caught a second
+mistake worth recording: the first stale fixture used `git reset --hard`, which moves the branch itself, so
+a lone repo had nothing to be stale *against* and the guard correctly saw nothing wrong. The real shape
+needs a clone whose local `main` is behind `origin/main`.
+
+#### F-14.2 — a remembered accumulator that never changed, and §4's thirteenth degenerate-fixture shape
+
+The R4.5 capstone settled **once**, before the first reported step, so realized cash read `730,000.00` at
+all three steps: non-zero — the 0596 opening-state premise was *satisfied* — yet constant across every step
+the oracle reads. A hard-coded `Money(730_000.0, …)` in place of `current.realized` survived the whole L6
+suite, so the claim that funding the total mark overstates the FVA *by a growing amount* was exercised by
+nothing. Closed with a second settlement mid-life (`730,000 → 890,000 → 890,000`) and an oracle asserting
+the overstatement **rises** across it; both the old and the new constant now die to 3 killers each.
+
+**New §4 clause, landing with its fixture:** the degeneracy can live in a remembered accumulator taking one
+value across every step that reads it — the first shape unique to L6's stateful surface, and the thirteenth
+of the family. Non-zero is necessary and not sufficient.
+
+#### F-14.3 — a boundary site that restated the atom instead of composing it
+
+R4.2's observe-once filter was written `month <= to` — the same comparison `is_historical` *is*, written
+out. That cost twice: the site sat outside the standing proactive invariant-6 run, whose enumeration is the
+atom's **call sites** (so "48/48 tree-wide" was complete over *callers*, not over the boundary), and its own
+boundary went unoracled — a `<=`→`<` flip **survived**, because no fixture carried a print dated exactly at
+a step. Now it composes the atom (the enumeration grows 48 → 49, so every future run covers it) and carries
+an at-boundary fixture. This is C10's T41b addendum recurring on a fixing rather than a flow.
+
+**A correction to the finding as filed:** the second site, `collateralised_capstone.py`'s `pay <= observed`,
+**cannot** compose the atom — it compares simulation *times* (floats), not dates, so `is_historical(pay:
+date, valuation_date: date)` does not typecheck there. It is also well covered (17 killers), so there is no
+hole; whether a float-time sibling atom is wanted is raised to Cowork rather than decided here.
+
+#### F-14.4 — the fifth redundant-enforcement instance, single-homed
+
+`max(swap_value(...), 0.0)` was written twice: in `exercise_decision` (what the L6 shell reads) and in
+`price_hw_bermudan`'s nested closure (what the price is built from). They agreed, which is the §4 clause's
+*agreeing-mechanisms* sub-shape, and dropping the floor from the decision copy survived — every price oracle
+exercises the induction's copy, and no decision oracle looked at the floor, because no fixture sat where the
+floor does work. Unfloored it reported a **negative** `ExerciseDecision.exercise_value`: the holder has a
+right, not an obligation. No shipped mispricing (the verdict is unchanged and the shell refuses a false
+decision) but not an equivalent mutant either, since the outputs differ.
+
+Now one module-level `exercise_value` serves both, **proved bit-identical** across four exercise counts
+(in-process, per T49 — a committed regression gets a tolerance, not a bit comparison), with a decision oracle
+in a negative-swap-value state.
+
+#### F-14.5 — a FOURTH `ψ` site, with F-1.2's original cause still live at it
+
+Re-audits #1, #4 and #13 each swept F-1.2's linker accrual and each recorded **three** sites. There are
+**four**: the annuity inside `yoy_par_rate`. Dropping `ψ` survived, because that fixture's accruals are
+`[1.0, 1.0, 1.0, 1.0, 1.0]` — **τ = 1 exactly**, sixteen tranches after the shape was named — and every
+oracle around it is either explicitly telescoping (its own docstring says so), or compares two par rates
+computed the same way, or is the band `0.0 < par < 0.10`, inside which a few-percent annuity error sits
+comfortably. It surfaced **only** because the sites were re-enumerated rather than inherited from the
+recorded count.
+
+Closed with a semi-annual fixture whose accruals differ from 1 *and from each other* (a uniform non-unit `ψ`
+would still be degenerate under the T17 constant-across-a-slice shape), an absolute non-telescoping annuity
+reference transcribed as `Σ ψ_i · P_n(pay_i)`, and a second killer asserting what the mutant would produce.
+Both mutations now die with zero single-killers.
+
+### Changed
+
+- `tests/tooling/mutation_sweep.py` — the review guard compares commits, not branch names.
+- `engine/hw_bermudan.py` — `exercise_value` extracted to module level; the induction's closure and
+  `exercise_decision` both compose it. Bit-identical.
+- `shell/lifecycle.py` — the observe-once filter composes `is_historical`.
+- `docs/STATUS.md` — the owed 1.0-scorecard refresh: *risk a position over its life* is now its own row and
+  R4 reads 5 of 5; R5 named as the last structural column.
+
 ## [0.123.0] — 2026-12-26
 
 ### T122 · R4.5 — the capstone: a live book over its life. **R4 closes, 5 of 5.**

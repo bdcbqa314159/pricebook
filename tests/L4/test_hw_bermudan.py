@@ -37,6 +37,8 @@ import pytest
 from pricebook.engine.hw_bermudan import (
     BermudanTerms,
     conditional_expectation,
+    exercise_decision,
+    exercise_value,
     forward_measure_drift,
     price_hw_bermudan,
     swap_value,
@@ -284,3 +286,63 @@ class TestTheTermsAndItsGuards:
     def test_a_NON_POSITIVE_strike_is_refused(self) -> None:
         with pytest.raises(ValueError, match="strike"):
             BermudanTerms((1.0,), SETTLEMENTS, 0.0)
+
+
+class TestTheFlooredExerciseValueIsSingleHomed:
+    """F-14.4 (re-audit #14) — the FIFTH redundant-enforcement instance, and its §6 remedy.
+
+    `max(swap_value(...), 0.0)` was written **twice**: once in `exercise_decision` (the value the L6
+    shell reads) and once in `price_hw_bermudan`'s nested `exercise_value` closure (the value the price
+    is built from). Both agreed, which is sub-shape **(c)** of §4's redundant-enforcement clause —
+    *agreeing mechanisms* — and dropping the floor from the decision copy **survived the whole suite**,
+    because every price oracle exercises the induction's copy and no decision oracle looked at the
+    floor at all.
+
+    The consequence was a wrong **public field**: `ExerciseDecision.exercise_value` carried a negative
+    number where the floor gives `0.0`, which is wrong finance — the holder has a right, not an
+    obligation. It shipped no mispricing (the `exercise` verdict is unchanged, since the continuation
+    value is non-negative, and the shell refuses a false decision) but it is not an equivalent mutant
+    either: the outputs differ, so §4's bit-identity proof is unavailable.
+
+    What was missing was a fixture in a **negative** swap-value state. Every existing fixture sat where
+    the floor is a no-op, so the floor was invisible — the "a zero makes a factor invisible" family at a
+    `max`.
+    """
+
+    #: A state deep enough that the swap value is **negative**, so the floor does real work. Measured
+    #: rather than assumed: at this state `swap_value` is about -0.082, and the premise is asserted
+    #: below so the fixture cannot silently drift to where the floor is a no-op again.
+    DEEP_OUT = -0.03
+
+
+    def test_the_fixture_is_NON_DEGENERATE_the_swap_value_is_genuinely_NEGATIVE(self) -> None:
+        """The premise, asserted rather than assumed (§4). If this state ever drifted to a positive
+        swap value the floor would become a no-op and every assertion below would pass vacuously."""
+        raw = swap_value(PARAMS, _bermudan((1.0, 2.0, 3.0)), self.DEEP_OUT, 2.0, CURVE)
+        assert raw < -0.01, raw
+
+    def test_the_DECISIONS_exercise_value_is_FLOORED_at_zero(self) -> None:
+        """The hole itself: the public field must be `0.0`, not the negative swap value.
+
+        This is the assertion whose absence let the mutation survive — no existing decision oracle
+        read the floor, because no fixture put the state where the floor matters.
+        """
+        decision = exercise_decision(PARAMS, _bermudan((1.0, 2.0, 3.0)), CURVE, self.DEEP_OUT, 2.0)
+        assert decision.exercise_value == 0.0
+        assert decision.continuation_value > 0.0
+        assert decision.exercise is False
+
+    def test_the_INDUCTION_and_the_DECISION_read_ONE_exercise_value(self) -> None:
+        """The §6 single-home, asserted structurally rather than by agreement.
+
+        Two copies that agree are exactly what hid the defect, so asserting "they give the same number"
+        would re-create the trap one level up. What is asserted instead is that the induction's
+        exercise value **is** the shared function — called with the same arguments, bit-identical —
+        so there is one expression and a divergence is not expressible without duplicating it first.
+        """
+        for state in (self.DEEP_OUT, -0.005, 0.0, 0.02):
+            terms = _bermudan((1.0, 2.0, 3.0))
+            shared = exercise_value(PARAMS, terms, state, 2.0, CURVE)
+            decision = exercise_decision(PARAMS, terms, CURVE, state, 2.0)
+            assert decision.exercise_value == shared, state
+            assert shared == max(swap_value(PARAMS, terms, state, 2.0, CURVE), 0.0), state

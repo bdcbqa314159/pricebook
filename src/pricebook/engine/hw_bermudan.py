@@ -245,6 +245,35 @@ def swap_value(
     return (1.0 - final) - terms.strike * annuity
 
 
+def exercise_value(
+    params: HullWhiteParams,
+    terms: BermudanTerms,
+    state: float,
+    at: float,
+    discount: CurveHandle,
+) -> float:
+    """The immediate exercise payoff, floored at zero — `max(swap_value, 0)`, in ONE place.
+
+    **Single-homed at F-14.4 (re-audit #14), the fifth redundant-enforcement instance.** This
+    expression was written twice: in `exercise_decision` (the value the L6 shell reads) and in
+    `price_hw_bermudan`'s nested closure (the value the price is built from). The two agreed, which is
+    the §4 clause's *agreeing-mechanisms* sub-shape, and dropping the floor from the decision copy
+    survived the whole suite because every price oracle exercises the induction's copy. The wrong
+    answer it produced was a **negative `ExerciseDecision.exercise_value`** — the holder has a right,
+    not an obligation — in states no fixture visited.
+
+    With one function a divergence is not expressible without duplicating it first, which is the §6
+    remedy the clause prescribes rather than a second test comparing two copies: two copies that agree
+    are exactly what hid the defect.
+
+    The floor is also what makes the one-exercise reduction exact: the value function is
+    `max(exercise, continuation)` and carries a kink at the boundary, so the exercise value is a
+    **known function** evaluated exactly rather than interpolated on a grid (interpolating the kinked
+    value function costs 0.4% against the Jamshidian European).
+    """
+    return max(swap_value(params, terms, state, at, discount), 0.0)
+
+
 @dataclass(frozen=True)
 class ExerciseDecision:
     """What the induction decided at one exercise date: both values, and which won.
@@ -290,7 +319,7 @@ def exercise_decision(
     continuations: dict[float, Callable[[float], float]] = {}
     price_hw_bermudan(params, terms, discount, continuation_at=continuations)
     return ExerciseDecision(
-        exercise_value=max(swap_value(params, terms, state, at, discount), 0.0),
+        exercise_value=exercise_value(params, terms, state, at, discount),
         continuation_value=continuations[at](state),
     )
 
@@ -309,23 +338,20 @@ def price_hw_bermudan(
     points the value function is interpolated linearly - it is smooth apart from one kink at the
     exercise boundary, and the oracle shows the grid has converged.
     """
-    def exercise_value(state: float, at: float) -> float:
-        """The immediate payoff - a **known function**, never interpolated.
+    def immediate(state: float, at: float) -> float:
+        """This induction's view of the module-level `exercise_value` — the arguments it closes over.
 
-        This is the distinction that makes the one-exercise reduction exact. The value function is
-        `max(exercise, continuation)` and carries a kink at the boundary; interpolating *that* on a
-        grid costs 0.4% against the Jamshidian European, because linear interpolation of a kinked
-        function is poor exactly where the kink is. Only the **continuation** value needs a grid -
-        it is the thing being built - so the exercise value is evaluated exactly inside the
-        quadrature and the kink is never approximated.
+        Only the **continuation** value needs a grid (it is the thing being built), so the exercise
+        value is evaluated exactly inside the quadrature and the kink is never approximated; the
+        reasoning lives on `exercise_value`, which is now the one home for the expression (F-14.4).
         """
-        return max(swap_value(params, terms, state, at, discount), 0.0)
+        return exercise_value(params, terms, state, at, discount)
 
     # The last exercise date: nothing to continue to, so the value IS the exercise value.
     last = terms.exercises[-1]
 
     def value_at_last(state: float) -> float:
-        return exercise_value(state, last)
+        return immediate(state, last)
 
     value_function = value_at_last
     # ...but the step INTO it is a European swaption, and this tranche has a closed form for one.
@@ -381,7 +407,7 @@ def price_hw_bermudan(
                 lower = int(position)
                 weight = position - lower
                 continuation = _values[lower] * (1.0 - weight) + _values[lower + 1] * weight
-            return max(exercise_value(state, _now), continuation)
+            return max(immediate(state, _now), continuation)
 
         # **The continuation alone, recorded so an interior decision is readable** (R4.3,
         # §4/T18 reachability). `rolled` takes the `max` and so cannot say *which* leg won;

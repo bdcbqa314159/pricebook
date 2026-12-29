@@ -32,6 +32,7 @@ from pricebook.foundation import (
     Term,
     YoYLeg,
 )
+from pricebook.foundation.time_measure import is_historical
 from pricebook.market import FixingSeries, CurveKey, CurveRole, CurveSet, DiscountCurve, MarketSnapshot
 from pricebook.models import (
     HullWhiteParams,
@@ -556,3 +557,129 @@ def test_EACH_inflation_leg_psi_site_is_SEPARATELY_pinned() -> None:
     assert actual != pytest.approx(no_first, rel=1e-6), "psi_1 alone must be visible"
     assert actual != pytest.approx(no_later, rel=1e-6), "the loop psi alone must be visible"
     assert no_first != pytest.approx(no_later, rel=1e-6), "and the two sites must differ"
+
+
+class TestTheParRateAnnuityCarriesItsACCRUALS:
+    """F-14.5 (re-audit #14) — the FOURTH `ψ` site, and F-1.2's original cause still live at it.
+
+    Re-audits #1, #4 and #13 each swept F-1.2's linker-accrual `ψ` and each recorded **three** sites.
+    There are **four**: the annuity inside `yoy_par_rate`. Dropping `ψ` there survived the whole suite,
+    and the reason was the one F-1.2 is named for — every fixture reaching the par rate has
+
+        accruals (psi) = [1.0, 1.0, 1.0, 1.0, 1.0]
+
+    because `DATES` steps by exactly 365 days under ACT/365F, so `ψ` and `1.0` are the same number.
+    **τ = 1 exactly**, sixteen tranches after the shape was first named.
+
+    And the oracles around it could not have helped, by their own design: the par-reprice is
+    *explicitly* telescoping (its docstring says so — it composes the same leg and annuity the pricer
+    composes), the straddling-vs-truncated check compares **two par rates computed the same way**, and
+    the only absolute assertion is the band `0.0 < par < 0.10`, inside which a few-percent annuity error
+    sits comfortably. At τ = 1 the error is not a few percent but exactly zero.
+
+    So this class supplies the two halves the site never had: a **semi-annual** schedule where `ψ ≉ 1`
+    *and varies period to period* (a uniform non-unit `ψ` would still be degenerate under the T17
+    constant-across-a-slice shape), and an **absolute, non-telescoping** annuity reference transcribed
+    as `Σ ψ_i · P_n(pay_i)` from the curve directly rather than read back through the leg.
+    """
+
+    #: Semi-annual, deliberately alternating 182/183 days so the accruals **differ from each other**
+    #: as well as from 1 — the fixture must separate "psi is present" from "psi is 1".
+    SEMI_DATES = (
+        VAL,
+        VAL + timedelta(days=182),
+        VAL + timedelta(days=365),
+        VAL + timedelta(days=547),
+        VAL + timedelta(days=730),
+    )
+
+    def _semi_swap(self, fixed: float = FIXED) -> YearOnYearInflationSwap:
+        return YearOnYearInflationSwap(
+            HICP, YoYLeg(CouponSchedule(self.SEMI_DATES, DC), fixed), Money(N, EUR)
+        )
+
+    def test_the_fixture_is_NON_DEGENERATE_the_accruals_differ_from_ONE_and_from_EACH_OTHER(self) -> None:
+        """The premise, asserted rather than assumed — and asserted in **both** respects.
+
+        `ψ ≠ 1` is what makes the dropped factor visible at all; `ψ_i ≠ ψ_j` is what stops a mutation
+        replacing the accruals with a *constant* from surviving (the T17 "a varying fixture can still be
+        degenerate if it is uniform across the slice a mutation reads" shape).
+        """
+        accruals = [psi for _, _, psi in CouponSchedule(self.SEMI_DATES, DC).periods()]
+        assert all(abs(psi - 1.0) > 0.4 for psi in accruals), accruals
+        assert len(set(accruals)) > 1, accruals
+        # and the annual fixture the rest of this file uses really is the degenerate one
+        assert all(psi == 1.0 for _, _, psi in SCHEDULE.periods())
+
+    def test_the_PAR_RATE_annuity_matches_an_INDEPENDENTLY_TRANSCRIBED_sum(self) -> None:
+        """The absolute, non-telescoping anchor: `annuity = Σ ψ_i · P_n(pay_i)`, each factor read from
+        the curve here rather than back through the leg.
+
+        `par = leg / annuity`, so pinning the leg (already oracled elsewhere) and the par rate pins the
+        annuity absolutely — which a par-reprice cannot, since it divides by the same annuity it
+        multiplies back. Dropping `ψ` changes this reference and nothing else, so the assertion fails
+        by construction rather than by tolerance.
+        """
+        from pricebook.engine.yoy import yoy_inflation_leg_value, yoy_par_rate
+
+        model = _model()
+        swap = self._semi_swap()
+        market = model.market
+        nominal = market.curves.discount(swap.notional.currency)
+
+        reference = math.fsum(
+            psi * nominal.df(pay)
+            for _, pay, psi in swap.leg.schedule.periods()
+            if not is_historical(pay, market.valuation_date)
+        )
+        assert reference > 0.0
+
+        par = yoy_par_rate(swap, model)
+        leg = yoy_inflation_leg_value(swap, model)
+        assert par * swap.notional.amount * reference == pytest.approx(leg, rel=1e-12, abs=0.0)
+
+        # the discriminating half: the UNWEIGHTED annuity is a materially different number, so a
+        # dropped `psi` cannot pass by coincidence the way it does on the annual schedule
+        unweighted = math.fsum(
+            nominal.df(pay)
+            for _, pay, psi in swap.leg.schedule.periods()
+            if not is_historical(pay, market.valuation_date)
+        )
+        assert unweighted / reference > 1.9, (unweighted, reference)
+
+    def test_the_UNWEIGHTED_annuity_gives_a_MATERIALLY_DIFFERENT_par_rate(self) -> None:
+        """The second independent killer for the fourth `ψ` site, by a different mechanism.
+
+        The transcription test above pins the annuity's *value*; this pins what the **mutant** would
+        produce, which is §4's pattern from T15 (assert that the wrong variant really is wrong, so the
+        companion is proven necessary rather than assumed). Dropping `ψ` replaces the annuity with the
+        unweighted sum of discount factors, and on a semi-annual schedule that is roughly **double** —
+        so the par rate it yields is roughly **half**.
+
+        Two killers matter here because a single one is a single point of failure (§9): this site went
+        unswept through three re-audits, and an oracle guarding a hole that was invisible that long
+        should not rest on one assertion.
+        """
+        from pricebook.engine.yoy import yoy_inflation_leg_value, yoy_par_rate
+
+        model = _model()
+        swap = self._semi_swap()
+        market = model.market
+        nominal = market.curves.discount(swap.notional.currency)
+        live = [
+            (pay, psi)
+            for _, pay, psi in swap.leg.schedule.periods()
+            if not is_historical(pay, market.valuation_date)
+        ]
+
+        leg = yoy_inflation_leg_value(swap, model)
+        weighted = math.fsum(psi * nominal.df(pay) for pay, psi in live)
+        unweighted = math.fsum(nominal.df(pay) for pay, _ in live)
+
+        par = yoy_par_rate(swap, model)
+        mutant_par = leg / (swap.notional.amount * unweighted)
+
+        assert par == pytest.approx(leg / (swap.notional.amount * weighted), rel=1e-12, abs=0.0)
+        assert mutant_par < 0.55 * par, (mutant_par, par)
+        # and both sit inside the only band the file had before, which is why that band could not see it
+        assert 0.0 < par < 0.10 and 0.0 < mutant_par < 0.10
