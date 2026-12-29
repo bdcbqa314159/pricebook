@@ -340,6 +340,12 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
         if branch == "main":
             pytest.skip("this repo is on main; the refusal is exercised on a tranche branch")
 
+        import subprocess as sp
+
+        head = sp.run(
+            ["git", "rev-parse", "HEAD"], cwd=TOOLING, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
         with pytest.raises(ValueError) as refusal:
             sweep(
                 [_mutation(_line_of("return 2.0 * x + 1.0"), "2.0", "2.5", "x")],
@@ -347,7 +353,18 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
                 root=TOOLING,
                 verdict=Verdict(reviewing=True),
             )
-        assert branch in str(refusal.value), str(refusal.value)
+        # **What it found is a COMMIT, not a branch (F-14.1).** The obligation is unchanged -- name
+        # what you saw -- but the thing seen changed when the guard stopped checking the name, and an
+        # assertion still demanding the branch would have forced the fix to keep reporting the wrong
+        # quantity. Both SHAs must appear: the tree's and the one it should have been at, because
+        # "stale" is a *relation* and one SHA cannot express it.
+        message = str(refusal.value)
+        assert head[:12] in message, message
+        target = sp.run(
+            ["git", "rev-parse", "origin/main"],
+            cwd=TOOLING, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        assert target[:12] in message, message
 
 
 class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
@@ -395,8 +412,16 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         """
         import subprocess
 
+        # A REMOTE is required to reproduce the condition, and getting this wrong first is instructive:
+        # `git reset --hard` moves the branch `main` itself, so a lone repo has nothing to be stale
+        # *against* and the guard correctly saw no discrepancy. The real shape -- and the one re-audit
+        # #14 hit -- is a clone whose local `main` is behind `origin/main` because it was never pulled.
+        origin = tmp_path / "origin"
+        self._repo(origin)
         repo = tmp_path / "stale"
-        self._repo(repo)
+        subprocess.run(
+            ["git", "clone", "-q", str(origin), str(repo)], check=True, capture_output=True
+        )
         subprocess.run(
             ["git", "reset", "--hard", "-q", "HEAD~2"], cwd=repo, check=True, capture_output=True
         )
@@ -418,7 +443,7 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         import subprocess
 
         repo = tmp_path / "detached"
-        self._repo(repo)
+        self._repo(repo)   # no remote on purpose: the local `main` is then the only yardstick
         sha = subprocess.run(
             ["git", "rev-parse", "main"], cwd=repo, capture_output=True, text=True, check=True
         ).stdout.strip()

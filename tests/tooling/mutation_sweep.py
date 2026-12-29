@@ -318,28 +318,54 @@ def _tree_digest(root: Path) -> str:
 
 @lru_cache(maxsize=None)
 def _refuse_unless_at_main(root: Path) -> None:
-    """Refuse a **review** sweep whose tree is not at `main` — F-13.12's durable guard.
+    """Refuse a **review** sweep whose tree is not at `main` — F-13.12's guard, fixed at F-14.1.
 
-    The refusal **names what it found**, per §4's refusal-oracle clause: a reviewer told only "not at
-    main" learns nothing, because the entire failure mode is believing a stale tree is a current one.
-    So the branch (or detached commit) is in the message.
+    **The invariant is about a COMMIT, and the first version checked a NAME.** It asserted
+    `rev-parse --abbrev-ref HEAD == "main"`, which fails in both directions, and re-audit #14
+    demonstrated the dangerous one: a tree **five commits stale** whose branch was named `main` walked
+    straight through — F-13.12's own failure mode passing the guard built to stop it, §4's
+    contain-the-failure-in-its-domain rule committed against the audit's own instrument. The mirror
+    edge refused a **detached** tree at `main`'s exact SHA, which is the only shape available when the
+    build repo already has `main` checked out (git will not check one branch out in two worktrees), so
+    the guard pushed the reviewer off the correct setup toward the looser one.
+
+    So the check is `HEAD`'s SHA against `main`'s. A detached tree at that commit is accepted; a branch
+    named `main` sitting behind it is refused. `origin/main` is preferred where it exists — a local
+    `main` can itself be stale — and the refusal **names both SHAs**, per §4's refusal-oracle clause: a
+    reviewer told only "not at main" learns nothing, and the whole failure mode is believing a stale
+    tree is a current one.
     """
-    head = subprocess.run(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-        cwd=root, capture_output=True, text=True,
-    )
-    if head.returncode != 0:
+
+    def rev(*ref: str) -> str | None:
+        done = subprocess.run(
+            ["git", "rev-parse", *ref], cwd=root, capture_output=True, text=True
+        )
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    head = rev("HEAD")
+    if head is None:
         raise ValueError(
             f"a review sweep must run against `main`, but {root} is not a git tree, so there is "
             "nothing to check it against"
         )
-    branch = head.stdout.strip()
-    if branch != "main":
+
+    # `origin/main` first: a local `main` can be behind the remote, and then "at main" would be
+    # satisfied by a tree that is nonetheless not at the commit under review.
+    target_ref = "origin/main" if rev("origin/main") is not None else "main"
+    target = rev(target_ref)
+    if target is None:
         raise ValueError(
-            f"a review sweep must run against `main`; {root} is at `{branch}`. §9 runs a re-audit "
-            "from a tree pointed at CURRENT main for independence, and a stale tree reviews an old "
-            "commit while reporting on the current one -- the independence pattern defeating itself "
-            "(F-13.12: a stale `analysis/` worktree, gitignored and so invisible to every gate)"
+            f"a review sweep must run against `main`, but {root} has no `main` to compare against"
+        )
+
+    if head != target:
+        raise ValueError(
+            f"a review sweep must run against `main`; {root} is at {head[:12]} while {target_ref} is "
+            f"at {target[:12]}. §9 runs a re-audit from a tree pointed at CURRENT main for "
+            "independence, and a stale tree reviews an old commit while reporting on the current one "
+            "-- the independence pattern defeating itself (F-13.12: a stale `analysis/` worktree, "
+            "gitignored and so invisible to every gate; F-14.1: the first fix for it checked the "
+            "branch NAME, so a stale tree named `main` passed)"
         )
 
 
