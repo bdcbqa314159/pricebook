@@ -356,15 +356,30 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
         # **What it found is a COMMIT, not a branch (F-14.1).** The obligation is unchanged -- name
         # what you saw -- but the thing seen changed when the guard stopped checking the name, and an
         # assertion still demanding the branch would have forced the fix to keep reporting the wrong
-        # quantity. Both SHAs must appear: the tree's and the one it should have been at, because
-        # "stale" is a *relation* and one SHA cannot express it.
+        # quantity.
+        #
+        # **Two environments, both real, and CI found the second one.** Where a `main` reference
+        # exists, "stale" is a *relation* and one SHA cannot express it, so both must appear. On CI
+        # there is **no `main` at all** -- the workflow checks out a shallow, single-branch clone of
+        # the PR head -- and then the guard cannot verify "at main" by any means and must **fail
+        # closed**, saying so. Asserting the two-SHA message unconditionally passed locally and failed
+        # on CI, which is §9's "CI is the measurement" rule applied to a guard's own environment.
         message = str(refusal.value)
-        assert head[:12] in message, message
         target = sp.run(
-            ["git", "rev-parse", "origin/main"],
-            cwd=TOOLING, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        assert target[:12] in message, message
+            ["git", "rev-parse", "origin/main"], cwd=TOOLING, capture_output=True, text=True
+        )
+        if target.returncode != 0:
+            target = sp.run(
+                ["git", "rev-parse", "main"], cwd=TOOLING, capture_output=True, text=True
+            )
+
+        if target.returncode == 0:
+            assert head[:12] in message, message
+            assert target.stdout.strip()[:12] in message, message
+        else:
+            # fail-closed is the whole point: a tree with nothing to compare against is refused, and
+            # the refusal names the missing reference rather than implying staleness it cannot know
+            assert "no `main` to compare against" in message, message
 
 
 class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
