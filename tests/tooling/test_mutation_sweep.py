@@ -403,23 +403,42 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
     to see this.
     """
 
-    @staticmethod
-    def _repo(path: Path) -> None:
+    #: One base repository per class, **built once and copied**, not rebuilt per test.
+    #:
+    #: `tests/tooling/` is the slowest file on the Windows runner and was already at 105% of the
+    #: `slow` ceiling before these tests existed, so three repositories each costing ~9 `git`
+    #: subprocesses would have pushed a red gate further red. The reductions are lossless, which is
+    #: what §9 requires before an exemption is even considered: **empty commits** (no file write, no
+    #: `git add` — the history's shape is what matters, not its content) and **`shutil.copytree`** to
+    #: derive each test's repository from the base, which spawns no process at all. The oracle's
+    #: domain is untouched; only the cost is.
+    @pytest.fixture(scope="class")
+    def base_repo(self, tmp_path_factory: pytest.TempPathFactory) -> Path:
         import subprocess
+
+        path = tmp_path_factory.mktemp("base_repo")
 
         def git(*args: str) -> None:
             subprocess.run(["git", *args], cwd=path, check=True, capture_output=True)
 
-        path.mkdir(parents=True, exist_ok=True)
         git("init", "-q", "-b", "main")
         git("config", "user.email", "oracle@example.invalid")
         git("config", "user.name", "Oracle")
         for n in range(3):
-            (path / "f.txt").write_text(f"{n}\n")
-            git("add", "f.txt")
-            git("commit", "-qm", f"c{n}")
+            git("commit", "-q", "--allow-empty", "-m", f"c{n}")
+        return path
 
-    def test_a_STALE_tree_whose_branch_is_NAMED_main_is_REFUSED(self, tmp_path: Path) -> None:
+    @staticmethod
+    def _copy(base: Path, into: Path) -> Path:
+        """A test's own repository, by filesystem copy — no `git` process involved."""
+        import shutil
+
+        shutil.copytree(base, into)
+        return into
+
+    def test_a_STALE_tree_whose_branch_is_NAMED_main_is_REFUSED(
+        self, base_repo: Path, tmp_path: Path
+    ) -> None:
         """The dangerous direction, and the one the old guard passed.
 
         The branch is literally `main`; the commit is two behind. A name check sees nothing wrong,
@@ -431,11 +450,9 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         # `git reset --hard` moves the branch `main` itself, so a lone repo has nothing to be stale
         # *against* and the guard correctly saw no discrepancy. The real shape -- and the one re-audit
         # #14 hit -- is a clone whose local `main` is behind `origin/main` because it was never pulled.
-        origin = tmp_path / "origin"
-        self._repo(origin)
         repo = tmp_path / "stale"
         subprocess.run(
-            ["git", "clone", "-q", str(origin), str(repo)], check=True, capture_output=True
+            ["git", "clone", "-q", str(base_repo), str(repo)], check=True, capture_output=True
         )
         subprocess.run(
             ["git", "reset", "--hard", "-q", "HEAD~2"], cwd=repo, check=True, capture_output=True
@@ -449,7 +466,9 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         with pytest.raises(ValueError, match="stale|behind|SHA|commit"):
             _refuse_unless_at_main(repo)
 
-    def test_a_DETACHED_tree_at_mains_EXACT_SHA_is_ACCEPTED(self, tmp_path: Path) -> None:
+    def test_a_DETACHED_tree_at_mains_EXACT_SHA_is_ACCEPTED(
+        self, base_repo: Path, tmp_path: Path
+    ) -> None:
         """The mirror direction: the correct setup must not be refused.
 
         A detached HEAD at `main`'s own commit *is* a tree at current main — and it is the only shape
@@ -457,8 +476,8 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         """
         import subprocess
 
-        repo = tmp_path / "detached"
-        self._repo(repo)   # no remote on purpose: the local `main` is then the only yardstick
+        # no remote on purpose: the local `main` is then the only yardstick
+        repo = self._copy(base_repo, tmp_path / "detached")
         sha = subprocess.run(
             ["git", "rev-parse", "main"], cwd=repo, capture_output=True, text=True, check=True
         ).stdout.strip()
@@ -473,7 +492,9 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
 
         _refuse_unless_at_main(repo)   # must not raise
 
-    def test_a_tree_on_a_FEATURE_BRANCH_is_still_REFUSED(self, tmp_path: Path) -> None:
+    def test_a_tree_on_a_FEATURE_BRANCH_is_still_REFUSED(
+        self, base_repo: Path, tmp_path: Path
+    ) -> None:
         """The behaviour that must survive the fix — the original point of the guard.
 
         A feature branch is neither at main's SHA nor named main, so it is refused either way; asserted
@@ -481,15 +502,13 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
         """
         import subprocess
 
-        repo = tmp_path / "feature"
-        self._repo(repo)
+        repo = self._copy(base_repo, tmp_path / "feature")
         subprocess.run(
             ["git", "checkout", "-q", "-b", "tranche/99-x"], cwd=repo, check=True, capture_output=True
         )
-        (repo / "f.txt").write_text("diverged\n")
-        subprocess.run(["git", "add", "f.txt"], cwd=repo, check=True, capture_output=True)
         subprocess.run(
-            ["git", "commit", "-qm", "diverge"], cwd=repo, check=True, capture_output=True
+            ["git", "commit", "-q", "--allow-empty", "-m", "diverge"],
+            cwd=repo, check=True, capture_output=True,
         )
 
         with pytest.raises(ValueError, match="main"):
