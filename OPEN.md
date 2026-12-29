@@ -130,6 +130,36 @@ measurement. Candidate formulations for that call, none of them Code's to choose
 file's share of the run, so a slow runner scales every file together), a **best-of-N** reading on the one
 step whose purpose is a timing threshold, or a ceiling raised to sit above the measured variance band with
 the cluster's real costs re-profiled.
+**RESOLVED (T125, v0.125.0) — and the relative ceiling was DECLINED on the measurement, not adopted.**
+Bernardo ruled the relative ceiling (0620→); extracting the four runs' full top-10s to derive its
+threshold **refuted its premise** before a line was written:
+
+| | |
+|---|---|
+| per-run median of the top-10 | 6.80 / 7.15 / 7.75 / 7.10s — spread **1.14x** |
+| most files, run to run | **1.08x - 1.24x** |
+| `hw_bermudan` | 8.1 / 9.4 / 8.3 / **13.8** — 1.70x its own baseline |
+| `bivariate_normal` | <6.2 … **11.0** (0.55s locally, 105 tests, no numerical work) |
+
+The runner is **not** uniformly slow — the baseline cluster barely moves, so there is no run-wide
+slowdown to normalise away. **One file stalls, transiently and independently**, which means the median
+holds still while the stalling file's *ratio* spikes with its absolute time (1.38 / 1.45 / 1.42 / 1.94).
+A relative ceiling would have had to sit above **1.94x median (~13.8s)** to pass the worst run — looser
+than the absolute 10s it replaced — and would then have caught nothing. Implementing it would have been
+a faithful implementation of a refuted design.
+
+**Built instead: a breach is CONFIRMED by a second reading** (`verify.confirmed_over` +
+`verify.readings_for`). A transient stall vanishes on the re-read; a genuinely slow file — the 60-70x
+regression this gate exists for — breaches both. The **threshold is unchanged**, so this is not a
+weakening: only confidence in the measurement improves. And it is **free on a green run**, because only a
+breaching file is re-timed — asserted, not claimed (a passing file is timed exactly once).
+
+It also gave the `slow` gate its **first oracle** (`tests/tooling/test_slow_gate.py`): the gate that
+bounds every other file's cost had never been tested, which is the instrument-domain gap F-14.1 made
+Cowork set a "fourth consolidates" trigger for. Sweep: **applied 7/7, killed 7, survived 0** — including
+the re-introduced bug (the worse reading deciding, dead to 3) and the fix-silently-absent mutation (a
+breach never re-timed, dead to 2). **This entry stays OPEN** only until a full tier confirms it on CI,
+which is the reading that counts.
 
 *(Not counted by `verify.py debt` — no `NG-` prefix, not a suppression. `workflow_dispatch` on the full
 tier, also added at T110, is how a `slow`-targeted fix is CI-measured on its own branch; neither ruled tier
