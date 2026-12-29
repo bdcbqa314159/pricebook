@@ -520,7 +520,21 @@ not an oracle. Ruled principles:
   the premise is "position is independent of identity here", asserted by a fixture that separates them.
   Twelfth appearance, and the first in **two** sub-shapes at once: a *fixture's* collection (R4.3, the
   option-first exercise — the axis named at 0601) and a *guard's* comparison (R4.4, the netting path-count
-  yardstick — the widening that earned the clause). *(Ruled by Cowork 0605; R4.3/R4.4.)* Mutation is also the
+  yardstick — the widening that earned the clause). *(Ruled by Cowork 0605; R4.3/R4.4.)* **And the
+  degeneracy can live in a remembered ACCUMULATOR that takes ONE value across every step that reads it —
+  the first shape unique to L6's stateful surface.** Where a fixture's remembered state (realized cash, an
+  observed-fixing overlay, any accumulator the shell carries) is non-zero but *constant across the steps
+  that read it*, an oracle reading that state at each step cannot see a mutation replacing the accumulation
+  with its constant value. This is **not** the 0596 opening-state premise — that premise was *satisfied*
+  (the state was non-zero, 730k); non-zero is necessary and not sufficient. It is the general refrain (the
+  fixture must make the steps the oracle reads produce *different* numbers) specialised to a stateful
+  accumulator: **the accumulator must CHANGE across the reported steps**, which for realized cash means a
+  settlement *between* two reported steps, not only before the first. Thirteenth appearance, and the first
+  on L6's remembered state rather than a pure-function input. *(F-14.2, re-audit #14: the R4.5 capstone
+  settled once, before step 1, so realized cash read 730,000.00 at all three steps and a hard-coded
+  `Money(730_000.0)` survived the whole L6 suite — the claim that funding the total mark overstates the FVA
+  by a *growing* amount was exercised by nothing. Closed with a second settlement mid-life; both the old and
+  the new constant now die to 3 killers each. Ruled by Cowork 0614.)* Mutation is also the
   **mandatory recovery when pre-registration
   was missed** — the empirical proof of power that RED-first would otherwise have given, never a
   licence to skip RED-first. **A surviving mutant is a hole — unless it is an *equivalent mutant*,
