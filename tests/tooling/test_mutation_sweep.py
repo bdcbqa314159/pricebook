@@ -35,7 +35,14 @@ from pathlib import Path
 
 import pytest
 
-from mutation_sweep import Mutation, SweepResult, Verdict, _apply, sweep
+from mutation_sweep import (
+    Mutation,
+    SweepResult,
+    Verdict,
+    _apply,
+    _refuse_unless_at_main,
+    sweep,
+)
 
 TOOLING = Path(__file__).resolve().parent
 FIXTURES = TOOLING / "fixtures"
@@ -341,3 +348,109 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
                 verdict=Verdict(reviewing=True),
             )
         assert branch in str(refusal.value), str(refusal.value)
+
+
+class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
+    """F-14.1 (re-audit #14) — the F-13.12 guard holed in both directions.
+
+    The guard asserted `rev-parse --abbrev-ref HEAD == "main"`. The invariant it enforces is *the tree
+    is at current `main`* — a statement about a **commit** — so checking the name fails twice over, and
+    the dangerous direction was demonstrated at re-audit #14 before being fixed here: a tree **five
+    commits stale** whose branch happened to be named `main` **walked straight through**, which is
+    F-13.12's own failure mode passing the guard built to stop it.
+
+    The mirror edge cost the re-audit real time: a **detached** tree at `main`'s exact SHA was
+    *refused* — and that is the only shape available when the build repo already has `main` checked
+    out, because git will not check one branch out in two worktrees. So the guard pushed the reviewer
+    off the correct setup toward the looser one.
+
+    Both halves are known-answer tests on **real git repositories** rather than mocks: the whole defect
+    was a question about what `git` actually reports, so simulating `git` would reproduce the belief
+    under test instead of checking it. The class the old test belonged to asserted the *name* refusal
+    and skipped when the repo was on `main` — written to the implementation, and structurally unable
+    to see this.
+    """
+
+    @staticmethod
+    def _repo(path: Path) -> None:
+        import subprocess
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=path, check=True, capture_output=True)
+
+        path.mkdir(parents=True, exist_ok=True)
+        git("init", "-q", "-b", "main")
+        git("config", "user.email", "oracle@example.invalid")
+        git("config", "user.name", "Oracle")
+        for n in range(3):
+            (path / "f.txt").write_text(f"{n}\n")
+            git("add", "f.txt")
+            git("commit", "-qm", f"c{n}")
+
+    def test_a_STALE_tree_whose_branch_is_NAMED_main_is_REFUSED(self, tmp_path: Path) -> None:
+        """The dangerous direction, and the one the old guard passed.
+
+        The branch is literally `main`; the commit is two behind. A name check sees nothing wrong,
+        which is how a re-audit could review an old commit while reporting on the current one.
+        """
+        import subprocess
+
+        repo = tmp_path / "stale"
+        self._repo(repo)
+        subprocess.run(
+            ["git", "reset", "--hard", "-q", "HEAD~2"], cwd=repo, check=True, capture_output=True
+        )
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        assert branch == "main", "the premise: the branch IS named main, so a name check passes"
+
+        with pytest.raises(ValueError, match="stale|behind|SHA|commit"):
+            _refuse_unless_at_main(repo)
+
+    def test_a_DETACHED_tree_at_mains_EXACT_SHA_is_ACCEPTED(self, tmp_path: Path) -> None:
+        """The mirror direction: the correct setup must not be refused.
+
+        A detached HEAD at `main`'s own commit *is* a tree at current main — and it is the only shape
+        available when the build repo holds `main`, so refusing it drives the reviewer to a worse one.
+        """
+        import subprocess
+
+        repo = tmp_path / "detached"
+        self._repo(repo)
+        sha = subprocess.run(
+            ["git", "rev-parse", "main"], cwd=repo, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        subprocess.run(
+            ["git", "checkout", "-q", "--detach", sha], cwd=repo, check=True, capture_output=True
+        )
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        assert branch == "HEAD", "the premise: it IS detached, which the old guard refused by name"
+
+        _refuse_unless_at_main(repo)   # must not raise
+
+    def test_a_tree_on_a_FEATURE_BRANCH_is_still_REFUSED(self, tmp_path: Path) -> None:
+        """The behaviour that must survive the fix — the original point of the guard.
+
+        A feature branch is neither at main's SHA nor named main, so it is refused either way; asserted
+        so the fix cannot be a blanket acceptance that happens to pass the two cases above.
+        """
+        import subprocess
+
+        repo = tmp_path / "feature"
+        self._repo(repo)
+        subprocess.run(
+            ["git", "checkout", "-q", "-b", "tranche/99-x"], cwd=repo, check=True, capture_output=True
+        )
+        (repo / "f.txt").write_text("diverged\n")
+        subprocess.run(["git", "add", "f.txt"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "diverge"], cwd=repo, check=True, capture_output=True
+        )
+
+        with pytest.raises(ValueError, match="main"):
+            _refuse_unless_at_main(repo)
