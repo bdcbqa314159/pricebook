@@ -104,6 +104,33 @@ nothing (§8); nothing of it is on `main`. The relative-ceiling instrument chang
 design call, earned only if the split cannot hold the file under the ceiling with margin (then it is at its
 numerical floor with no lossless reduction left — the real trigger).
 
+**POST-SPLIT MEASUREMENT (T124, Code) — the split held, and the gate still fails: a DIFFERENT file tips
+red each run.** Three consecutive full-tier Windows runs on the same branch content:
+
+| run | file that tipped red | reading | that file's other readings |
+|---|---|---|---|
+| `52559560701` | `tests/L0/test_bivariate_normal.py` | **11.0s · 110%** | absent from the top-10 of both prior runs (so <6.6s); **0.55s locally**, 105 tests, no numerical work |
+| `52561299582` | `tests/L4/test_hw_bermudan.py` | **13.8s · 138%** | 8.1 / 8.3 / 9.4s |
+| both | `tests/tooling/test_mutation_sweep.py` | **8.9 / 9.0s** | 9.4 / 10.4 / 10.5 / 11.9 before the split |
+
+**What this establishes, and it is the thing this entry has been waiting for.** T124's split did what it was
+specced to do — the instrument's file is now stable at 89-90% and no longer the one that tips — and the gate
+**still cannot go green**, because the file that exceeds the ceiling is a *different, unrelated* one each
+run. `test_bivariate_normal.py` is the clinching case: **0.55s locally against 11.0s on the runner** is a
+**20× ratio** where every other file runs ~3×, and it did not reproduce on the next run at all. The gate is
+therefore measuring **runner variance, not file cost**, and no per-file remedy can fix that — a split, a
+memoisation or an exemption each move one file out of a lottery that then selects another.
+
+So the relative-ceiling trigger is now **met on its own terms**: a file above the band with **no lossless
+reduction left** is no longer the binding question, because the binding question is that *any* file in the
+7-9s cluster can read 11-14s on a given run. **This is Bernardo's §9 design call** (OI-11's own framing), and
+it is raised rather than worked around: **no exemption was taken** — one was begun at T123 for a passing gate
+and correctly backed out (§8), and taking three now would be exempting the cluster rather than fixing the
+measurement. Candidate formulations for that call, none of them Code's to choose: a **relative** ceiling (a
+file's share of the run, so a slow runner scales every file together), a **best-of-N** reading on the one
+step whose purpose is a timing threshold, or a ceiling raised to sit above the measured variance band with
+the cluster's real costs re-profiled.
+
 *(Not counted by `verify.py debt` — no `NG-` prefix, not a suppression. `workflow_dispatch` on the full
 tier, also added at T110, is how a `slow`-targeted fix is CI-measured on its own branch; neither ruled tier
 — PR or `main` — changed.)*
