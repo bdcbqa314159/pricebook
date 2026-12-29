@@ -455,3 +455,96 @@ which also matches inside `first_psi` — producing `first_1.0`, a syntax error.
 **ERRORED, not killed** (pytest exit 2), which is exactly the clause T52 built it for: by return code
 alone that run is indistinguishable from a test failure, and a false *kill* hides a hole the way a false
 green does. The site was re-addressed with a precise fragment rather than counted.
+
+---
+
+## Rulings (Cowork, step 4 — 2026-12-28)
+
+**Passes (1)+(2) approved.** The scope earned its keep: F-14.2 is the exact domain-gap the scope named
+("the error grows with every settlement — a multi-settlement fixture is the non-degenerate one"), F-14.4
+is the fifth redundant-enforcement instance found where the scope said to hunt, and F-14.5 surfaced only
+because Code **re-enumerated the ψ sites instead of inheriting the recorded three** (the 0253 rule, and the
+F-13.10 by-path lesson, both vindicated). **Four oracle holes, zero shipped mispricings** — the method's
+standing invariant holds (every hole is a blind oracle or the instrument, no `src/` defect reached `main`),
+the sixth re-audit of that shape (#4/#5/#6/#7/#8, now #14). The L6 through-line held 5/5 zero single-killers,
+T43's scale-invariance trap is shut (the netted-leg ×2 rescale dies to 5), and `live_book.py` has exactly
+one arithmetic operation of its own — pass (2) confirms the shell selects, it does not compute.
+
+All five → **one remediation tranche** (the #5/#6/#7 precedent; test-only plus two behaviour-preserving
+src single-homes and the instrument fix). Verified at source before ruling, not ruled from the report.
+
+**F-14.1 (instrument, HOLE) — real.** `_refuse_unless_at_main` checks the branch NAME; a 5-commit-stale
+tree named `main` walks through the guard F-13.12 built to stop exactly that. Fix: assert the worktree
+HEAD **SHA** equals `origin/main`'s SHA (or the merge-base), independent of branch name and of detached
+state (the mirror edge — a correct detached tree at main's SHA must be *accepted*, since that is the only
+shape when the build tree holds `main`). Add the instrument's **own known-answer test** — a stale-tree-
+named-`main` is refused, a detached-at-main-SHA is accepted. **Third consecutive re-audit with a finding in
+its own instrument** (F-7.3, F-13.10/F-13.12, now F-14.1): the instrument is the least-oracled surface and
+keeps holing. Not a clause yet — but the "a fourth consolidates" trigger is set: **if an instrument-domain
+hole recurs a fourth time, it graduates to a §9 clause** (the instrument is swept and oracled as rigorously
+as `src/`, its guards carrying known-answer tests by default).
+
+**F-14.2 (oracle domain, HOLE) — real, and a NEW (13th) degenerate-fixture shape.** The R4.5 fixture
+settles once, before the first reported step, so realized cash is `730,000.00` at all three steps and a
+hard-coded `Money(730_000.0)` survived the whole L6 suite — the FVA-clean-mark compounding claim is prose.
+Fix: a fixture that settles **between two reported steps**, so realized cash rises step to step and the
+clean-mark-not-total base actually compounds (the exact claim the scope made and the fixture did not
+deliver). **§4 clause — the 13th shape (Cowork's section; lands with its fixture in the remediation, per
+the clause-and-enforcement-together principle):**
+
+> **And the degeneracy can live in a remembered ACCUMULATOR that takes ONE value across every step that
+> reads it — the first shape unique to L6's stateful surface.** Where a fixture's remembered state
+> (realized cash, an observed-fixing overlay, any accumulator the shell carries) is non-zero but *constant
+> across the steps that read it*, an oracle reading that state at each step cannot see a mutation replacing
+> the accumulation with its constant value. This is **not** the 0596 opening-state premise — that premise
+> was *satisfied* (the state was non-zero, 730k); non-zero is necessary and not sufficient. It is the
+> general refrain (the fixture must make the steps the oracle reads produce *different* numbers) specialised
+> to a stateful accumulator: **the accumulator must CHANGE across the reported steps**, which for realized
+> cash means a settlement *between* two reported steps, not only before the first. Thirteenth appearance,
+> and the first on L6's remembered state rather than a pure-function input. *(F-14.2, re-audit #14.)*
+
+**F-14.3 (boundary, HOLE at (a)) — real.** Two C10-family pay-boundary sites do not compose the
+`is_historical` atom, so the standing invariant-6 run is complete over **callers** but not over the
+**boundary comparison itself**: R4.2's `month <= to` flipped to `<` survived (no fixture carries a flow
+dated exactly at a step). Fix: **§6 single-home** — both sites compose the `is_historical` atom rather than
+hand-roll the comparison, so the boundary is tested in one place, plus a fixture with a fixing/flow dated
+**exactly at a step** (the straddle premise at the boundary). And a **scope sharpening for future re-audits**
+(a remediation note, not a clause): the proactive invariant-6 run enumerates the **boundary comparison
+sites** (`<`/`<=` against `valuation_date`/a step), not only the modules that carry a historical-flow
+*filter* — F-12.9's generated-vs-enumerated idea, applied to boundary sites.
+
+**F-14.4 (HOLE) — real, the FIFTH redundant-enforcement instance.** Verified at source: `max(swap_value(...),
+0.0)` is written at `hw_bermudan.py:293` (the extracted `ExerciseDecision`) and `:322` (the induction's
+`exercise_value` closure); dropping the floor from the decision copy survives — the verdict holds and the
+shell refuses a false decision, but `ExerciseDecision.exercise_value` (a public field) carries a negative
+value in states nothing reads. Not an equivalent mutant (outputs differ, so §4's bit-identity proof is
+unavailable). Fix: **§6 single-home** — the floored exercise value computed once, the induction reading the
+decision's value (which also tightens the R4.3 bit-identical extraction against the diverged-duplicate shape
+the extraction was meant to avoid). The §4 redundant-enforcement clause graduated at R4.5 is **working** —
+it told the sweep where to hunt and a fifth instance fell out; five confirms the clause, changes nothing.
+
+**F-14.5 (HOLE) — real, a FOURTH ψ site; F-1.2's original τ=1 cause still live.** Verified: `yoy_par_rate`'s
+annuity (`yoy.py:152`) composes `psi * nominal.df(pay)`; dropping `ψ` survives because every fixture
+reaching it has `τ = 1` exactly and the oracle around it **telescopes** (its own docstring says so — a par
+reprice composes the same leg/annuity the pricer does). #1/#4/#13 each recorded **three** ψ sites; there are
+**four**. Fix: a **non-unit-ψ fixture that reaches the par rate** + a **non-telescoping absolute** annuity
+oracle (the annuity transcribed pointwise as `Σ ψ_i P_n(pay_i)` against an independent reference, not via
+the leg). And — the structural fix — the single-killer / ψ-site table records **all four sites by path,
+instrument-emitted** (the F-13.10 remediation, which this vindicates: a count carried as the label "three"
+is exactly what under-counted; re-enumeration by path is the only thing that surfaced the fourth).
+
+**Process `Ask` — re-audit-artifact landing: RULED branch + draft PR, matching #10/#12.** #13's
+direct-to-`main` was the drift, and Code is right that a silent charter let the shortcut become the
+precedent it then followed. §9's *review before merge* and §10's draft-PR mechanism both apply: a re-audit's
+findings, rulings, src single-homes (F-14.3/F-14.4) and charter edit (the 13th shape) are exactly the
+substantive artifacts review exists for. **#146 is correct — keep it.** This is a §9 practice and §9 is
+Bernardo's, so the *operational* ruling (land via #146) is mine and unblocks Code now; the **one-line §9
+clause** that would stop the drift for good ("a re-audit's artifacts land via a branch + draft PR, reviewed
+before merge, like a tranche") is **Bernardo's to ratify** — flagged, not self-committed.
+
+**Remediation tranche deliverables:** F-14.1 (instrument SHA check + its known-answer test), F-14.2
+(between-steps settlement fixture + the 13th-shape §4 clause, landing together), F-14.3 (single-home the
+boundary atom + an at-boundary fixture), F-14.4 (single-home the floored exercise value), F-14.5 (non-unit-ψ
+par-rate fixture + absolute annuity oracle + the four-site by-path table), and the owed **STATUS 1.0
+scorecard refresh** (R4 built; R5 the last open column). All test/tooling + two behaviour-preserving src
+single-homes; no shipped mispricing to correct. Re-audit #14 logs complete when it lands.
