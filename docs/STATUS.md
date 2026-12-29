@@ -13,7 +13,7 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3846** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
+- **Verification:** **3857** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **13** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
@@ -157,6 +157,11 @@ So the 1.0 "risk a position" line is demonstrated **end to end for two asset cla
 carried all the way through price → greeks → scenario/P&L. What remains on that line is **coverage**, not
 machinery — the per-class greeks beyond equity and FX are product-pulls, not a missing framework.
 
+And since R4 closed, the line extends past an instant: a position can now be **remembered, valued and
+risked over its life** — advanced through settlements, a fixing and an early exercise, with the mark and
+the netting-set CVA/FVA taken at each step on the book *as it then stands*. **R5 (time-series / VaR) is the
+last structural column**, and opening it is itself a §4 ruling — the statistical-oracle tier.
+
 ## The representation layer — the known gap (why it can feel like a catalog)
 At the pricer level this is a genuine library: one dispatch spine, one `price` contract, a shared,
 actively-de-duplicated foundation. **Above the pricers, the representation layer §0 promised was deferred:**
@@ -190,7 +195,8 @@ presentation break (README + bibliography + Pages) slots before R3.
 ## The 1.0 scorecard (proposed finish line — purpose, not module count)
 - [x] **Represent** a position (trade / portfolio / pricing request) — R1, 4 of 4; FX proved it currency-general
 - [x] **Value** a position against any provider's market data (mark-to-market) — R1.4 `MtMReport`, across all asset classes
-- [x] **Risk** a position — the machinery: greeks (R2), scenario/stress **and** P&L attribution (R3), all built and proven
+- [x] **Risk** a position at an instant — the machinery: greeks (R2), scenario/stress **and** P&L attribution (R3), all built and proven
+- [x] **Risk a position OVER ITS LIFE** — R4, 5 of 5: settlement, a remembered fixing, early exercise, netting-set CVA/FVA, and a live book marked and risked at every step. The stateful layer (L6) takes every computed quantity as an input and contributes only remembered state (§2's through-line); the capstone composes the whole sequence
 - [x] **Provider-agnostic by design** (§0 — the library owns the representation; providers adapt into it)
 - [ ] **Desk-complete** (price + calibrate + greeks + risk) for the chosen asset classes — **the open work**: **equity and FX** are carried end-to-end (the generated table's greek column shows both); the remaining asset classes have pricing and calibration but not yet greeks, and those are product-pulls rather than a missing framework
 - [ ] Statistical-oracle tier ruled (needed for VaR backtesting / time-series) — §4 extension, open (R5)
