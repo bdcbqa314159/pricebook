@@ -44,6 +44,7 @@ import re
 import subprocess
 import time
 import sys
+from collections.abc import Callable, Sequence
 import pathlib
 from collections.abc import Iterable
 from pathlib import Path
@@ -140,6 +141,57 @@ SLOW_EXEMPT = "# slow-test-exempt:"
 _SLOW_REPORT_N = 10
 
 
+def confirmed_over(readings: Sequence[float], ceiling: float) -> bool:
+    """Is this file **really** over the ceiling? The better of its readings decides.
+
+    **Why a second reading, and why NOT the relative ceiling OI-11 proposed** (Bernardo's §9 call,
+    taken on four full-tier measurements rather than on the hypothesis). The gate was flapping on
+    Windows, and the natural theory was a run-wide slowdown — normalise each file by its share of the
+    run and a slow runner scales everything together. The data refuted it:
+
+        per-run median of the top-10:   6.80 / 7.15 / 7.75 / 7.10s   -> spread 1.14x
+        most files, run to run:         1.08x - 1.24x
+        hw_bermudan:                    8.1 / 9.4 / 8.3 / 13.8       -> 1.70x its own baseline
+        bivariate_normal:               <6.2 ... 11.0 (0.55s locally, 105 tests, no numerical work)
+
+    The runner is **not** uniformly slow — the baseline cluster barely moves. **One file stalls,
+    transiently and independently**, so the median holds still while the stalling file's ratio spikes
+    with its absolute time (1.38 / 1.45 / 1.42 / 1.94). A relative ceiling would have to sit above
+    1.94x median — looser than the absolute 10s — to pass the worst run, and would then catch nothing.
+
+    So the remedy matches the measured failure mode rather than the guessed one: a breach is
+    **confirmed**, not assumed. A transient stall vanishes on the second reading; a genuinely slow file
+    — the 60-70x regression this gate exists for — is slow on every reading. It is not a weakening:
+    the threshold is unchanged and only *confidence in the measurement* improves. And it is free on a
+    green run, because only a file that breached is re-timed.
+
+    Pure, and named, so the policy is testable without running the suite (§4: extract the step an
+    oracle needs to reach). `min` rather than "the last reading" because which sample stalled is not
+    knowable — a policy reading only the second would be a different and worse gate.
+    """
+    if not readings:
+        raise ValueError(
+            "a verdict needs at least one reading: an empty set would report `False` — "
+            "indistinguishable from 'under the ceiling', which is a verdict, and the wrong one"
+        )
+    return min(readings) > ceiling
+
+
+def readings_for(time_once: Callable[[], float], ceiling: float) -> list[float]:
+    """Time a file once; re-time it **only** if the first reading breaches.
+
+    The wiring beside `confirmed_over`'s policy, named for the same reason: so a test can assert the
+    two claims the change rests on without running the suite — that a breach really is re-timed, and
+    that a passing file is timed **exactly once**, which is what makes the fix free on a green run.
+    Taking the timer as an argument is what makes that deterministic; a test that measured real
+    seconds would be asserting the clock.
+    """
+    first = time_once()
+    if first <= ceiling:
+        return [first]
+    return [first, time_once()]
+
+
 def slow_tests() -> list[str]:
     """FAIL any test file over `SLOW_TEST_CEILING_S`. The floor rule's TIME analogue: the other
     faces bound what a check examined, this one bounds what it costs to examine it. Twice a
@@ -150,16 +202,31 @@ def slow_tests() -> list[str]:
     for f in sorted(TESTS.rglob("test_*.py")):
         if SLOW_EXEMPT in f.read_text(encoding="utf-8"):
             continue
-        t0 = time.time()
-        subprocess.call(
-            [sys.executable, "-m", "pytest", str(f), "-q", "--no-header"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        elapsed = time.time() - t0
-        timings.append((elapsed, f))
-        if elapsed > SLOW_TEST_CEILING_S:
+        def time_once(path: Path = f) -> float:
+            t0 = time.time()
+            subprocess.call(
+                [sys.executable, "-m", "pytest", str(path), "-q", "--no-header"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            return time.time() - t0
+
+        # **Confirm a breach — a transient per-file stall is the measured failure mode.** Only a
+        # breaching file is re-timed, so a green run costs nothing extra. See `confirmed_over`.
+        readings = readings_for(time_once, SLOW_TEST_CEILING_S)
+        if len(readings) > 1:
+            print(
+                f"  re-timed {f.name}: {readings[0]:.1f}s then {readings[1]:.1f}s "
+                f"(a breach is confirmed by the better reading, never by one sample)"
+            )
+
+        # The *reported* time is the better reading too, so the margin report and the verdict cannot
+        # disagree -- a file shown at 13.8s but passing would read as the gate failing to fire.
+        timings.append((min(readings), f))
+
+        if confirmed_over(readings, SLOW_TEST_CEILING_S):
             out.append(
-                f"{f} took {elapsed:.1f}s > {SLOW_TEST_CEILING_S}s "
+                f"{f} took {min(readings):.1f}s > {SLOW_TEST_CEILING_S}s "
+                f"on {len(readings)} reading(s) "
                 f"(vectorise it, or mark it `{SLOW_EXEMPT} <reason>` and ledger the exemption)"
             )
 
@@ -386,7 +453,7 @@ STOCK = ROOT / "_stock"
 #: while the other 1,708 tests in the layer cost twelve seconds between them.
 HEAVY_TESTS = ("tests/L4/test_timer_option.py",)
 
-TEST_FLOOR = 3857
+TEST_FLOOR = 3867
 
 #: The commands `verify.py` actually implements, so §9 and `ci.yml` cannot agree on a typo.
 _KNOWN_GATES = frozenset({"acyclic", "layers", "fields", "debt", "provenance",

@@ -28,15 +28,9 @@ file is re-timed.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-from verify import SLOW_TEST_CEILING_S, confirmed_over  # noqa: E402
+from verify import SLOW_TEST_CEILING_S, confirmed_over, readings_for
 
 
 class TestABreachIsConfirmedByASecondReading:
@@ -81,3 +75,61 @@ class TestABreachIsConfirmedByASecondReading:
         that does not sit exactly on the line (tranche 24's 41% lesson, one layer down)."""
         assert confirmed_over([SLOW_TEST_CEILING_S], SLOW_TEST_CEILING_S) is False
         assert confirmed_over([SLOW_TEST_CEILING_S + 0.1], SLOW_TEST_CEILING_S) is True
+
+
+class TestOnlyABreachingFileIsReTimed:
+    """The wiring beside the policy — and the two claims the change actually rests on.
+
+    `confirmed_over` above decides a verdict from readings; this decides *how many readings are
+    taken*, which is where both the fix and its cost live. Asserting the policy alone would have left
+    the wiring untested: a version that never re-timed would satisfy every test in the class above,
+    because those feed it the readings directly. That is the §4 domain question asked of my own oracle
+    set, one step to the side (F-5.3's satisfied-clause shape).
+
+    The timer is injected, so these are deterministic rather than measurements of the clock.
+    """
+
+    class _Timer:
+        """A timer that records what it was asked for — a class rather than a function with an
+        attribute bolted on, which would need a `type: ignore` and §7 forbids silencing the cause."""
+
+        def __init__(self, *values: float) -> None:
+            self.values = values
+            self.calls: list[float] = []
+
+        def __call__(self) -> float:
+            self.calls.append(self.values[len(self.calls)])
+            return self.calls[-1]
+
+    def test_a_file_UNDER_the_ceiling_is_timed_EXACTLY_ONCE(self) -> None:
+        """The no-cost-on-a-green-run claim, which is why this is not a tax on every file."""
+        timer = self._Timer(4.0, 99.0)
+        assert readings_for(timer, SLOW_TEST_CEILING_S) == [4.0]
+        assert len(timer.calls) == 1, "a passing file must not pay for a second reading"
+
+    def test_a_file_OVER_the_ceiling_is_timed_TWICE(self) -> None:
+        timer = self._Timer(13.8, 8.3)
+        assert readings_for(timer, SLOW_TEST_CEILING_S) == [13.8, 8.3]
+        assert len(timer.calls) == 2
+
+    def test_a_file_EXACTLY_at_the_ceiling_is_NOT_re_timed(self) -> None:
+        """The boundary again, on the retry decision rather than the verdict — the two use the same
+        comparison and could drift apart, which is the redundant-enforcement shape (§4) if they were
+        written twice. They are not: this is `<=` and the verdict is `>`, one expression each."""
+        timer = self._Timer(SLOW_TEST_CEILING_S, 1.0)
+        assert readings_for(timer, SLOW_TEST_CEILING_S) == [SLOW_TEST_CEILING_S]
+        assert len(timer.calls) == 1
+
+    def test_the_two_halves_COMPOSE_to_the_behaviour_the_gate_needs(self) -> None:
+        """The end-to-end claim, stated once: a transient stall passes, a genuine regression fails,
+        and a fast file costs one reading."""
+        stall = self._Timer(13.8, 8.3)
+        assert confirmed_over(readings_for(stall, SLOW_TEST_CEILING_S), SLOW_TEST_CEILING_S) is False
+
+        regression = self._Timer(42.0, 41.5)
+        assert confirmed_over(
+            readings_for(regression, SLOW_TEST_CEILING_S), SLOW_TEST_CEILING_S
+        ) is True
+
+        fast = self._Timer(2.0)
+        assert confirmed_over(readings_for(fast, SLOW_TEST_CEILING_S), SLOW_TEST_CEILING_S) is False
