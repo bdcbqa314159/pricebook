@@ -6,6 +6,50 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.124.1] — 2026-12-29
+
+### T124 · the mutation-sweep tests split along their real subject seam (OI-11, lossless-first)
+
+Test/tooling only — no `src/` change, no new oracle, no behaviour change.
+
+`tests/tooling/test_mutation_sweep.py` is the **second** file to reach the Windows `slow` boundary, reading
+**9.4 / 10.4 / 10.5 / 11.9s** across near-identical content — flapping across the 10s ceiling, which is the
+bunching OI-11 has watched since T110. OI-11's order is lossless-reduction-first, and one **remained**: a
+split along a real subject seam. So the relative ceiling stays **un-triggered** (ruled by Cowork 0619), and
+this is the §9 lossless remedy applied on OI-11's *predictive* band (act above ~78%) rather than after a red.
+
+`tests/tooling/test_mutation_sweep_guard.py` now holds the **environment / review-guard** tests — the
+worktree-HEAD-vs-`main` refusal (F-13.12's rule and F-14.1's fix: the stale clone refused, the
+detached-at-main-SHA accepted, and both the with- and without-a-`main`-reference environments) — which is
+also the half that costs the seconds, since those fixtures build real git repositories. The mutation-scoring
+tests stay put: verdicts, the verified baseline, per-mutant bytecode invalidation, `generated == enumerated`,
+identical-lines-are-two-sites. The instrument's own modules already draw this seam (`_counting`, `_signals`).
+
+**One test did not move, deliberately.** `test_an_ORDINARY_sweep_on_the_same_tree_is_UNAFFECTED` asserts that
+an ordinary sweep still *scores* — a scoring claim — and it reads the module-scoped four-verdict sweep.
+Moving it would have meant a second real sweep, adding cost in the tranche whose purpose is to remove it; it
+is now its own small class beside the scoring tests, with the reason recorded there.
+
+**Lossless, by count:** 22 tests before → **17 + 5** after, the suite total unchanged at 3857. The floor gate
+is what guarantees it, and it enumerates every test directory (T26b), so the new file is discovered.
+
+### Context — the exemption that was NOT taken
+
+A `slow-test-exempt` for this file was begun during T123 and **backed out**: the premise was a failing
+`verify` on `main` at `15ef7d9` (a docs-only merge) read as a standing red, when the newer run at `2dbb002`
+reads 9.4s and passes. An exemption for a gate that passes is debt buying nothing (§8). Nothing of it reached
+`main`; the record is in `OPEN.md` under OI-11 and in the thread at 0618.
+
+### Changed
+
+- `tests/tooling/test_mutation_sweep_guard.py` — new; the review-guard / git-state half.
+- `docs/audit/reaudit_14_findings.md`, `docs/audit_log.md`, `OPEN.md` — Cowork's step-4 close of re-audit
+  #14: **F-14.3(b) withdrawn** (the capstone site compares simulation *times*, not dates, so the date-typed
+  atom cannot compose there; covered at 17 killers, no hole, and no float-time sibling atom — §6, one
+  consumer), the two re-measured R4.5 thresholds **affirmed** as fixture-driven rather than oracle-trimming,
+  and OI-11 revised with the four readings.
+- The re-audits badge reads **14**.
+
 ## [0.124.0] — 2026-12-29
 
 ### T123 · re-audit #14's remediation — four oracle holes closed, and two of them were in things built to prevent exactly that
