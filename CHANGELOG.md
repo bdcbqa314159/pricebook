@@ -6,6 +6,48 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.125.1] — 2026-12-30
+
+### T126 · `main` went red: a wrong fixture path from T124's split, which T125's fix unmasked
+
+Test-only fix. `main` at `018a1cc` failed the full tier, reproduced deterministically on its own tree —
+this one is real, not a stale read of an older run.
+
+**The defect.** When T124 carved the review-guard tests into their own file, `CHECK` — the subject's check
+suite, which `sweep` resolves **relative to `root`** — was copied as `tests/tooling/fixtures/test_subject.py`.
+Wrong in both respects at once: repo-relative where it must be root-relative (resolving under
+`tests/tooling/tests/tooling/…`), and a filename that has never existed (`check_subject.py` is the fixture).
+Every sweep in that file therefore collected nothing and returned pytest **exit 4**, which the instrument
+correctly refuses as *no verdict* rather than scoring it.
+
+**Why it reached `main`, and why T125 is what exposed it.** `_refuse_unless_at_main` raises **before** the
+baseline runs, so on any feature branch the refusal fired first and the broken `CHECK` was never reached.
+Until T125 that guard compared the branch **name**, and CI checks a `main` push out *detached* — name
+`HEAD`, not `main` — so it refused there too and the bug stayed hidden on `main` as well. T125 moved the
+guard to comparing **commits**, which correctly **accepts** a detached tree at main's SHA — exactly the
+clause T125 added — and the sweep finally ran. The fix working is what surfaced the defect underneath it.
+
+**The real gap is a domain gap, not a typo.** Both refusal tests read a refusal's *message*, so both must
+skip when the tree **is** at main — leaving the file with **no test exercising a sweep at main**, which is
+the one place the guard accepts and the sweep actually runs. §4's "an oracle must contain the failure in its
+domain", on the file whose own subject is a guard. And both tests asked their premise by branch **name**,
+which T125 made irrelevant: two copies of one check, agreeing on the wrong answer, falling silent together —
+the §4 redundant-enforcement shape, in the tests rather than the code.
+
+### Fixed
+
+- `CHECK` resolves relative to the sweep root.
+- **An always-on invariant that would have caught it when it was typed**: `CHECK` must resolve to a file
+  under `TOOLING`, asserted on every branch. A path only looks wrong against the thing that resolves it.
+- **An at-main sweep test**: where the guard accepts, the sweep must produce a real verdict (applied 1,
+  killed 1, nothing errored). Skipped off `main` for the inverse reason its siblings skip on it — between
+  them both branches of `_refuse_unless_at_main` are exercised against the real tree, whichever tree it is.
+- Both tests' premise is now **single-homed** in `_tree_is_at_main()` and asked the way the guard asks it
+  (commit, not name) — writing it twice is what let the first version go quietly wrong.
+
+Both new tests **fail on the original value and pass on the fix**, verified by restoring the broken `CHECK`.
+Floor 3867 → 3869.
+
 ## [0.125.0] — 2026-12-29
 
 ### T125 · the `slow` gate confirms a breach — and the relative ceiling was DECLINED on the measurement

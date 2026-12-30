@@ -23,7 +23,38 @@ from mutation_sweep import Mutation, Verdict, _refuse_unless_at_main, sweep
 #: constructed fixture — the condition F-13.12 was actually found in.
 TOOLING = Path(__file__).resolve().parent
 SUBJECT = TOOLING / "fixtures" / "subject.py"
-CHECK = ["tests/tooling/fixtures/test_subject.py"]
+#: The subject's own check suite, **relative to `root`** — the sweep runs pytest with `cwd=root`, so a
+#: repo-relative path would resolve under `tests/tooling/tests/tooling/…` and collect nothing. Copied
+#: wrongly when this file was split out at T124 (as `tests/tooling/fixtures/test_subject.py`: wrong base
+#: *and* wrong filename), which turned every sweep here into an exit-4 "no tests ran" — see the class
+#: below for why that stayed invisible until `main`.
+CHECK = ("fixtures/check_subject.py",)
+
+
+
+def _tree_is_at_main() -> bool:
+    """Is this working tree at `main`'s commit? The premise both refusal tests rest on.
+
+    **One home, deliberately.** Both tests below need *"this tree is not at main"*, and writing the
+    check twice is the §4 redundant-enforcement shape — which is not hypothetical here: the first
+    version asked it twice, both times by **branch NAME**, and T125 made the name irrelevant when the
+    guard moved to comparing commits. Both copies then agreed on the wrong answer and both fell silent
+    on `main` at once.
+
+    Asked the way the guard asks it: HEAD's commit against `origin/main`'s, falling back to a local
+    `main`. A tree with no `main` reference at all is not at main.
+    """
+    import subprocess
+
+    def rev(ref: str) -> str | None:
+        done = subprocess.run(
+            ["git", "rev-parse", ref], cwd=TOOLING, capture_output=True, text=True
+        )
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    head = rev("HEAD")
+    target = rev("origin/main") or rev("main")
+    return head is not None and head == target
 
 
 def _line_of(fragment: str) -> int:
@@ -54,14 +85,8 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
     def test_a_review_sweep_REFUSES_a_tree_that_is_not_at_main(self) -> None:
         """`TOOLING` lives in the working repo, which during a tranche is on a feature branch — so
         this is the real condition the stale worktree hid, not a simulated one."""
-        import subprocess
-
-        branch = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=TOOLING, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        if branch == "main":
-            pytest.skip("this repo is on main; the refusal is exercised on a tranche branch")
+        if _tree_is_at_main():
+            pytest.skip("this tree IS at main, so the guard accepts it — by design since T125")
 
         with pytest.raises(ValueError, match="main"):
             sweep(
@@ -74,16 +99,15 @@ class TestAREVIEWSweepMustRunAgainstMAIN:
     def test_the_refusal_names_WHAT_IT_FOUND_not_merely_that_it_refused(self) -> None:
         """§4's refusal-oracle clause: a reviewer handed "not at main" needs to know *which* commit it
         was looking at, because the whole failure mode is believing a stale tree is a current one."""
-        import subprocess
-
-        branch = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=TOOLING, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        if branch == "main":
-            pytest.skip("this repo is on main; the refusal is exercised on a tranche branch")
-
         import subprocess as sp
+
+        # **The premise, asserted through the one shared helper.** This test reads the refusal's
+        # *message*, so it needs a tree that is not at main. Asked by branch NAME it was silently wrong
+        # from T125 onward — on CI's detached checkout of a `main` push the tree *is* at main, the guard
+        # correctly accepts, no refusal is raised, and the body fell through into a real sweep, where
+        # T124's wrong `CHECK` produced an exit-4 "no tests ran". That is how `main` went red.
+        if _tree_is_at_main():
+            pytest.skip("this tree IS at main, so the guard accepts it — by design since T125")
 
         head = sp.run(
             ["git", "rev-parse", "HEAD"], cwd=TOOLING, capture_output=True, text=True, check=True
@@ -256,3 +280,53 @@ class TestTheReviewGuardChecksTheCOMMITNotTheBRANCHNAME:
 
         with pytest.raises(ValueError, match="main"):
             _refuse_unless_at_main(repo)
+
+
+class TestTheSweepPathItselfWorksATMain:
+    """The gap that let T124's wrong `CHECK` reach `main` — and it is a domain gap, not a typo.
+
+    Both refusal tests above read a refusal's *message*, so both must skip when the tree **is** at
+    `main` — the guard accepts there, by design since T125. That left this file with **no test
+    exercising a sweep at main**, which is the one place the guard accepts and the sweep actually runs.
+    So a `CHECK` pointing at a non-existent path was invisible on every feature branch (the refusal
+    fired first) and surfaced only on `main`, where it turned every sweep into an exit-4 "no tests
+    ran". §4's "an oracle must contain the failure in its domain", on the file whose own subject is a
+    guard.
+
+    Two tests, deliberately: a cheap always-on invariant that would have caught the copy error the
+    moment it was written, and the end-to-end one that proves the accepted path really scores.
+    """
+
+    def test_the_CHECK_suite_EXISTS_relative_to_THE_SWEEP_ROOT(self) -> None:
+        """Always runs, on any branch — the assertion whose absence cost a red `main`.
+
+        `sweep` runs pytest with `cwd=root`, so `CHECK` is resolved against `TOOLING`, not the repo.
+        The broken value (`tests/tooling/fixtures/test_subject.py`) was wrong in both respects at once —
+        repo-relative base *and* a filename that never existed — and neither was visible from reading
+        it, because a path only looks wrong against the thing that resolves it.
+        """
+        for relative in CHECK:
+            assert (TOOLING / relative).is_file(), (
+                f"{relative!r} does not resolve under {TOOLING} — a sweep would collect nothing and "
+                "report exit 4, which the instrument refuses as 'no verdict' rather than a kill"
+            )
+
+    def test_a_review_sweep_AT_MAIN_is_accepted_and_actually_SCORES(self) -> None:
+        """The end-to-end half: where the guard accepts, the sweep must produce a real verdict.
+
+        Skipped off `main` for the inverse reason its siblings skip on it — there the guard refuses
+        before any scoring happens. Between them the two branches of `_refuse_unless_at_main` are both
+        exercised against the real tree, whichever tree it is.
+        """
+        if not _tree_is_at_main():
+            pytest.skip("off main the guard refuses first; the siblings above cover that branch")
+
+        result = sweep(
+            [_mutation(_line_of("return 2.0 * x + 1.0"), "2.0", "2.5", "guarded defect")],
+            tests=CHECK,
+            root=TOOLING,
+            verdict=Verdict(reviewing=True),
+        )
+        assert result.applied == 1, result.summary()
+        assert result.killed == 1, result.summary()
+        assert result.errored == (), result.summary()
