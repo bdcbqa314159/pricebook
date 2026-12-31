@@ -1,12 +1,18 @@
 # R5 — time-series / VaR · the statistical-oracle tier · the LAST structural column
 
-> **STATUS: PROPOSED at the R4 arc boundary (re-audit #14), pending Bernardo's assent.** The track pick
-> (repeat structural → R5) is the re-audit's (4) pass; **opening R5 is also a §4 ruling** — the
-> statistical-oracle tier `out_of_method` has held open since the XVA spine arc — and that extension is
-> **Bernardo's and Cowork's to rule jointly** (`out_of_method.md`: "building one is itself a ruling, not a
-> tranche … Bernardo's and Cowork's to rule, not a build's"; §1 is Bernardo's). So the §4 tier below is a
-> **proposal**: the committed `CLAUDE.md` §4 edit lands only after Bernardo assents, like a §1/§9/§10 edit.
-> Nothing here is built until then.
+> **STATUS: RATIFIED — Bernardo assented 2026-12-30 (T126).** The track pick (repeat structural → R5) is
+> the re-audit's (4) pass, and **opening R5 was also a §4 ruling** — the statistical-oracle tier
+> `out_of_method` had held open since the XVA spine arc, and that extension was Bernardo's and Cowork's to
+> rule jointly (`out_of_method.md`: "building one is itself a ruling, not a tranche"). It is now **§4's
+> statistical-oracle-tier clause in `CLAUDE.md`**, in Cowork's drafted wording, unchanged.
+>
+> **R5 is open and buildable.** Note what the ratification does and does not settle: the tier exists, three
+> named kinds sit *below* the existing four, and **R5.1 needs none of them** — parametric VaR/ES is a closed
+> form, so the first tranche is anchored the ordinary way and the tier is not exercised until a tranche
+> actually reaches for it. The **backtesting source question is deliberately still open** (no held text
+> covers Kupiec/Christoffersen; the likely answer is ruling the POF statistic foundation-level and derivable
+> — the binomial likelihood ratio — which is its own §4/§5 call). It bites at **R5.2**, not before, and
+> Bernardo deferred it rather than bundling it.
 
 ## What R5 is
 
@@ -64,7 +70,7 @@ convergence-based validation as a named oracle **only after** the reduction, the
 coverage test have each been exhausted — it is the fourth preference, below "trusted mark," never a
 substitute for a reduction that exists.
 
-### The proposed §4 clause (for Bernardo's assent — not yet committed to `CLAUDE.md`)
+### The §4 clause, as ratified and now in `CLAUDE.md` (drafted here; wording unchanged)
 
 > **A statistical/stochastic oracle is a named green only in a stated regime, and only below the existing
 > four.** Where a quantity is a quantile or expectation of a simulated distribution with no closed form,
