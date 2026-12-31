@@ -6,6 +6,60 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.126.0] — 2026-12-31
+
+### T127 · three ratifications — R5 opens, and §9 corrects a clause its own measurement refuted
+
+Charter only; no code, no test, no behaviour change. Three things Bernardo ratified together, each of which
+had been sitting open because §1 and §9 are his and neither Code nor Cowork may edit them.
+
+#### §4 gains the statistical-oracle tier — `out_of_method`'s longest-standing question, answered
+
+The tier has been held open since the XVA spine arc, where Crépey's neural-net XVA regressions were recorded
+as *candidates* for a §4 extension rather than debt: *"not repayable as-is — repaying it means a deliberate
+§4 extension."* R5 is where a tranche finally reaches for it, so opening it was the ruling §1 said it would
+be. Cowork's drafted wording goes in **unchanged**: three named oracle kinds **below** the existing four —
+reduction-with-rate, coverage-requirement, and a resolution-asserted twin-MC band over a step-wise-oracled
+procedure — each bound by the project's own hardest rules (regime stated, degradation measured, nothing
+anchored by a figure read off a plot).
+
+**It is an extension, not a loosening**, and the cheapest evidence for that is that **R5.1 needs none of
+it**: parametric VaR/ES is a closed form, so the first R5 number is anchored the ordinary way and the tier
+is not exercised until a tranche actually requires it. The **backtesting-source question stays open** by
+Bernardo's deliberate deferral — no held text covers Kupiec/Christoffersen, and whether the POF statistic
+earns a foundation-level derivation (it is the binomial likelihood ratio) is its own §4/§5 call that bites
+at R5.2, not before.
+
+`docs/arcs/R5_time_series_var.md` is promoted from PROPOSED to RATIFIED. **R5 is open and buildable.**
+
+#### §9's threshold clause — corrected, because T125's measurement refuted it
+
+§9 said a threshold question is one *"where a single noisy real reading is exactly right."* That was written
+when the only known failure mode was a uniformly slow runner, and T125 measured otherwise: a single reading
+gave **three false reds in five runs**, because the per-run median is stable (1.14×) while an individual
+file stalls independently — `hw_bermudan` at 8.1/9.4/8.3 then **13.8**, `bivariate_normal` at **11.0s
+against 0.55s locally**.
+
+The threshold-vs-effect-size *distinction* the clause draws survives untouched; what is corrected is the
+sufficiency claim. A breach is now **confirmed** by a second reading before it is a verdict, and the clause
+records why the **relative ceiling was declined** — normalising by a stable median leaves the stalling
+file's ratio spiking with its absolute time, so the ceiling would have had to sit above 1.94× median
+(≈13.8s), looser than the 10s it replaced. The enforcement shipped first (T125, merged), so the charter is
+catching up to a gate that already runs — the right order, per its own clause-and-enforcement rule.
+
+#### §9 gains the re-audit-landing clause — the silence is what caused the drift
+
+Re-audits #10 and #12 landed via PRs; **#13 went direct to `main`**; nothing said which was law. At #14 Code
+followed the looser precedent by reflex, checked, found the inconsistency, and reset `main` — but the reflex
+is the point. A re-audit's artifacts now land like a tranche: a branch and a draft PR, reviewed before merge,
+because its findings, rulings and charter edits are exactly what review exists for.
+
+### Changed
+
+- `CLAUDE.md` — §4's statistical-oracle tier; §9's corrected threshold clause; §9's re-audit-landing clause.
+- `docs/arcs/R5_time_series_var.md` — PROPOSED → RATIFIED, with what the assent does *not* settle named
+  explicitly (the backtesting source, deferred to R5.2).
+
 ## [0.125.1] — 2026-12-30
 
 ### T126 · `main` went red: a wrong fixture path from T124's split, which T125's fix unmasked
