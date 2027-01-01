@@ -13,7 +13,7 @@
 <!-- --8<-- [start:glance] -->
 ### Inventory — derived from the tree, regenerated and drift-gated
 
-- **Verification:** **3869** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **14** whole-tree re-audits
+- **Verification:** **3904** tests (floored in CI), **13** `verify.py` gates plus `ruff` and `pyright`, mutation-swept; **14** whole-tree re-audits
 - **Models:** 43
 - **Engines:** 52, dispatching **38** `(product, model)` pairs
 - **Products:** 27
@@ -84,7 +84,7 @@
 | `netted_exposure` | **yes** | the netting set: the EPE of the SUM, the set an input (R4.4) |
 | `live_book_report` | **yes** | the capstone: a book over its life, XVA marked at each step (R4.5) |
 
-**Unclassified risk modules (9):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`
+**Unclassified risk modules (10):** `analytic_greeks`, `attribution`, `book_greeks`, `book_risk`, `bumps`, `finite_difference`, `mc_greeks`, `scenario`, `scenario_report`, `value_at_risk`
 
 **Unclassified engines (4):** `equity_vanilla_mc`, `mtm`, `position`, `pricing_request` — reported rather than dropped, so the table cannot look complete when it is not.
 <!-- --8<-- [end:glance] -->
