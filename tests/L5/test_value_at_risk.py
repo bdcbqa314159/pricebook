@@ -160,3 +160,139 @@ class TestTheRequirementsAnyLossDistributionMustSatisfy:
             base = parametric_value_at_risk(0.004, 0.02, alpha)
             scaled = parametric_value_at_risk(0.008, 0.04, alpha)
             assert scaled == pytest.approx(2.0 * base, rel=1e-12, abs=0.0)
+
+
+# =============================================================================================
+# 3. The reduction — the SPINE, asserted as a RATE rather than a band.
+# =============================================================================================
+
+def _normal_pnl(mean: float, stdev: float, n: int, seed: int) -> tuple[float, ...]:
+    """`n` draws of a normal P&L — the sample the simulated measures read."""
+    rng = np.random.default_rng(seed)
+    return tuple(float(x) for x in rng.normal(mean, stdev, n))
+
+
+def _student_t_pnl(mean: float, scale: float, dof: float, n: int, seed: int) -> tuple[float, ...]:
+    """A **heavy-tailed** P&L at matched variance — the companion's sample.
+
+    The scale is chosen so the *variance* matches the Gaussian comparison (`t_ν` has variance
+    `ν/(ν−2)`), because the companion must differ in the **tail** and not merely in the spread: if the
+    heavy-tailed draw were simply wider, a larger VaR would prove nothing about tail shape.
+    """
+    rng = np.random.default_rng(seed)
+    raw = rng.standard_t(dof, n)
+    normalised = raw / math.sqrt(dof / (dof - 2.0))
+    return tuple(float(mean + scale * x) for x in normalised)
+
+
+class TestTheSimulatedMeasuresREDUCEToTheParametricOnes:
+    """Oracle 1 — the spine, and the one claim that does not telescope.
+
+    Drawn from the very normal the parametric form assumes, the simulated VaR and ES must converge to
+    the closed form. Asserted as a **rate** (the T25 detector) rather than a fixed band: a band wide
+    enough for small `N` absorbs a real defect, which is the §4 banded-resolution trap.
+
+    The rate is the tree's **existing** Monte-Carlo standard error — `O(1/√N)` — and deliberately not a
+    new result from an unheld source. Cowork corrected its own arc plan on exactly this point at spec
+    time: citing `PAGES-2018` here would be reference-by-inference (§7), since nothing from it is
+    transcribed.
+    """
+
+    #: Path counts a decade apart, so a rate is measurable rather than inferred from two adjacent points.
+    COUNTS = (2_000, 20_000, 200_000)
+
+    def test_the_simulated_VAR_converges_to_the_parametric_one_AT_THE_MC_RATE(self) -> None:
+        mean, stdev, alpha = 0.004, 0.02, 0.95
+        target = parametric_value_at_risk(mean, stdev, alpha)
+
+        errors = []
+        for i, n in enumerate(self.COUNTS):
+            sample = _normal_pnl(mean, stdev, n, seed=5_100 + i)
+            estimate = simulated_value_at_risk(sample, alpha)
+            errors.append(abs(estimate.mean - target))
+
+        # a decade more paths should buy ~√10 ≈ 3.16x accuracy; asserted with margin, because a single
+        # seed's error is itself noisy -- the claim is the ORDER, not the constant
+        for coarse, fine in zip(errors, errors[1:]):
+            assert fine < coarse, errors
+        assert errors[0] / errors[-1] > 5.0, errors
+
+    def test_the_simulated_ES_converges_to_the_parametric_one_AT_THE_MC_RATE(self) -> None:
+        """The same for the tail mean, which converges more slowly because it averages the few
+        observations beyond the quantile — so the premise that it converges at all is worth its own
+        assertion rather than being assumed from VaR's."""
+        mean, stdev, alpha = 0.004, 0.02, 0.95
+        target = parametric_expected_shortfall(mean, stdev, alpha)
+
+        errors = []
+        for i, n in enumerate(self.COUNTS):
+            sample = _normal_pnl(mean, stdev, n, seed=5_200 + i)
+            errors.append(abs(simulated_expected_shortfall(sample, alpha).mean - target))
+
+        assert errors[-1] < errors[0], errors
+        assert errors[0] / errors[-1] > 3.0, errors
+
+    def test_the_simulated_estimate_CARRIES_ITS_ERROR_and_the_error_SHRINKS(self) -> None:
+        """§3.7 at a quantile: an estimate is `100 ± 0.3`, not `100`. The reduction's rate is read
+        against this, not against a guessed band — so the SE must be present, positive, and falling."""
+        mean, stdev, alpha = 0.004, 0.02, 0.95
+        ses = []
+        for i, n in enumerate(self.COUNTS):
+            estimate = simulated_value_at_risk(_normal_pnl(mean, stdev, n, seed=5_300 + i), alpha)
+            assert estimate.n_samples == n
+            assert estimate.standard_error > 0.0
+            ses.append(estimate.standard_error)
+        assert ses == sorted(ses, reverse=True), ses
+        # and the target sits inside a few SE of the estimate at the largest count -- the SE is a real
+        # band, not a decorative field
+        big = simulated_value_at_risk(_normal_pnl(mean, stdev, 200_000, seed=5_400), alpha)
+        target = parametric_value_at_risk(mean, stdev, alpha)
+        assert abs(big.mean - target) < 4.0 * big.standard_error
+
+
+class TestTheHeavyTailedCompanion:
+    """Oracle 2 — **mandatory**, because the reduction above is exact in precisely the respect that
+    matters and therefore blind to it.
+
+    The Gaussian limit kills the **tail fatness**, so a companion must be non-degenerate in exactly
+    that (§4's T39 rule: ask what the reduction zeroes, and make the companion exercise it). Without
+    this, an implementation that ignored the tail entirely — or simply returned the parametric value —
+    would satisfy every assertion above.
+
+    The sample is Student-t at **matched variance**, so the difference it detects is tail *shape* and
+    not spread. The direction is stated as the obligation; the magnitude is measured and reported.
+    """
+
+    def test_a_FAT_TAIL_pushes_VaR_and_ES_ABOVE_the_Gaussian_form_at_matched_variance(self) -> None:
+        mean, stdev, alpha, dof = 0.004, 0.02, 0.99, 3.0
+        sample = _student_t_pnl(mean, stdev, dof, 400_000, seed=5_500)
+
+        gaussian_var = parametric_value_at_risk(mean, stdev, alpha)
+        gaussian_es = parametric_expected_shortfall(mean, stdev, alpha)
+        heavy_var = simulated_value_at_risk(sample, alpha).mean
+        heavy_es = simulated_expected_shortfall(sample, alpha).mean
+
+        assert heavy_var > gaussian_var, (heavy_var, gaussian_var)
+        assert heavy_es > gaussian_es, (heavy_es, gaussian_es)
+
+    def test_the_ES_to_VaR_GAP_widens_under_a_fat_tail_which_is_the_sharper_signal(self) -> None:
+        """The gap, not the level, is what tail fatness actually changes — and it discriminates where
+        a level comparison is weaker, because a fat-tailed sample can be made to match any single
+        quantile while the mass *beyond* it still differs. The premise is matched variance, asserted
+        below so the comparison is about shape."""
+        mean, stdev, alpha, dof = 0.004, 0.02, 0.99, 3.0
+        sample = _student_t_pnl(mean, stdev, dof, 400_000, seed=5_600)
+
+        gaussian_gap = (
+            parametric_expected_shortfall(mean, stdev, alpha)
+            - parametric_value_at_risk(mean, stdev, alpha)
+        )
+        heavy_gap = (
+            simulated_expected_shortfall(sample, alpha).mean
+            - simulated_value_at_risk(sample, alpha).mean
+        )
+        assert heavy_gap > 1.5 * gaussian_gap, (heavy_gap, gaussian_gap)
+
+        # the premise: the sample's VARIANCE matches, so the difference is the tail's shape
+        realised = float(np.std(np.array(sample), ddof=1))
+        assert realised == pytest.approx(stdev, rel=0.05), realised
