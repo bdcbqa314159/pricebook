@@ -714,6 +714,24 @@ not an oracle. Ruled principles:
   op-order clause above did not stop it, because this is a different failure: not a false bit-identity
   claim, but a true one committed as the wrong kind of test.)*
 
+- **The STATISTICAL/STOCHASTIC-ORACLE TIER — the §4 extension `out_of_method` has held open since the XVA
+  arc, opened for R5 (ruled by Bernardo, 2026-12-30; drafted by Cowork, `docs/arcs/R5_time_series_var.md`).**
+  **A statistical/stochastic oracle is a named green only in a stated regime, and only below the existing
+  four.** Where a quantity is a quantile or expectation of a simulated distribution with no closed form,
+  cross-check, or requirement-identity, it may be anchored by (a) an **exact reduction** to a closed-form
+  risk number in a degenerate regime (Gaussian VaR/ES) with a **convergence rate** approaching it (the T25
+  detector) and a **companion** in the non-degenerate regime (T39); (b) a **coverage/backtest requirement**
+  with a known null distribution (Kupiec/Christoffersen — a requirement oracle, §4); and, only where neither
+  reaches, (c) a **twin-MC band with its resolution asserted** (T17) over a **step-wise-oracled procedure**
+  (T18), the regime stated and its degradation measured (T66/T67). The order of preference extends to:
+  closed form > cross-check > self-consistency > trusted mark > **reduction-with-rate > coverage-requirement
+  > resolution-asserted twin-MC band**. A number anchored by (c) alone carries its regime and its band
+  resolution in the suite, and the suite **states** what the band cannot resolve (the F-5.3 satisfied-clause
+  trap). Nothing is anchored by a convergence *figure* — the rate and the band are measured, never read off
+  a plot (§4 unchanged). It is an **extension, not a loosening**: three named kinds *below* the existing
+  four, each bound by the project's own hardest rules. **R5.1 needs none of it** (parametric VaR/ES is a
+  closed form), which is why opening the tier costs nothing until a tranche actually reaches for it.
+
 These principles bind **Cowork's review as much as Code's build**: a formula "verified term-by-term"
 against the same rendering the code used is not verified.
 
@@ -907,7 +925,18 @@ unconditionally only for the fraction.)*
   **A before/after EFFECT SIZE on CI is measured PAIRED and CONTROLLED — a historical baseline measures
   the calendar, not the change (ruled 0521).** The §9 "CI is the measurement, not a local re-time" rule
   above governs a **threshold** question (*does this file exceed the ceiling on the slowest runner?*),
-  where a single noisy real reading is exactly right. An **effect-size** question (*how much faster did
+  where a real reading is required and a **local** one will not do — **but a single reading is not
+  sufficient either: the noise is a per-file transient, so a threshold breach is CONFIRMED by a second
+  reading before it becomes a verdict.** This clause first said a single noisy real reading *was* exactly
+  right, which the measurement refuted: one reading gave **three false reds in five runs**, because the
+  per-run median is stable (1.14x) while an individual file stalls independently — `hw_bermudan` at
+  8.1/9.4/8.3 then **13.8**, `bivariate_normal` at **11.0s against 0.55s locally**. That is also why the
+  **relative ceiling was declined**: normalising by a stable median leaves the stalling file's ratio spiking
+  with its absolute time, so the ceiling would have had to sit above 1.94x median (~13.8s) — looser than the
+  10s it replaced — and would then catch nothing. The threshold is unchanged; only confidence in the
+  measurement improves, which is the opposite of trimming. *(T125, `verify.confirmed_over` /
+  `readings_for`; OI-11. Ruled by Bernardo, who had ruled the relative ceiling and accepted the substitute
+  on its refutation.)* An **effect-size** question (*how much faster did
   this make it?*) is different: CI's run-to-run spread *across* windows is ~1.8x (eight serial `tests`
   samples ranged 349–635s ubuntu) while two runs *within* one window agree to ~0.7%, so a before/after
   against a *previous* commit's number measures which day it ran, not the change — it reported T96 as
@@ -1103,6 +1132,12 @@ unconditionally only for the fraction.)*
   and on `refs/pull/<N>/head` under a squash. If it ever matters, it becomes law then, from a
   ruling — not from a doc describing an aspiration.
 - **Review before merge.** Nothing merges until the pre-merge pass is in.
+- **A re-audit's artifacts land like a tranche — a branch and a draft PR, reviewed before merge.** Its
+  findings, rulings and any charter edit are exactly the substantive artifacts review exists for, so the
+  §10 draft-PR mechanism applies to them as it does to a build. **The silence here is what caused the
+  drift:** #10 and #12 landed via PRs, **#13 went direct to `main`**, nothing said which was law, and the
+  next re-audit followed the looser precedent by reflex before checking. *(Ruled operationally by Cowork
+  0614 and in practice at #146/#147; the clause ratified by Bernardo, §9 being his.)*
 
 ---
 
