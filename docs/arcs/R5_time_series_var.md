@@ -110,7 +110,8 @@ rigour does not drop; it gains a disciplined floor for the one place closed form
 ## The tranche spine (order; ruled per-tranche at build — PROPOSED)
 
 - **R5.1 — the P&L distribution + parametric VaR/ES (the closed-form anchor first).** Build the parametric
-  Gaussian VaR and ES as closed forms (reusing `Φ⁻¹`, the ES positive-part functional), and the simulated
+  Gaussian VaR and ES as closed forms (reusing `Φ⁻¹` and `φ` — the ES is a **tail mean** `E[L|L≥VaR]`, not
+  the CVA `normal_positive_part` `E[(·)⁺]`, a different partial expectation; corrected at the T128 spec), and the simulated
   P&L distribution of a book over a horizon (reusing R3's shocked-snapshot reprice). Oracle: the simulated
   VaR **reduces to the parametric one in the Gaussian limit** with an O(1/√N) rate + a heavy-tailed
   companion. *This tranche needs NO §4 extension — it is the reduction-with-rate, existing gate.* It is also
@@ -135,7 +136,10 @@ rigour does not drop; it gains a disciplined floor for the one place closed form
 
 - **`PAGES-2018`** (`in-hand`) — *Numerical Probability*. SDE discretisation with weak/strong **rates**,
   MC estimators, variance reduction, quasi-MC — "convergence rates and error bounds, the native language of
-  the oracle gate." Flips to `worked-from` at R5.1 (the first citing tranche). The strongest oracle-fit of
+  the oracle gate." Flips to `worked-from` at the first tranche that genuinely **transcribes a result from
+  it** — **not R5.1** (corrected at the T128 spec): R5.1's convergence rate is the tree's existing MC
+  standard error, not a new PAGES theorem, so citing PAGES there would be reference-by-inference (§7).
+  Likely R5.3 (importance sampling). The strongest oracle-fit of
   the numerical-methods shelf.
 - **`KROESE-TAIMRE-2011`** (`in-hand`) — *Handbook of Monte Carlo Methods*. Ch 5 (process generation), ch 9
   (variance reduction — **importance sampling is new to the tree**, oracle-able by unbiasedness + ratio),
