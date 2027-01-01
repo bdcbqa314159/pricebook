@@ -29,13 +29,21 @@ the code rather than a printed line. Whether that counts as a foundation-level d
 Cowork's ruling (raised at 0630); if it rules "transcribe", only this paragraph changes, because no oracle
 depends on the answer.
 
+**On what is NOT cited, and why that sentence is not in the `source:` field.** The convergence rate
+asserted by this module's oracle is the tree's **existing** Monte-Carlo standard error, not a result
+transcribed from the numerical-probability text the R5 arc plan named — so citing that key here would be
+reference-by-inference, which §7 forbids, and Cowork corrected its own arc plan on the point at spec time.
+Saying so *inside* `source:` does not work: `verify.py references` reads that field as a **citation list**
+and counts any key appearing in it as cited, so a sentence explaining that a key is *not* used trips the
+gate (measured — it failed exactly that way while this module was being written). The field is machine-read
+and says what is used; the reasoning belongs here, in prose.
+
 Provenance:
   stock:  none
   source: none transcribed - the parametric closed forms are DERIVED from the definitions of the
-          quantile and the conditional tail mean (see the module note above; the held risk-measure text
-          was not reachable, and a recalled formula is not a transcription). `PAGES-2018` is deliberately
-          NOT cited: the convergence rate asserted here is the tree's existing Monte-Carlo standard error,
-          not a result transcribed from it, and citing it would be reference-by-inference (§7)
+          quantile and the conditional tail mean (see "On the anchoring" above; the held risk-measure
+          text was not reachable, and a recalled formula is not a transcription). No reference key is
+          cited here on purpose - see "On what is NOT cited" above, kept out of this field deliberately
   oracle: tests/L5/test_value_at_risk.py - the closed forms against QUADRATURE of the integrals they claim
           to evaluate (the ES tail mean; VaR against its own exceedance probability); the requirement set
           (ES > VaR strictly, monotone in alpha, the exact `sigma -> 0` collapse to `-mu`); an ABSOLUTE-level

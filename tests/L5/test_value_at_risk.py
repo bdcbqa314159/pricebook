@@ -314,3 +314,101 @@ class TestTheHeavyTailedCompanion:
         # the premise: the sample's VARIANCE matches, so the difference is the tail's shape
         realised = float(np.std(np.array(sample), ddof=1))
         assert realised == pytest.approx(stdev, rel=0.05), realised
+
+
+class TestTheQUANTILEINDEXIsExactOnASmallKnownSample:
+    """The off-by-one the statistical oracles **cannot** resolve — found by the sweep, closed here.
+
+    Shifting the index by one (`⌈αn⌉ − 1` → `⌈αn⌉`) **survived** every oracle above, and for a sound
+    reason rather than a thin one: at 2,000 draws it moves the answer between *adjacent order
+    statistics*, a difference of order `1/n` that sits far below the RMS band the rate oracles work in.
+    A band cannot resolve it at any path count worth running — which is §4's answer to exactly this
+    situation: *when a band cannot resolve a defect, the first question is whether that quantity needs a
+    band at all.* The empirical quantile of a **given** sample is not an estimate at all; it is a
+    selection, and a selection is checkable pointwise and exactly.
+
+    So the sample here is hand-built and tiny, the expected index is arithmetic, and the assertion is
+    equality against a named element. No paths, no band, no tolerance.
+    """
+
+    #: Twenty losses, strictly increasing and far apart, so **every index selects a different number**
+    #: — the premise that makes a one-place shift visible. (Equal spacing would still work; unequal
+    #: spacing additionally stops a shift being absorbed by a small gap.)
+    PNL = tuple(-float(k * k) for k in range(1, 21))     # losses 1, 4, 9, … 400
+
+    def test_the_VaR_is_the_EXACT_order_statistic_the_definition_names(self) -> None:
+        """`⌈αn⌉ − 1` on the ascending losses, asserted as an element, not a neighbourhood.
+
+        At `n = 20, α = 0.95`: `⌈19⌉ − 1 = 18`, the 19th smallest loss = `19² = 361`. A shift up picks
+        400 and a shift down picks 324 — both plainly wrong against a sample whose elements are 39 apart
+        there, where the same shift at 2,000 draws is invisible.
+        """
+        losses = sorted(-x for x in self.PNL)
+        assert losses[18] == 361.0 and losses[17] == 324.0 and losses[19] == 400.0
+
+        estimate = simulated_value_at_risk(self.PNL, 0.95)
+        assert estimate.mean == 361.0, estimate.mean
+        assert estimate.n_samples == 20
+
+    def test_the_index_tracks_ALPHA_across_several_levels(self) -> None:
+        """Several levels at once, so the relationship is pinned rather than one point of it — a single
+        `α` can be satisfied by an index formula that is wrong everywhere else."""
+        losses = sorted(-x for x in self.PNL)
+        for alpha, expected_index in ((0.50, 9), (0.75, 14), (0.90, 17), (0.95, 18)):
+            got = simulated_value_at_risk(self.PNL, alpha).mean
+            assert got == losses[expected_index], (alpha, got, losses[expected_index])
+
+    def test_the_TAIL_MEAN_averages_exactly_the_observations_beyond_it(self) -> None:
+        """The companion selection: which elements the tail mean covers, checked by arithmetic on the
+        same sample. At `α = 0.75`, `(1−α)·20 = 5` observations: `400, 361, 324, 289, 256`."""
+        expected = (400.0 + 361.0 + 324.0 + 289.0 + 256.0) / 5.0
+        assert simulated_expected_shortfall(self.PNL, 0.75).mean == pytest.approx(
+            expected, rel=1e-15, abs=0.0
+        )
+
+    def test_a_sample_with_too_FEW_tail_observations_is_REFUSED(self) -> None:
+        """A tail mean of one point would report a zero error and so read as certain. Refused, naming
+        the counts, because "could not be estimated" and "estimated precisely" must not look alike."""
+        with pytest.raises(ValueError, match="at least two"):
+            simulated_expected_shortfall(self.PNL, 0.99)
+
+    def test_an_EMPTY_sample_is_REFUSED_rather_than_reporting_no_risk(self) -> None:
+        with pytest.raises(ValueError, match="at least one"):
+            simulated_value_at_risk((), 0.95)
+
+    @pytest.mark.parametrize("alpha", (0.0, 1.0, -0.1, 1.5))
+    def test_a_confidence_level_OUTSIDE_the_open_interval_is_REFUSED(self, alpha: float) -> None:
+        """`α = 1` asks for the worst loss of an unbounded distribution; `α = 0` asks for no tail at
+        all. Both are caller errors and both would otherwise return a plausible number."""
+        with pytest.raises(ValueError, match="strictly inside"):
+            parametric_value_at_risk(0.004, 0.02, alpha)
+        with pytest.raises(ValueError, match="strictly inside"):
+            parametric_expected_shortfall(0.004, 0.02, alpha)
+
+
+def test_the_quantile_SE_scales_as_ONE_OVER_ROOT_N_measured_not_assumed() -> None:
+    """The order-statistic error's `1/√n`, given a second independent killer.
+
+    Dropping the `1/√n` from `simulated_value_at_risk`'s standard error died to exactly **one** test
+    (the SE-shrinks assertion), and a single killer is a single point of failure: delete that one test
+    and the hole reopens with the suite green (§9). This kills it a second way and by a different
+    mechanism — not *that* the SE falls, but the **rate** at which it does.
+
+    A hundredfold in paths must buy tenfold in precision. Averaged over seeds for the reason the
+    reduction oracles are: one seed's SE is itself a draw, and this tranche has already been caught
+    once asserting a single seed's luck.
+    """
+    alpha = 0.95
+    seeds = 8
+    ses = {}
+    for n in (2_000, 200_000):
+        total = math.fsum(
+            simulated_value_at_risk(_normal_pnl(0.004, 0.02, n, seed=13_000 + s + n), alpha).standard_error
+            for s in range(seeds)
+        )
+        ses[n] = total / seeds
+
+    ratio = ses[2_000] / ses[200_000]
+    assert 6.0 < ratio < 16.0, (ratio, ses)
+    # the premise: these are real, positive errors on different scales, not two near-zero numbers
+    assert ses[200_000] > 0.0 and ses[2_000] > 5.0 * ses[200_000]
