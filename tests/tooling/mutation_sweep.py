@@ -68,7 +68,7 @@ from pathlib import Path
 #: behind to influence the next run.
 #: The verdict run: `-x` stops at the first failure, because a verdict needs one failing test and
 #: nothing is gained by finding the rest.
-_PYTEST = ("-m", "pytest", "-x", "-q", "--no-header", "-p", "no:cacheprovider")
+_PYTEST = ("-m", "pytest", "-x", "-q", "--no-header", "--color=no", "-p", "no:cacheprovider")
 #: The **counting** run, which must NOT stop early. `-x` and a killer count are incompatible by
 #: construction: with `-x` pytest reports exactly one `FAILED` line however many tests would have
 #: failed, so every kill would read as a single-killer. That is a false-positive machine — the
@@ -76,7 +76,7 @@ _PYTEST = ("-m", "pytest", "-x", "-q", "--no-header", "-p", "no:cacheprovider")
 #: separate mode rather than always-on. The cost is real (a counting run does not short-circuit),
 #: which is the other reason it is opt-in. *(Caught by this file's own known-answer test while
 #: building F-7.3's fix, which is the argument for having them.)*
-_PYTEST_COUNTING = ("-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider")
+_PYTEST_COUNTING = ("-m", "pytest", "-q", "--no-header", "--color=no", "-p", "no:cacheprovider")
 
 #: pytest's exit codes. `0` is "everything passed" and `1` is "tests ran and one failed" — the only
 #: code that means *killed*. `2` (interrupted), `3` (internal error), `4` (usage error) and `5` (no
@@ -84,7 +84,15 @@ _PYTEST_COUNTING = ("-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider
 #: how re-audit #4 reported a clean sheet from 21 runs that had every one errored.
 _ALL_PASSED = 0
 #: pytest's own `FAILED <test id>` summary line, which `-q` prints. Anchored at the line start so a
-#: test whose *name* contains the word cannot be mistaken for a summary line.
+#: test whose *name* contains the word cannot be mistaken for a summary line — which is exactly why
+#: **both runs pass `--color=no`** (tranche 128). pytest normally drops colour when its output is
+#: captured, but `FORCE_COLOR` in the environment overrides that, and then the line reads
+#: `\x1b[31mFAILED\x1b[0m tests/…`: the anchor lands on the escape and nothing matches. Every mutant
+#: then reported `killers=0` — impossible, since a killed mutant has a failing test — and because
+#: `single_killer_sites()` looks for *exactly one* killer, a site with "zero" was not flagged, so the
+#: single-killer report went silently empty and read as "none". A false clean sheet on the discipline
+#: this instrument exists to keep. The cause is removed rather than the symptom parsed around: a
+#: colour-tolerant regex would still depend on every future flag leaving the line's shape alone.
 _FAILED_LINE = re.compile(r"^FAILED (\S+)", re.MULTILINE)
 _TESTS_FAILED = 1
 

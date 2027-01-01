@@ -292,3 +292,80 @@ def test_the_emitted_row_is_REPO_RELATIVE_because_an_absolute_path_is_a_7_LEAK(
     # not a tracked file, and silently truncating would hide which tree was swept
     elsewhere = row.as_row(root=tmp_path_factory.mktemp("unrelated"))
     assert elsewhere == absolute
+
+
+class TestTheKillerParserIsNotBLINDEDByColour:
+    """The counting mode read **zero killers for every mutant** under `FORCE_COLOR` (tranche 128).
+
+    `_FAILED_LINE` is anchored at the line start — deliberately, so a test whose *name* contains the
+    word cannot be mistaken for a summary line — but a colourised run prints `\\x1b[31mFAILED\\x1b[0m
+    tests/…`, so the anchor lands on the escape sequence and nothing matches. pytest normally disables
+    colour when its output is captured; `FORCE_COLOR` in the environment overrides that, and this
+    session had `FORCE_COLOR=3`.
+
+    **The direction is the dangerous one.** Every mutant reported `killers=0`, which is not merely
+    wrong but *impossible* — a killed mutant has at least one failing test — and because
+    `single_killer_sites()` looks for sites with exactly one killer, a site with "zero" is not flagged
+    at all: the single-killer report goes **silently empty** and reads as *no single-killer sites*. A
+    false clean sheet on the discipline §9 keeps this instrument for, in the one place a `0` looks like
+    an answer.
+
+    Fixed by taking the cause away — `--color=no` on both runs — rather than by teaching the parser to
+    strip escapes, because a parser that tolerates colour still depends on every future flag leaving the
+    summary line's shape alone.
+    """
+
+    def test_BOTH_pytest_invocations_disable_COLOUR(self) -> None:
+        """The structural half: the fix is a flag, so assert the flag on both modes. The verdict run
+        does not parse `FAILED` lines today, but it shares the summary format and would be the next
+        thing to read them."""
+        from mutation_sweep import _PYTEST, _PYTEST_COUNTING
+
+        assert "--color=no" in _PYTEST, _PYTEST
+        assert "--color=no" in _PYTEST_COUNTING, _PYTEST_COUNTING
+
+    def test_the_parser_finds_a_FAILED_line_in_PLAIN_output(self) -> None:
+        """The known-answer floor, so the fix cannot be 'the flag is present but the parser broke'."""
+        from mutation_sweep import _failing_tests
+
+        plain = "FAILED tests/L5/test_x.py::TestA::test_b - AssertionError\n1 failed in 0.1s\n"
+        assert _failing_tests(plain) == ("tests/L5/test_x.py::TestA::test_b",)
+
+    def test_a_COLOURISED_line_is_what_the_parser_could_not_see(self) -> None:
+        """The defect itself, pinned as a known answer rather than described.
+
+        This documents *why* the flag is the fix: with colour on, the parser genuinely cannot see the
+        line, so the flag is load-bearing and not belt-and-braces. If a future change makes the parser
+        colour-tolerant, this test is the one that should be updated deliberately — and then the
+        expectation flips to finding the id.
+        """
+        from mutation_sweep import _failing_tests
+
+        colourised = "\x1b[31mFAILED\x1b[0m tests/L5/test_x.py::TestA::test_b - AssertionError\n"
+        assert _failing_tests(colourised) == (), (
+            "if this now finds the id, the parser was made colour-tolerant -- update this test on "
+            "purpose and say so, rather than letting the flag quietly stop being load-bearing"
+        )
+
+    def test_a_real_COUNTING_sweep_reports_a_NON_ZERO_killer_count(self, tmp_path: Path) -> None:
+        """End to end, and the assertion that would have caught this: **a killed mutant cannot have
+        zero killers.** Everything above is structure; this is the behaviour, and it is the one that
+        fails under `FORCE_COLOR` without the flag.
+
+        On a planted tree, per this file's governing pattern — the engine is verified against a known
+        answer, never against its own report.
+        """
+        module, _ = _planted_tree(tmp_path)
+
+        result = sweep(
+            [Mutation(path=module, line=2, old="a + b", new="a - b", label="planted hole")],
+            tests=["test_planted.py"],
+            root=tmp_path,
+            verdict=Verdict(count_killers=True),
+        )
+        assert result.killed == 1, result.summary()
+        counts = dict(result.killer_counts())
+        assert counts["planted hole"] >= 1, (
+            f"a killed mutant reported {counts} killers -- zero is impossible, and is what a "
+            "colourised FAILED line produces when the parser is anchored at the line start"
+        )
