@@ -6,6 +6,89 @@ single source of truth and CI asserts it matches the top entry.
 
 ## [Unreleased]
 
+## [0.127.0] — 2027-01-01
+
+### T128 · R5.1 — the P&L distribution and parametric VaR / ES. **R5's closed-form floor, needing none of the new tier**
+
+The first unit of the last structural column, and the one dimension R1–R4 cannot express: a
+**distribution** over repricings rather than a mark, a greek, or one stressed scenario. It is also the
+cheapest possible evidence that T127's statistical-oracle tier was an extension and not a loosening — the
+arc's first number is closed-form anchored and **reaches for none of it**.
+
+`risk/value_at_risk.py` (L5): `parametric_value_at_risk`, `parametric_expected_shortfall`,
+`simulated_value_at_risk`, `simulated_expected_shortfall`. Conventions fixed in the module, because a sign
+error is the whole risk here: `X` is the P&L, `L = −X` the loss, `VaR_α` the α-quantile of the loss and
+`ES_α = E[L | L ≥ VaR_α]` the mean beyond it.
+
+#### The held source was not reachable, so the closed forms are DERIVED — and anchored harder for it
+
+§4's dual-rendering transcription could not be performed: the held risk-measure text is not reachable from
+this session. Writing the formulas from recall and calling that a transcription would be §5's
+"our own docs are not an authority" failure with memory substituted for the source, so they are **derived**
+from the definitions — two lines each — and anchored against **numerical quadrature of the defining
+integral**. That is a stronger independence than two renderings of one printed line: the reference shares
+only the definition with the code, nothing of its form. VaR is checked the same way, against its own
+exceedance probability (`P(L ≥ VaR) = 1 − α`) rather than by restating `−μ + σΦ⁻¹(α)`.
+
+Raised to Cowork at 0630 — whether this is a foundation-level derivation under §4/§5 is its ruling, and
+**no oracle depends on the answer**: if it rules "transcribe", only a provenance paragraph changes.
+
+#### The ES is a tail mean, not a positive part — a wrong reuse averted at spec time
+
+`E[(m + sZ)⁺]` (the CVA's `normal_positive_part`) truncates at **zero**; `E[L | L ≥ VaR_α]` conditions on
+exceeding a **quantile**. Different partial expectations, so that functional is not reusable however
+similar it looks. Cowork caught its own arc plan inviting the wrong reuse while grepping the anchors.
+
+#### An oracle that asserted a single seed's luck — caught by its own failure
+
+The reduction oracle first asserted a monotone decrease in error across **one seed per path count**, and
+failed on the real numbers: `1.13e-03 → 6.89e-05 → 1.42e-04`, down then up, because at 20,000 that seed
+landed unusually close. T21's rule, re-learned rather than inherited — *a null needs averaging as much as
+an effect does*, and a rate is a null about the exponent. Now RMS over **16 seeds** per count, which is
+stable and costs 0.83s: `O(1/√N)` predicts **10×** accuracy for 100× the paths, measured **9.89×** for VaR
+and **11.51×** for ES. The claim is the range ratio, not the per-decade ones — those are still noisy
+(4.75× then 2.08×), the same form T21 settled on.
+
+#### An off-by-one no band can resolve, closed with an exact oracle
+
+The sweep found one survivor: shifting the quantile index by one. At 2,000 draws that moves the answer
+between *adjacent order statistics* — below the RMS band at any path count worth running. §4's answer is
+not a wider band but the observation that the empirical quantile of a **given** sample is not an estimate
+at all; it is a selection, and a selection is checkable exactly. A twenty-element hand-built sample with
+elements 39 apart pins the index by arithmetic, across four α levels, with no tolerance.
+
+#### Verification
+
+- **Sweep: applied 9/9, killed 9, survived 0, zero single-killers.** Both sign conventions die (11 and 6),
+  the ES-as-positive-part mutation to 11, the wrong tail to 5, the best-losses-instead-of-worst to 4.
+- The **T43 absolute-level oracle is mandatory here and present**: VaR/ES are positively homogeneous and
+  *every other assertion in the file is scale-invariant*, so the set would pin shape and say nothing about
+  level — a uniform rescaling would survive them together. Homogeneity itself is asserted, so the reason is
+  in the suite rather than a comment.
+- The heavy-tailed companion is at **matched variance**, so what it detects is tail *shape* and not spread
+  — non-degenerate in exactly what the Gaussian reduction zeroes (T39).
+
+### Fixed — the mutation sweep read ZERO killers for every mutant
+
+`FORCE_COLOR` in the environment makes pytest colourise even when captured, so `_FAILED_LINE`'s
+start-of-line anchor landed on an escape sequence and matched nothing. Every mutant reported `killers=0` —
+impossible, since a killed mutant has a failing test — and because `single_killer_sites()` looks for
+*exactly one* killer, a site with "zero" was not flagged: **the single-killer report went silently empty
+and read as "none"**. A false clean sheet on the discipline this instrument exists to keep, with a `0` that
+looks like an answer. Both runs now pass `--color=no` — the cause removed rather than the symptom parsed
+around, since a colour-tolerant regex would still depend on every future flag leaving the line's shape
+alone. Three known-answer tests added, including the one that would have caught it: a killed mutant cannot
+have zero killers.
+
+*(This is the fourth-and-more instrument-domain hole — F-7.3, F-13.10/F-13.12, F-14.1, T126's `CHECK`, now
+this — so Cowork's "a fourth consolidates" trigger from 0614 is tripped; raised at 0631, its ruling.)*
+
+### Note
+
+`verify.py references` reads a module's `source:` field as a **citation list**, so a sentence explaining
+that a key is *deliberately not* cited trips the gate. Measured the hard way while writing this module; the
+reasoning now sits in prose above the provenance block, where it belongs.
+
 ## [0.126.0] — 2026-12-31
 
 ### T127 · three ratifications — R5 opens, and §9 corrects a clause its own measurement refuted
