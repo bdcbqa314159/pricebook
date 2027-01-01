@@ -201,36 +201,54 @@ class TestTheSimulatedMeasuresREDUCEToTheParametricOnes:
     #: Path counts a decade apart, so a rate is measurable rather than inferred from two adjacent points.
     COUNTS = (2_000, 20_000, 200_000)
 
+    #: **Sixteen seeds per count, because a single seed's error IS the noise.** The first draft of this
+    #: oracle asserted a monotone decrease across one seed per count and failed on the real numbers
+    #: (1.13e-03 → 6.89e-05 → **1.42e-04** — down then up): at 20,000 that seed happened to land
+    #: unusually close, and the assertion was reading luck. T21's rule, which this tranche re-learned
+    #: rather than inherited — *"a NULL needs averaging as much as an effect does"*, and a rate is a null
+    #: about the exponent. Sixteen seeds cost 0.83s for both measures, so there is nothing to economise.
+    SEEDS = 16
+
+    def _rms_error(self, n: int, target: float, measure, base_seed: int) -> float:
+        """Root-mean-square error of `measure` at `n` paths, over `SEEDS` independent draws."""
+        squares = []
+        for s in range(self.SEEDS):
+            sample = _normal_pnl(0.004, 0.02, n, seed=base_seed + s)
+            squares.append((measure(sample, 0.95).mean - target) ** 2)
+        return math.sqrt(math.fsum(squares) / self.SEEDS)
+
     def test_the_simulated_VAR_converges_to_the_parametric_one_AT_THE_MC_RATE(self) -> None:
-        mean, stdev, alpha = 0.004, 0.02, 0.95
-        target = parametric_value_at_risk(mean, stdev, alpha)
+        """The spine. `O(1/√N)` predicts **10×** accuracy for 100× the paths; measured **9.89×**.
 
-        errors = []
-        for i, n in enumerate(self.COUNTS):
-            sample = _normal_pnl(mean, stdev, n, seed=5_100 + i)
-            estimate = simulated_value_at_risk(sample, alpha)
-            errors.append(abs(estimate.mean - target))
+        Asserted over the whole path range rather than per decade, because the per-decade ratios are
+        themselves noisy (4.75× then 2.08× on this fixture) while the range ratio is stable — the same
+        form T21 settled on, an RMS over the range with the exponent claimed only where the construction
+        is deterministic. The band is wide enough to absorb seed noise and nowhere near 1, which is what
+        an implementation that did not converge would give.
+        """
+        target = parametric_value_at_risk(0.004, 0.02, 0.95)
+        errors = [
+            self._rms_error(n, target, simulated_value_at_risk, 9_000 + n)
+            for n in self.COUNTS
+        ]
 
-        # a decade more paths should buy ~√10 ≈ 3.16x accuracy; asserted with margin, because a single
-        # seed's error is itself noisy -- the claim is the ORDER, not the constant
-        for coarse, fine in zip(errors, errors[1:]):
-            assert fine < coarse, errors
-        assert errors[0] / errors[-1] > 5.0, errors
+        assert errors == sorted(errors, reverse=True), errors
+        ratio = errors[0] / errors[-1]
+        assert 5.0 < ratio < 20.0, (ratio, errors)
 
     def test_the_simulated_ES_converges_to_the_parametric_one_AT_THE_MC_RATE(self) -> None:
-        """The same for the tail mean, which converges more slowly because it averages the few
-        observations beyond the quantile — so the premise that it converges at all is worth its own
-        assertion rather than being assumed from VaR's."""
-        mean, stdev, alpha = 0.004, 0.02, 0.95
-        target = parametric_expected_shortfall(mean, stdev, alpha)
+        """The same for the tail mean — asserted separately rather than inferred from VaR's, because it
+        averages only the observations *beyond* the quantile and so converges on `1/√(tail count)`.
+        Measured **11.51×** over the same 100× range."""
+        target = parametric_expected_shortfall(0.004, 0.02, 0.95)
+        errors = [
+            self._rms_error(n, target, simulated_expected_shortfall, 11_000 + n)
+            for n in self.COUNTS
+        ]
 
-        errors = []
-        for i, n in enumerate(self.COUNTS):
-            sample = _normal_pnl(mean, stdev, n, seed=5_200 + i)
-            errors.append(abs(simulated_expected_shortfall(sample, alpha).mean - target))
-
-        assert errors[-1] < errors[0], errors
-        assert errors[0] / errors[-1] > 3.0, errors
+        assert errors == sorted(errors, reverse=True), errors
+        ratio = errors[0] / errors[-1]
+        assert 5.0 < ratio < 20.0, (ratio, errors)
 
     def test_the_simulated_estimate_CARRIES_ITS_ERROR_and_the_error_SHRINKS(self) -> None:
         """§3.7 at a quantile: an estimate is `100 ± 0.3`, not `100`. The reduction's rate is read
